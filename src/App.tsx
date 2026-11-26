@@ -1,0 +1,1427 @@
+import { createId } from './core/createId'
+import { apiFetch, getApiToken, setApiToken } from './services/api'
+import {
+  type AgentAction,
+  type AgentCard,
+  type AgentDraft,
+  type AgentFile,
+  sendDraft,
+  discardDraft,
+  describeDraft,
+  classifyAnswer,
+  type Verdict,
+} from './services/agentActions'
+import { runPhoneAction } from './services/deviceActions'
+import MessageExtras from './components/MessageExtras'
+import CameraPanel from './components/CameraPanel'
+import NovaRing, { type RingState } from './components/NovaRing'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
+import 'katex/dist/katex.min.css'
+import { useEffect, useRef, useState } from 'react'
+import { listenOnce, listenNativeLive } from './services/voiceService'
+import {
+  addWakeWordListener,
+  addWakeWordErrorListener,
+  startWakeWord,
+  stopWakeWord,
+  isWakeWordSupported,
+} from './services/wakeWordService'
+import { speakText } from './services/speechService'
+import { speakWithFishAudio, stopFishAudio } from './services/fishAudioService'
+import {
+  checkPermission,
+  requestMicrophone,
+  requestCamera,
+  requestLocation,
+  requestNotifications,
+  type PermissionName,
+  type PermissionStatus,
+} from './core/permissionManager'
+import {
+  getMemories,
+  saveMemory,
+  updateMemory,
+  deleteMemory,
+  clearMemories,
+  type MemoryItem,
+} from './core/memoryManager'
+import {
+  getActivityLog,
+  logActivity,
+  clearActivityLog,
+  type ActivityEvent,
+} from './core/activityLogger'
+
+type Message = {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  cards?: AgentCard[]
+  files?: AgentFile[]
+  drafts?: AgentDraft[]
+  actions?: AgentAction[]
+}
+
+const CHAT_KEY = 'nova-chat'
+// The old client-side keyword search. Agent mode now lets NOVA decide when to search.
+const LEGACY_PRESEARCH: boolean = false
+const permissionNames: PermissionName[] = [
+  'microphone',
+  'camera',
+  'location',
+  'notifications',
+]
+
+function cleanSpeechText(text: string): string {
+  const hasMalayalam = /[\u0D00-\u0D7F]/.test(text)
+
+  return text
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\rightarrow|\\to/g, ' leads to ')
+    .replace(/\\times/g, ' times ')
+    .replace(/\\div/g, ' divided by ')
+    .replace(/\\approx/g, ' approximately ')
+    .replace(/\\%/g, ' percent ')
+    .replace(/\\[a-zA-Z]+/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[*_~#>|]/g, ' ')
+    .replace(/^\s*[-+]\s+/gm, '')
+    .replace(/^\s*\d+[.)]\s+/gm, '')
+    .replace(/[{}\[\]]/g, ' ')
+    .replace(/\r?\n+/g, (_match, offset, source) => {
+      if (!hasMalayalam) return ' '
+
+      const before = source.slice(0, offset).trimEnd()
+      const previous = before.slice(-1)
+
+      return previous && !/[.!?।]$/.test(previous) ? '. ' : ' '
+    })
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function loadMessages(): Message[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]')
+    return Array.isArray(saved)
+      ? saved.filter((message: any) =>
+          message &&
+          typeof message.id === 'string' &&
+          ['user', 'assistant'].includes(message.role) &&
+          typeof message.content === 'string' &&
+          message.content.length <= 4000
+        ).slice(-30)
+      : []
+  } catch {
+    return []
+  }
+}
+
+const formatMarkdown = (content: string) =>
+  content.replace(/<br\s*\/?\s*>/gi, "  \n").replace(/\\\[([\s\S]*?)\\\]/g, (_, math) => "\n$$\n" + math + "\n$$\n").replace(/\\\(([\s\S]*?)\\\)/g, (_, math) => "$" + math + "$")
+
+export default function App() {
+    const requestId = useRef(0)
+  const requestController = useRef<AbortController | null>(null)
+  const messagesContainerRef = useRef<HTMLDivElement>(null)
+  const [messages, setMessages] = useState<Message[]>(loadMessages)
+  const [latestReply, setLatestReply] = useState<Message | null>(null)
+  const [replyFading, setReplyFading] = useState(false)
+  const replyHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const replyFadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [agentProgress, setAgentProgress] = useState('')
+  const [listening, setListening] = useState(false)
+  const [liveTranscript, setLiveTranscript] = useState('')
+  const [speaking, setSpeaking] = useState(false)
+  const [wakeWordActive, setWakeWordActive] = useState(false)
+  const [showFullHistory, setShowFullHistory] = useState(false)
+  const touchStartY = useRef(0)
+  const startListeningRef = useRef<() => void>(() => {})
+  const wakeRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const wakeRetryCount = useRef(0)
+
+  const [voiceLanguage, setVoiceLanguage] = useState<'en-IN' | 'ml-IN'>(() =>
+    localStorage.getItem('nova-voice-language') === 'ml-IN' ? 'ml-IN' : 'en-IN'
+  )
+  const [showActivity, setShowActivity] = useState(false)
+  const [showMemory, setShowMemory] = useState(false)
+  const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
+  const [showMenu, setShowMenu] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showCamera, setShowCamera] = useState(false)
+  const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
+  const [tokenInput, setTokenInput] = useState<string>(getApiToken)
+  const [tokenSaved, setTokenSaved] = useState(false)
+  const confirmingRef = useRef(false)
+  const [actionStatus, setActionStatus] = useState<Record<string, string>>({})
+  const [googleStatus, setGoogleStatus] = useState<{ configured: boolean; connected: boolean } | null>(null)
+  const [googleMessage, setGoogleMessage] = useState('')
+  const [muted, setMuted] = useState(false)
+  const mutedRef = useRef(false)
+  const [tiny, setTiny] = useState(false)
+  const [clearedId, setClearedId] = useState<string | null>(null)
+  const [lastModel, setLastModel] = useState('')
+  const [cameraDevices, setCameraDevices] = useState<{ id: string; label: string }[]>([])
+  const [cameraId, setCameraId] = useState('')
+  const [showAttachments, setShowAttachments] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [selectedImage, setSelectedImage] = useState<string | null>(null)
+  const [showPermissions, setShowPermissions] = useState(false)
+  const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
+  const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
+  const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
+    microphone: 'prompt',
+    camera: 'prompt',
+    location: 'prompt',
+    notifications: 'prompt',
+  })
+
+  function dismissReply() {
+    if (replyHideTimer.current) clearTimeout(replyHideTimer.current)
+    replyHideTimer.current = null
+
+    if (replyFadeTimer.current) clearTimeout(replyFadeTimer.current)
+    setReplyFading(true)
+
+    replyFadeTimer.current = setTimeout(() => {
+      setLatestReply(null)
+      setReplyFading(false)
+      replyFadeTimer.current = null
+    }, 350)
+  }
+
+  function showReply(message: Message) {
+    if (replyHideTimer.current) clearTimeout(replyHideTimer.current)
+    if (replyFadeTimer.current) clearTimeout(replyFadeTimer.current)
+    setLatestReply(message)
+    setReplyFading(false)
+  }
+
+  function scheduleReplyExpiry() {
+    if (replyHideTimer.current) clearTimeout(replyHideTimer.current)
+    replyHideTimer.current = setTimeout(dismissReply, 7000)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (replyHideTimer.current) clearTimeout(replyHideTimer.current)
+      if (replyFadeTimer.current) clearTimeout(replyFadeTimer.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      const visible = document.visibilityState === 'visible'
+      setAppForeground(visible)
+      if (visible) window.dispatchEvent(new Event('online'))
+    }
+
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => document.removeEventListener('visibilitychange', handleVisibility)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    const checkBackend = async () => {
+      if (!navigator.onLine) {
+        if (active) setBackendStatus('offline')
+        return
+      }
+
+      try {
+        const response = await apiFetch('/api/status', {
+          method: 'GET',
+          cache: 'no-store',
+        }, 10000)
+
+        if (!response.ok) throw new Error('Backend unavailable')
+
+        const data = await response.json()
+        if (!data.online) throw new Error('Backend offline')
+
+        if (active) setBackendStatus('online')
+      } catch {
+        if (active) setBackendStatus('offline')
+      }
+    }
+
+    const handleOnline = () => { void checkBackend() }
+    const handleOffline = () => setBackendStatus('offline')
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+
+    void checkBackend()
+    const timer = setInterval(checkBackend, 30000)
+
+    return () => {
+      active = false
+      clearInterval(timer)
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    let detectedHandle: { remove: () => Promise<void> } | null = null
+    let errorHandle: { remove: () => Promise<void> } | null = null
+
+    void addWakeWordListener(() => {
+      if (active) startListeningRef.current()
+    }).then(handle => {
+      detectedHandle = handle
+      if (!active) void handle?.remove()
+    }).catch(error => {
+      console.warn('Wake-word listener unavailable:', error)
+    })
+
+    void addWakeWordErrorListener(event => {
+      if (active) {
+        setWakeWordActive(false)
+        console.warn('Wake-word engine:', event.message)
+        if (wakeRetryTimer.current) clearTimeout(wakeRetryTimer.current)
+        wakeRetryTimer.current = setTimeout(() => {
+          wakeRetryTimer.current = null
+          if (active) void startWakeWord().then(started => {
+            if (active) setWakeWordActive(started)
+          }).catch(error => {
+            if (active) console.warn('Wake-word recovery failed:', error)
+          })
+        }, 3000)
+      }
+    }).then(handle => {
+      errorHandle = handle
+      if (!active) void handle?.remove()
+    }).catch(() => {})
+
+    return () => {
+      active = false
+      void detectedHandle?.remove()
+      void errorHandle?.remove()
+      void stopWakeWord()
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    if (!isWakeWordSupported()) {
+      setWakeWordActive(false)
+      return
+    }
+
+    if (!appForeground || busy || listening || speaking) {
+      if (wakeRetryTimer.current) {
+        clearTimeout(wakeRetryTimer.current)
+        wakeRetryTimer.current = null
+      }
+      wakeRetryCount.current = 0
+      void stopWakeWord().then(() => {
+        if (active) setWakeWordActive(false)
+      }).catch(() => setWakeWordActive(false))
+    } else {
+      const attemptStart = () => {
+        void startWakeWord().then(started => {
+          if (!active) return
+          setWakeWordActive(started)
+          if (started) {
+            wakeRetryCount.current = 0
+            return
+          }
+          scheduleRetry()
+        }).catch(error => {
+          if (!active) return
+          setWakeWordActive(false)
+          console.warn('Wake-word startup unavailable:', error)
+          scheduleRetry()
+        })
+      }
+
+      const scheduleRetry = () => {
+        if (!active || wakeRetryTimer.current || wakeRetryCount.current >= 5) return
+        wakeRetryCount.current += 1
+        wakeRetryTimer.current = setTimeout(() => {
+          wakeRetryTimer.current = null
+          attemptStart()
+        }, 3000)
+      }
+
+      attemptStart()
+    }
+
+    return () => {
+      active = false
+      if (wakeRetryTimer.current) {
+        clearTimeout(wakeRetryTimer.current)
+        wakeRetryTimer.current = null
+      }
+    }
+  }, [appForeground, busy, listening, speaking])
+
+  useEffect(() => {
+    localStorage.setItem('nova-voice-language', voiceLanguage)
+  }, [voiceLanguage])
+
+  useEffect(() => {
+    localStorage.setItem(
+      CHAT_KEY,
+      JSON.stringify(
+        messages.map(m => ({ id: m.id, role: m.role, content: m.content, cards: m.cards, files: m.files }))
+      )
+    )
+    const container = messagesContainerRef.current
+    if (container) container.scrollTop = container.scrollHeight
+  }, [messages])
+
+  useEffect(() => {
+    let active = true
+    Promise.all(
+      permissionNames.map(async (name) => [name, await checkPermission(name)] as const),
+    ).then((items) => {
+      if (!active) return
+      setPermissions((current) => {
+        const next = { ...current }
+        items.forEach(([name, status]) => { next[name] = status })
+        return next
+      })
+    })
+    return () => { active = false }
+  }, [])
+
+  function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file.')
+      event.target.value = ''
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Image must be smaller than 5 MB.')
+      event.target.value = ''
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setSelectedImage(reader.result)
+        setShowAttachments(false)
+      }
+    }
+    reader.readAsDataURL(file)
+    event.target.value = ''
+  }
+
+  function refreshActivity() {
+    setActivities(getActivityLog())
+  }
+
+  function refreshMemories() {
+    setMemories(getMemories())
+  }
+
+  function canExtractMemory(text: string): boolean {
+    if (text.trim().length < 20 || text.length > 1000) return false
+
+    const sensitive = /password|passcode|api.?key|secret|token|otp|medical|diagnos|medication|bank|credit.?card|debit.?card|account.?number|phone.?number|email.?address|home.?address|aadhaar|passport|precise.?location/i
+
+    return !sensitive.test(text)
+  }
+  function needsWebSearch(text: string): boolean {
+    const value = text.toLowerCase()
+
+    const explicitSearch =
+      /\b(search(?: online| the web)?|google|look up|find online|browse|internet|web access|up.to.date|real.time|live information)\b/i.test(value) ||
+      /തിരഞ്ഞ്|തിരയൂ|ഓൺലൈനിൽ നോക്ക|ഇന്റർനെറ്റിൽ നോക്ക/i.test(value) ||
+      /\b(search cheyy|google cheyy|online nokk|internetil nokk)\w*/i.test(value)
+
+    const currentTopics =
+      /\b(latest|current|news|headlines|forecast|temperature|price|cost|ott|release date|streaming|schedule|score|recent|updates?|traffic|exchange rate|stock price|election results|live data)\b/i.test(value) ||
+      /വാർത്ത|കാലാവസ്ഥ|താപനില|വില|വിനിമയ നിരക്ക്|തിരഞ്ഞെടുപ്പ് ഫലം|ഒടിടി|റിലീസ്/i.test(value) ||
+      /\b(innathe news|puthiya news|ippozhathe|innathe vila|latest news|current news)\b/i.test(value)
+
+    const timeSensitive =
+      /\b(today|tonight|tomorrow|now|currently|this week|this month|2026|innu|nale|ippo|puthiya)\b/i.test(value) ||
+      /ഇന്ന്|നാളെ|ഇപ്പോൾ|പുതിയ|ഇപ്പോഴത്തെ/i.test(value)
+
+    return explicitSearch || currentTopics ||
+      (timeSensitive && /\b(who|what|when|where|how much|എന്ത്|ആര്|ആരാണ്|എപ്പോൾ|എവിടെ)\b/i.test(value))
+  }
+
+  function needsWeather(text: string): boolean {
+    const value = text.toLowerCase()
+
+    return (
+      /\b(weather|forecast|temperature|humidity|rainfall|will it rain|is it going to rain|rain tomorrow|rain today|weather tomorrow|weather today)\b/i.test(value) ||
+      /കാലാവസ്ഥ|താപനില|മഴ പെയ്യുമോ|മഴ ഉണ്ടോ|മഴ വരുമോ|ഇന്ന് മഴ|നാളെ മഴ|ഇന്നത്തെ കാലാവസ്ഥ|നാളത്തെ കാലാവസ്ഥ/i.test(value) ||
+      /\b(mazha peyyumo|mazha undo|mazha varumo|nale mazha|innu mazha|innathe weather|nale weather|weather engane und)\b/i.test(value)
+    )
+  }
+
+  function getWeatherLocation(text: string): string {
+    const cleaned = text.trim().replace(/[?.!,]+$/g, '')
+
+    const patterns = [
+      /\b(?:weather|forecast|temperature|rainfall)\s+(?:in|for|at|near)\s+(.+?)(?=\s+(?:today|tomorrow|now|currently|please)\b|$)/i,
+      /\b(?:in|for|at|near)\s+(.+?)(?=\s+(?:weather|forecast|temperature|rainfall|today|tomorrow|now|please)\b|$)/i,
+      /\b(?:weather|forecast)\s+([a-z][a-z\s-]{1,50})$/i,
+      /\b([a-z][a-z\s-]{1,50}?)\s+(?:weather|forecast)$/i,
+      /\b([a-z][a-z\s-]{1,50}?)\s+(?:il|ile)\s+(?:mazha|weather|forecast)\b/i
+    ]
+
+    for (const pattern of patterns) {
+      const match = cleaned.match(pattern)
+      const location = match?.[1]?.trim()
+
+      if (
+        location &&
+        !/^(today|tomorrow|now|currently|please|weather|forecast|temperature)$/i.test(location)
+      ) {
+        return location
+      }
+    }
+
+    return ''
+  }
+
+  async function sendMessage(text = input, imageOverride?: string) {
+    const content = text.trim()
+    const imageToSend = imageOverride ?? selectedImage
+    if (!content && !imageToSend) return
+    dismissReply()
+    void stopWakeWord()
+    requestController.current?.abort()
+    const currentRequest = ++requestId.current
+    const controller = new AbortController()
+    requestController.current = controller
+    stopFishAudio()
+window.speechSynthesis?.cancel?.()
+
+    const userMessage: Message = {
+      id: createId(),
+      role: 'user',
+      content: content || 'Please describe this image.',
+    }
+    const nextMessages = [...messages, userMessage].slice(-30)
+    setMessages(nextMessages)
+    setInput('')
+    setSelectedImage(null)
+    setBusy(true)
+    logActivity('Message sent', content.slice(0, 80))
+    refreshActivity()
+
+    try {
+            let webResults: any[] = []
+      let webSearchStatus = "not_requested"
+
+      if (LEGACY_PRESEARCH && needsWeather(content)) {
+        const location = getWeatherLocation(content)
+        if (!location) {
+          webSearchStatus = "location_required"
+        } else {
+          try {
+            const weatherResponse = await apiFetch('/api/weather', {
+              signal: controller.signal,
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ location }),
+            })
+            if (weatherResponse.ok) {
+              const weatherData = await weatherResponse.json()
+              webResults.push({
+                title: `Live weather for ${weatherData.location.name} - Open-Meteo`,
+                url: 'https://open-meteo.com/',
+                content: JSON.stringify(weatherData),
+              })
+              webSearchStatus = "available"
+            } else {
+              webSearchStatus = weatherResponse.status === 503
+                ? "not_configured" : "unavailable"
+            }
+          } catch (error) {
+            if (controller.signal.aborted) throw error
+            webSearchStatus = "unavailable"
+          }
+        }
+      } else if (LEGACY_PRESEARCH && needsWebSearch(content)) {
+        try {
+          const searchResponse = await apiFetch('/api/search', {
+            signal: controller.signal,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: content }),
+          })
+          if (searchResponse.ok) {
+            const searchData = await searchResponse.json()
+            if (Array.isArray(searchData.results)) webResults = searchData.results
+            webSearchStatus = webResults.length ? "available" : "no_results"
+          } else {
+            webSearchStatus = searchResponse.status === 503
+              ? "not_configured" : "unavailable"
+          }
+        } catch (error) {
+          if (controller.signal.aborted) throw error
+          webSearchStatus = "unavailable"
+        }
+      }
+
+      setAgentProgress('NOVA is starting your task...')
+
+      const startResponse = await apiFetch('/api/agent', {
+        signal: controller.signal,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memories: getMemories().map(memory => memory.content),
+          webResults,
+          webSearchStatus,
+          messages: nextMessages.map(({ role, content: messageContent }, index) => ({
+            role,
+            content: imageToSend && index === nextMessages.length - 1
+              ? [
+                  { type: 'text', text: messageContent },
+                  { type: 'image_url', image_url: { url: imageToSend } },
+                ]
+              : messageContent,
+          })),
+        }),
+      }, 20000)
+
+      const startPayload = await startResponse.json()
+      if (!startResponse.ok) {
+        throw new Error(startPayload.error || 'NOVA could not start the task.')
+      }
+
+      if (typeof startPayload.taskId !== 'string') {
+        throw new Error('NOVA did not return a task ID.')
+      }
+
+      const taskId = startPayload.taskId
+      const deadline = Date.now() + 25 * 60 * 1000
+      let data: any = null
+
+      while (!data) {
+        if (controller.signal.aborted) {
+          throw new DOMException('Request cancelled', 'AbortError')
+        }
+
+        if (Date.now() > deadline) {
+          throw new Error('This task took too long. Please try again.')
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 1500))
+
+        const statusResponse = await apiFetch(
+          `/api/agent/tasks/${encodeURIComponent(taskId)}`,
+          { signal: controller.signal },
+          20000
+        )
+
+        const statusPayload = await statusResponse.json()
+
+        if (!statusResponse.ok) {
+          throw new Error(statusPayload.error || 'Could not retrieve task progress.')
+        }
+
+        const progress = Array.isArray(statusPayload.progress)
+          ? statusPayload.progress
+          : []
+
+        const latestProgress = progress[progress.length - 1]
+
+        if (typeof latestProgress?.message === 'string') {
+          setAgentProgress(latestProgress.message)
+        }
+
+        if (statusPayload.status === 'failed') {
+          throw new Error(statusPayload.error || 'NOVA could not complete the task.')
+        }
+
+        if (statusPayload.status === 'completed') {
+          data = statusPayload.result
+          if (!data || typeof data.reply !== 'string') {
+            throw new Error('NOVA returned an invalid task result.')
+          }
+        }
+      }
+
+      if (currentRequest !== requestId.current) return
+      if (typeof data.reply !== 'string') {
+        throw new Error(data.error || 'NOVA could not reply.')
+      }
+
+      setLastModel(typeof data.model === 'string' ? data.model : '')
+
+      const assistantMessage: Message = {
+        id: createId(),
+        role: 'assistant',
+        content: data.reply,
+        cards: Array.isArray(data.cards) && data.cards.length ? data.cards : undefined,
+        files: Array.isArray(data.files) && data.files.length ? data.files : undefined,
+        drafts: Array.isArray(data.drafts) && data.drafts.length ? data.drafts : undefined,
+        actions: Array.isArray(data.actions) && data.actions.length ? data.actions : undefined,
+      }
+      setMessages((current) => [...current, assistantMessage].slice(-40))
+      showReply(assistantMessage)
+      setBusy(false)
+            logActivity(
+        'NOVA replied',
+        `Model: ${data.model || 'Unknown'} | ${data.reply.slice(0, 80)}`
+      )
+      refreshActivity()
+
+            if (!imageToSend && canExtractMemory(content)) {
+        void apiFetch('/api/memory/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: nextMessages
+              .filter(message => message.role === 'user')
+              .map(message => message.content)
+              .filter(canExtractMemory)
+              .slice(-5),
+
+            existingMemories: getMemories()
+              .slice(-30)
+              .map(({ id, content }) => ({ id, content })),
+          }),
+        })
+          .then(response => response.ok ? response.json() : null)
+          .then(result => {
+            if (!Array.isArray(result?.actions)) return
+
+            result.actions.forEach((action: any) => {
+              try {
+                if (action.type === 'add' && typeof action.content === 'string') {
+                  saveMemory(action.content)
+                }
+
+                if (
+                  action.type === 'update' &&
+                  typeof action.id === 'string' &&
+                  typeof action.content === 'string'
+                ) {
+                  updateMemory(action.id, action.content)
+                }
+              } catch (error) {
+                console.warn('Memory action skipped:', error)
+              }
+            })
+
+            refreshMemories()
+          })
+          .catch(() => {})
+            }
+
+      try {
+        if (!mutedRef.current) {
+          setSpeaking(true)
+          await speakWithFishAudio(cleanSpeechText(data.reply))
+        }
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return
+
+        try {
+          await speakText(cleanSpeechText(data.reply))
+        } catch (speechError) {
+          console.warn('Voice output unavailable:', speechError)
+        }
+      } finally {
+        if (currentRequest === requestId.current) {
+          setSpeaking(false)
+          scheduleReplyExpiry()
+        }
+      }
+
+      // NOVA never sends anything on her own: she reads the draft and waits for a clear spoken yes.
+      if (currentRequest === requestId.current && assistantMessage.drafts?.length) {
+        await confirmDraftsByVoice(assistantMessage.drafts)
+      }
+
+      // Phone actions (alarm, timer, calendar, open app, dialer) also wait for a spoken yes.
+      if (currentRequest === requestId.current && assistantMessage.actions?.length) {
+        await confirmActionsByVoice(assistantMessage.actions)
+      }
+    } catch (error) {
+      if (controller.signal.aborted || currentRequest !== requestId.current) return
+
+      const message = error instanceof Error ? error.message : 'Something went wrong.'
+      const errorReply: Message = {
+        id: createId(),
+        role: 'assistant',
+        content: `Sorry, ${message}`,
+      }
+      setMessages((current) => [...current, errorReply])
+      showReply(errorReply)
+      scheduleReplyExpiry()
+    } finally {
+  if (currentRequest === requestId.current) {
+    setBusy(false)
+    setAgentProgress('')
+    requestController.current = null
+  }
+}
+  }
+
+  async function resolveDraft(draft: AgentDraft, action: 'send' | 'cancel'): Promise<string> {
+    if (action === 'cancel') {
+      await discardDraft(draft.id)
+      setDraftStatus(current => ({ ...current, [draft.id]: 'Cancelled. Nothing was sent.' }))
+      return 'Okay. I will not send it.'
+    }
+    const result = await sendDraft(draft)
+    setDraftStatus(current => ({ ...current, [draft.id]: result.text }))
+    return result.spoken
+  }
+
+  async function speakNow(text: string) {
+    if (mutedRef.current) return
+    setSpeaking(true)
+    try {
+      await speakWithFishAudio(cleanSpeechText(text))
+    } catch {
+      try {
+        await speakText(cleanSpeechText(text))
+      } catch {
+        /* voice output unavailable */
+      }
+    } finally {
+      setSpeaking(false)
+    }
+  }
+
+  // Reads the draft aloud, asks "Shall I send it?" and acts only on a clear yes.
+  // Silence, noise or anything unclear never sends. The yes/no rules live in classifyAnswer.
+  async function confirmDraftsByVoice(drafts: AgentDraft[]) {
+    if (confirmingRef.current || mutedRef.current) return
+    confirmingRef.current = true
+    try {
+      for (const draft of drafts) {
+        await speakNow(describeDraft(draft))
+        for (let attempt = 0; attempt < 3; attempt++) {
+          let heard = ''
+          try {
+            setListening(true)
+            heard = await listenOnce(voiceLanguage)
+          } catch {
+            heard = ''
+          } finally {
+            setListening(false)
+          }
+          const verdict = classifyAnswer(heard)
+          if (verdict === 'yes') {
+            await speakNow(await resolveDraft(draft, 'send'))
+            break
+          }
+          if (verdict === 'no') {
+            await speakNow(await resolveDraft(draft, 'cancel'))
+            break
+          }
+          if (verdict === 'edit') {
+            await resolveDraft(draft, 'cancel')
+            confirmingRef.current = false
+            void sendMessage(
+              `Revise this draft (${draft.kind} to ${draft.to}, subject "${draft.subject}", body "${draft.body}"). The user said: ${heard}`
+            )
+            return
+          }
+          await speakNow(
+            attempt < 2
+              ? 'Sorry. Please say yes to send it, or no to cancel.'
+              : 'I did not hear a clear answer, so I have not sent it. The draft is still on screen.'
+          )
+        }
+      }
+    } finally {
+      confirmingRef.current = false
+    }
+  }
+
+  async function resolveAction(action: AgentAction, mode: 'run' | 'cancel'): Promise<string> {
+    if (mode === 'cancel') {
+      setActionStatus(current => ({ ...current, [action.id]: 'Cancelled.' }))
+      return 'Okay. I will not do it.'
+    }
+    const result = await runPhoneAction(action)
+    setActionStatus(current => ({ ...current, [action.id]: result.text }))
+    return result.spoken
+  }
+
+  async function askVoiceVerdict(prompt: string): Promise<{ verdict: Verdict; heard: string }> {
+    await speakNow(prompt)
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let heard = ''
+      try {
+        setListening(true)
+        heard = await listenOnce(voiceLanguage)
+      } catch {
+        heard = ''
+      } finally {
+        setListening(false)
+      }
+      const verdict = classifyAnswer(heard)
+      if (verdict === 'yes' || verdict === 'no' || verdict === 'edit') return { verdict, heard }
+      await speakNow(
+        attempt < 2
+          ? 'Sorry. Please say yes or no.'
+          : 'I did not hear a clear answer, so I have not done it. It is still on screen.'
+      )
+    }
+    return { verdict: 'unclear', heard: '' }
+  }
+
+  async function confirmActionsByVoice(actions: AgentAction[]) {
+    if (confirmingRef.current || mutedRef.current) return
+    confirmingRef.current = true
+    try {
+      for (const action of actions) {
+        const { verdict, heard } = await askVoiceVerdict(`${action.summary}. Shall I do it?`)
+        if (verdict === 'yes') {
+          await speakNow(await resolveAction(action, 'run'))
+        } else if (verdict === 'no') {
+          await speakNow(await resolveAction(action, 'cancel'))
+        } else if (verdict === 'edit') {
+          await resolveAction(action, 'cancel')
+          confirmingRef.current = false
+          void sendMessage(`Change this proposed action (${action.summary}). The user said: ${heard}`)
+          return
+        }
+      }
+    } finally {
+      confirmingRef.current = false
+    }
+  }
+
+  async function refreshGoogle() {
+    try {
+      const response = await apiFetch('/api/google/status')
+      setGoogleStatus(response.ok ? await response.json() : null)
+    } catch {
+      setGoogleStatus(null)
+    }
+  }
+
+  async function connectGoogle() {
+    try {
+      const response = await apiFetch('/api/google/connect')
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.error || 'Could not start Google sign-in.')
+      setGoogleMessage('Finish signing in in the browser, then tap Refresh.')
+      window.open(payload.url, '_blank')
+    } catch (error) {
+      setGoogleMessage(error instanceof Error ? error.message : 'Could not start Google sign-in.')
+    }
+  }
+
+  async function disconnectGoogleAccount() {
+    try {
+      await apiFetch('/api/google/disconnect', { method: 'POST' })
+      setGoogleMessage('Disconnected.')
+    } catch {
+      setGoogleMessage('Could not disconnect. Try again.')
+    }
+    await refreshGoogle()
+  }
+
+  useEffect(() => {
+    if (showSettings) void refreshGoogle()
+  }, [showSettings])
+
+  function toggleMute() {
+    const next = !mutedRef.current
+    mutedRef.current = next
+    setMuted(next)
+  }
+
+  function clearView() {
+    dismissReply()
+    setShowFullHistory(false)
+    const latest = [...messages].reverse().find(m => m.role === 'assistant')
+    if (latest) setClearedId(latest.id)
+  }
+
+  async function refreshCameras() {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      setCameraDevices(
+        devices
+          .filter(device => device.kind === 'videoinput' && device.deviceId)
+          .map((device, index) => ({ id: device.deviceId, label: device.label || `Camera ${index + 1}` }))
+      )
+    } catch {
+      setCameraDevices([])
+    }
+  }
+
+  useEffect(() => {
+    void refreshCameras()
+  }, [])
+
+  function handleCameraCapture(dataUrl: string) {
+    setShowCamera(false)
+    void sendMessage('What am I looking at? Identify it, then research it.', dataUrl)
+  }
+
+  const gestureHandlers = {
+    onSwipe: (direction: 'left' | 'right') => setShowFullHistory(direction === 'left'),
+    onFist: () => clearView(),
+    onOpenPalm: () => startListeningRef.current(),
+  }
+
+  async function startListening() {
+    if (listening || busy || confirmingRef.current) return
+    await stopWakeWord().catch(() => {})
+    setWakeWordActive(false)
+    setListening(true)
+    setLiveTranscript('')
+    dismissReply()
+    try {
+      let spoken: string
+
+    try {
+      spoken = await listenNativeLive(voiceLanguage, setLiveTranscript)
+    } catch {
+      spoken = await listenOnce(voiceLanguage)
+    }
+      setListening(false)
+      setPermissions((current) => ({ ...current, microphone: 'granted' }))
+      logActivity('Voice input', 'Speech recognised')
+      refreshActivity()
+      setInput(spoken)
+      await sendMessage(spoken)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Voice input failed.'
+      const voiceError: Message = {
+        id: createId(),
+        role: 'assistant',
+        content: message,
+      }
+      setMessages((current) => [...current, voiceError])
+      showReply(voiceError)
+      scheduleReplyExpiry()
+    } finally {
+      setListening(false)
+      setLiveTranscript('')
+    }
+  }
+
+  startListeningRef.current = () => {
+    void startListening()
+  }
+
+  async function enablePermission(name: PermissionName) {
+    let status: PermissionStatus = 'unsupported'
+    try {
+      if (name === 'microphone') {
+        const stream = await requestMicrophone()
+        status = stream ? 'granted' : 'denied'
+        stream?.getTracks().forEach((track) => track.stop())
+      } else if (name === 'camera') {
+        const stream = await requestCamera()
+        status = stream ? 'granted' : 'denied'
+        stream?.getTracks().forEach((track) => track.stop())
+      } else if (name === 'location') {
+        status = await requestLocation() ? 'granted' : 'denied'
+      } else {
+        status = await requestNotifications()
+      }
+    } catch {
+      status = 'denied'
+    }
+    setPermissions((current) => ({ ...current, [name]: status }))
+    logActivity('Permission request', `${name}: ${status}`)
+    refreshActivity()
+  }
+
+  function clearChat() {
+    setMessages([])
+    localStorage.removeItem(CHAT_KEY)
+    logActivity('Chat cleared')
+    refreshActivity()
+  }
+
+  function clearActivities() {
+    clearActivityLog()
+    refreshActivity()
+  }
+
+  const ringState: RingState = listening ? 'listening' : speaking ? 'speaking' : busy ? 'thinking' : 'idle'
+  const lastAssistant = [...messages].reverse().find(m => m.role === 'assistant') ?? null
+  const lastUser = [...messages].reverse().find(m => m.role === 'user') ?? null
+  const stageMessage = lastAssistant && lastAssistant.id !== clearedId ? lastAssistant : null
+  const hasStage = Boolean(stageMessage) || showCamera || showFullHistory
+
+  const extras = (message: Message) => (
+    <MessageExtras
+      cards={message.cards}
+      files={message.files}
+      drafts={message.drafts}
+      actions={message.actions}
+      draftStatus={draftStatus}
+      actionStatus={actionStatus}
+      onSend={draft => void resolveDraft(draft, 'send')}
+      onCancel={draft => void resolveDraft(draft, 'cancel')}
+      onRunAction={action => void resolveAction(action, 'run')}
+      onCancelAction={action => void resolveAction(action, 'cancel')}
+    />
+  )
+
+  return (
+    <main className={`app rx-app ${hasStage ? 'rx-has-stage' : ''} ${tiny ? 'rx-tiny' : ''}`}>
+      <nav className="rx-topbar">
+        <button type="button" className={`rx-btn ${showFullHistory ? 'on' : ''}`} onClick={() => setShowFullHistory(value => !value)}>
+          History
+        </button>
+        <button type="button" className={`rx-btn rx-keep ${tiny ? 'on' : ''}`} onClick={() => setTiny(value => !value)}>
+          Tiny
+        </button>
+        <button type="button" className="rx-btn" onClick={clearView}>
+          Clear view
+        </button>
+        <button type="button" className={`rx-btn alert ${showCamera ? 'on' : ''}`} onClick={() => setShowCamera(value => !value)}>
+          Camera
+        </button>
+        <span className="rx-label">Camera source</span>
+        <select
+          className="rx-select"
+          value={cameraId}
+          onChange={event => setCameraId(event.target.value)}
+          aria-label="Camera source"
+        >
+          <option value="">Default camera</option>
+          {cameraDevices.map(device => (
+            <option key={device.id} value={device.id}>{device.label}</option>
+          ))}
+        </select>
+        <button type="button" className="rx-btn" onClick={() => setShowMenu(value => !value)} aria-label="Open menu">
+          Menu
+        </button>
+      </nav>
+
+      {showMenu && (
+        <section className="menu-panel">
+          <button onClick={() => { setShowActivity(true); setShowMenu(false) }}>
+            Activity Log
+          </button>
+          <button onClick={() => {
+            refreshMemories()
+            setShowMemory(true)
+            setShowMenu(false)
+          }}>
+            Memory ({memories.length})
+          </button>
+          <button onClick={() => { setShowPermissions(value => !value); setShowMenu(false) }}>
+            Device Permissions
+          </button>
+          <button onClick={() => { clearChat(); setShowMenu(false) }}>
+            Clear Chat
+          </button>
+          <button onClick={() => { setShowSettings(true); setShowMenu(false) }}>Settings</button>
+        </section>
+      )}
+      {showSettings && (
+        <section className="settings-panel" role="dialog" aria-label="NOVA Settings">
+          <div className="settings-heading">
+            <div><h2>Settings</h2><p>Choose NOVA's intelligence engine.</p></div>
+            <button className="panel-close" onClick={() => setShowSettings(false)}>×</button>
+          </div>
+          <div className="settings-token">
+            <label htmlFor="nova-token">Optional master/device token (protected security and remote access)</label>
+            <input
+              id="nova-token"
+              type="password"
+              autoComplete="off"
+              value={tokenInput}
+              onChange={event => {
+                setTokenInput(event.target.value)
+                setTokenSaved(false)
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setApiToken(tokenInput.trim())
+                setTokenSaved(true)
+              }}
+            >
+              {tokenSaved ? 'Saved' : 'Save token'}
+            </button>
+          </div>
+          <div className="settings-token">
+            <label>Google (read-only calendar and Gmail)</label>
+            <p>
+              {googleStatus === null
+                ? 'Cannot reach the server. Check the access token above.'
+                : !googleStatus.configured
+                  ? 'Not set up on the server yet (see NOVA_FIXES.md).'
+                  : googleStatus.connected
+                    ? 'Connected.'
+                    : 'Not connected.'}
+            </p>
+            {googleStatus?.configured && (
+              googleStatus.connected ? (
+                <button type="button" onClick={() => void disconnectGoogleAccount()}>Disconnect Google</button>
+              ) : (
+                <button type="button" onClick={() => void connectGoogle()}>Connect Google</button>
+              )
+            )}
+            <button type="button" onClick={() => void refreshGoogle()}>Refresh</button>
+            {googleMessage && <p>{googleMessage}</p>}
+          </div>
+          <div className="settings-mode">
+            <div className="mode-option mode-active">
+              <strong>Online · Groq</strong>
+              <span>Cloud AI, search and image understanding</span>
+            </div>
+          </div>
+
+        </section>
+      )}
+
+      <section className="rx-stage">
+        {showFullHistory ? (
+          <div className="rx-history" ref={messagesContainerRef}>
+            {messages.length === 0 && <div className="rx-empty">NO TRANSMISSIONS YET</div>}
+            {messages.map(message => (
+              <article className={`rx-msg ${message.role}`} key={message.id}>
+                <div className="rx-msg-meta">{message.role === 'user' ? 'YOU' : 'NOVA'}</div>
+                <div className="rx-md">
+                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                    {formatMarkdown(message.content)}
+                  </ReactMarkdown>
+                </div>
+                {extras(message)}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="rx-grid">
+            {showCamera && (
+              <CameraPanel
+                onCapture={handleCameraCapture}
+                onClose={() => setShowCamera(false)}
+                gestureHandlers={gestureHandlers}
+                deviceId={cameraId || undefined}
+                onStream={() => void refreshCameras()}
+              />
+            )}
+            {stageMessage && (
+              <>
+                <article className={`rx-card rx-response ${latestReply?.id === stageMessage.id && !replyFading ? 'rx-fresh' : ''}`}>
+                  <header><i />NOVA // RESPONSE</header>
+                  {lastUser && <p className="rx-query">{lastUser.content}</p>}
+                  <div className="rx-md">
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                      {formatMarkdown(stageMessage.content)}
+                    </ReactMarkdown>
+                  </div>
+                </article>
+                {extras(stageMessage)}
+              </>
+            )}
+            {busy && (
+              <article className="rx-card">
+                <header><i />NOVA // PROCESSING</header>
+                <p>{agentProgress || 'Working on your request...'}</p>
+              </article>
+            )}
+          </div>
+        )}
+      </section>
+
+      <NovaRing
+        state={ringState}
+        caption={listening ? 'LISTENING' : speaking ? 'SPEAKING' : busy ? 'PROCESSING' : wakeWordActive ? 'SAY "HEY NOVA"' : 'TAP TO TALK'}
+        small={hasStage}
+        disabled={listening || busy}
+        onActivate={() => void startListening()}
+      />
+
+      <div
+        className="rx-statusbar"
+        onTouchStart={event => {
+          touchStartY.current = event.touches[0]?.clientY ?? 0
+        }}
+        onTouchEnd={event => {
+          const endY = event.changedTouches[0]?.clientY ?? touchStartY.current
+          const distance = touchStartY.current - endY
+          if (distance > 40) setShowFullHistory(true)
+          if (distance < -40) setShowFullHistory(false)
+        }}
+      >
+        <div className="rx-sb-row rx-readout">
+          <span>SYS {backendStatus === 'online' ? 'ONLINE' : backendStatus === 'offline' ? 'OFFLINE' : 'LINKING'}</span>
+          <span>CLOUD</span>
+          <span>WAKE {wakeWordActive ? 'READY' : 'OFF'}</span>
+          {lastModel && <span className="rx-model">{lastModel}</span>}
+        </div>
+        <div className="rx-sb-row">
+          <div className={`rx-level ${listening || speaking || busy ? 'live' : ''}`} aria-hidden="true">
+            {Array.from({ length: 14 }, (_, index) => <i key={index} />)}
+          </div>
+          <button type="button" className={`rx-btn ${muted ? 'on' : ''}`} onClick={toggleMute}>
+            {muted ? 'Unmute' : 'Mute'}
+          </button>
+          <span className="rx-transcript">
+            {listening && liveTranscript ? liveTranscript : lastUser ? lastUser.content : 'AWAITING INPUT'}
+          </span>
+        </div>
+      </div>
+
+      <div className="rx-overlay">
+      <section className="activity-panel" hidden={!showActivity}>
+        <button className="activity-button" onClick={() => setShowActivity((value) => !value)}>
+          {showActivity ? 'Hide activity' : 'Show activity'} ({activities.length})
+        </button>
+        {showActivity && (
+          <div>
+            <div className="chat-heading">
+              <h3>Activity log</h3>
+              <button className="clear-chat" onClick={clearActivities}>Clear log</button><button className="panel-close" onClick={() => setShowActivity(false)}>×</button>
+            </div>
+            {activities.length === 0 ? <p>No activity yet.</p> : activities.slice().reverse().slice(0, 20).map((item) => (
+              <div className="activity-item" key={item.id}>
+                <strong>{item.action}</strong>
+                <span>{item.details}</span>
+                <small>{new Date(item.timestamp).toLocaleString()}</small>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="activity-panel" hidden={!showMemory}>
+        <div className="chat-heading">
+          <h3>Memory ({memories.length})</h3>
+          <button className="panel-close" onClick={() => setShowMemory(false)}>×</button>
+          <button
+            className="clear-chat"
+            onClick={() => {
+              clearMemories()
+              refreshMemories()
+            }}
+          >
+            Clear all
+          </button>
+        </div>
+
+        {memories.length === 0 ? (
+          <p>No saved memories yet.</p>
+        ) : (
+          memories.map(memory => (
+            <div className="activity-item" key={memory.id}>
+              <span>{memory.content}</span>
+              <button
+                className="clear-chat"
+                onClick={() => {
+                  deleteMemory(memory.id)
+                  refreshMemories()
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          ))
+        )}
+      </section>
+
+      <section id="permissions" className="permission-panel" hidden={!showPermissions}>
+        <div className="chat-heading">
+  <h3 className="permission-title">Device permissions</h3>
+  <button
+    className="panel-close"
+    onClick={() => setShowPermissions(false)}
+  >
+    ×
+  </button>
+</div>
+        <div className="permission-grid">
+          {permissionNames.map((name) => (
+            <div className="permission-item" key={name}>
+              <span>{name[0].toUpperCase() + name.slice(1)}</span>
+              <span className={permissions[name] === 'granted' ? 'status-granted' : 'status-other'}>
+                {permissions[name]}
+              </span>
+              {permissions[name] !== 'granted' && (
+                <button onClick={() => enablePermission(name)}>Enable</button>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      </div>
+
+      {showAttachments && <div className="attachment-menu"><button type="button" onClick={() => fileInputRef.current?.click()}>＋ Add image or file</button></div>}
+      <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFileSelect} />
+      {selectedImage && (
+        <div className="image-preview">
+          <img src={selectedImage} alt="Selected image" />
+          <button type="button" onClick={() => setSelectedImage(null)}>×</button>
+        </div>
+      )}
+      <form
+        className="rx-composer"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void sendMessage()
+        }}
+      >
+        <span className="rx-prompt">&gt;</span>
+  <textarea
+
+    value={listening && liveTranscript ? liveTranscript : input}
+    rows={1}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+        event.preventDefault()
+        void sendMessage()
+      }
+    }}
+    onChange={(event) => {
+      setInput(event.target.value)
+      const box = event.currentTarget
+      box.style.height = 'auto'
+      box.style.height = `${Math.min(box.scrollHeight, 140)}px`
+    }}
+    placeholder="Message NOVA..."
+    aria-label="Message NOVA"
+  />
+        <button type="button" className="rx-btn" onClick={() => setShowAttachments(value => !value)}>
+          Img
+        </button>
+        <button
+          type="button"
+          className="rx-btn"
+          onClick={() => setVoiceLanguage(current => current === 'en-IN' ? 'ml-IN' : 'en-IN')}
+          disabled={listening || busy}
+          aria-label="Change voice input language"
+        >
+          {voiceLanguage === 'en-IN' ? 'EN' : 'ML'}
+        </button>
+        <button type="button" className={`rx-btn ${listening ? 'on' : ''}`} onClick={startListening} disabled={listening || busy}>
+          {listening ? 'Listening' : speaking ? 'Speaking' : busy ? 'Thinking' : 'Mic'}
+        </button>
+        <button
+          type="button"
+          className="rx-btn send"
+          onClick={() => void sendMessage()}
+          disabled={!input.trim() && !selectedImage}
+        >
+          {busy ? '...' : 'Send'}
+        </button>
+      </form>
+    </main>
+  )
+}

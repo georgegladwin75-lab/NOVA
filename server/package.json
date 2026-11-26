@@ -1,0 +1,16 @@
+{
+  "name": "nova-agent-tools",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "dependencies": {
+    "nodemailer": "^6.9.15",
+    "pdfkit": "latest",
+    "docx": "latest",
+    "exceljs": "latest",
+    "pptxgenjs": "latest"
+  },
+  "optionalDependencies": {
+    "sharp": "latest"
+  }
+}

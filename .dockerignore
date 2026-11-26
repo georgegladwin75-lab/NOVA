@@ -1,0 +1,8 @@
+node_modules
+server/node_modules
+android
+src
+public
+dist
+.git
+.env
