@@ -5,7 +5,8 @@ import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
-import { FILES_DIR } from './paths.js';
+import { DATA_DIR, FILES_DIR } from './paths.js';
+import { readPersistentJson, writePersistentJson } from './persistent-store.js';
 import { getResearchHistory } from './research-history.js';
 import { createSignedFileUrl } from './file-links.js';
 import { googleConnected, listCalendarEvents, searchGmail } from './google.js';
@@ -26,9 +27,114 @@ export const nowString = () => new Date().toLocaleString('en-IN',
 // after the user says yes (or taps Send). The model has no tool that sends anything.
 export const pending = new Map();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-setInterval(() => {
-  for (const [id, d] of pending) if (d.expires < Date.now()) pending.delete(id);
+
+const pendingReady = (async () => {
+  const saved = await readPersistentJson('pending-drafts.json', {});
+  const now = Date.now();
+
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+    for (const [id, draft] of Object.entries(saved)) {
+      if (
+        draft &&
+        draft.state === 'pending' &&
+        ['email', 'sms', 'whatsapp'].includes(draft.kind) &&
+        typeof draft.to === 'string' &&
+        typeof draft.body === 'string' &&
+        Number.isFinite(draft.expires) &&
+        draft.expires > now
+      ) {
+        pending.set(id, draft);
+      }
+    }
+  }
+
+  await writePersistentJson(
+    'pending-drafts.json',
+    Object.fromEntries(pending)
+  );
+})();
+
+export async function waitForPendingDrafts() {
+  await pendingReady;
+}
+
+export async function savePendingDraft(id, draft) {
+  await pendingReady;
+  pending.set(id, draft);
+  await writePersistentJson(
+    'pending-drafts.json',
+    Object.fromEntries(pending)
+  );
+}
+
+export async function deletePendingDraft(id) {
+  await pendingReady;
+  const existed = pending.delete(id);
+  await writePersistentJson(
+    'pending-drafts.json',
+    Object.fromEntries(pending)
+  );
+  return existed;
+}
+
+setInterval(async () => {
+  try {
+    await pendingReady;
+    let changed = false;
+
+    for (const [id, draft] of pending) {
+      if (draft.expires < Date.now()) {
+        pending.delete(id);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      await writePersistentJson(
+        'pending-drafts.json',
+        Object.fromEntries(pending)
+      );
+    }
+  } catch (error) {
+    console.error('[NOVA] Draft storage cleanup failed:', error.message);
+  }
 }, 60000).unref();
+
+async function validateEmailAttachments(attachments) {
+  if (!Array.isArray(attachments) || attachments.length > 5) {
+    throw new Error('The email attachments are invalid');
+  }
+  if (!attachments.length) return [];
+
+  const filesRoot = await fs.realpath(FILES_DIR);
+  const safe = [];
+
+  for (const item of attachments) {
+    if (!item || typeof item.path !== 'string' || !item.path.trim()) {
+      throw new Error('An email attachment has an invalid path');
+    }
+
+    const candidate = path.resolve(item.path);
+    const linkInfo = await fs.lstat(candidate);
+    if (linkInfo.isSymbolicLink() || !linkInfo.isFile()) {
+      throw new Error('Email attachments must be regular files');
+    }
+
+    const realFile = await fs.realpath(candidate);
+    const relative = path.relative(filesRoot, realFile);
+    if (!relative || relative === '..' ||
+        relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+      throw new Error('Email attachments must be inside NOVA generated files');
+    }
+
+    const filename = String(item.name || path.basename(realFile))
+      .replace(/[\\r\\n\\0]/g, '').trim();
+    if (!filename) throw new Error('Invalid attachment filename');
+
+    safe.push({ filename, path: realFile });
+  }
+  return safe;
+}
 
 export async function sendApproved(d) {
   const q = encodeURIComponent;
@@ -43,8 +149,9 @@ export async function sendApproved(d) {
       host: SMTP_HOST, port: +SMTP_PORT, secure: +SMTP_PORT === 465,
       auth: { user: SMTP_USER, pass: SMTP_PASS },
     });
+    const attachments = await validateEmailAttachments(d.attachments || []);
     await tx.sendMail({ from: SMTP_FROM || SMTP_USER, to: d.to, subject: d.subject, text: d.body,
-      attachments: (d.attachments || []).map(a => ({ filename: a.name, path: a.path })) });
+      attachments });
     return { mode: 'sent' };
   }
   const num = (d.to || '').replace(/[^\d+]/g, '');
@@ -1157,7 +1264,7 @@ export async function runTool(name, a, ctx) {
         : [];
       const d = { kind: a.kind, to: String(a.to || ''), subject: String(a.subject || ''), body: String(a.body || ''),
         attachments, expires: Date.now() + 15 * 60 * 1000 };
-      pending.set(id, d);
+      await savePendingDraft(id, { ...d, state: 'pending' });
       ctx.drafts.push({ id, kind: d.kind, to: d.to, subject: d.subject, body: d.body,
         attachments: attachments.map(x => x.name) });
       return { ok: true, status: 'DRAFT ONLY. Not sent. Waiting for the user to approve.' };

@@ -1375,9 +1375,14 @@ app.post('/api/approve', async (req, res) => {
   }
 })
 
-app.post('/api/cancel', (req, res) => {
-  cancelDraft(req.body && req.body.id)
-  res.json({ ok: true })
+app.post('/api/cancel', async (req, res) => {
+  try {
+    await cancelDraft(req.body && req.body.id);
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('[NOVA] Draft cancellation failed:', error.message);
+    res.status(500).json({ error: 'Could not cancel this draft.' });
+  }
 })
 
 

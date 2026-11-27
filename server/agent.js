@@ -1,4 +1,7 @@
-import { getTools, runTool, pending, sendApproved, nowString, FILES_DIR } from './tools.js';
+import {
+  getTools, runTool, pending, sendApproved, nowString, FILES_DIR,
+  waitForPendingDrafts, savePendingDraft, deletePendingDraft
+} from './tools.js';
 import { recordSentinelError } from './sentinel.js';
 import { recordResearchEvent } from './research-history.js';
 import { checkToolRate, guardToolOutput, auditToolCall, maskTo } from './jarvis/guard.js';
@@ -772,10 +775,11 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
 const approvingDrafts = new Set();
 
 export async function approveDraft({ id }) {
+  await waitForPendingDrafts();
   const d = pending.get(id);
 
-  if (!d) {
-    const e = new Error('Draft expired or already used');
+  if (!d || d.state !== 'pending' || d.expires <= Date.now()) {
+    const e = new Error('Draft expired, interrupted or already used');
     e.status = 404;
     throw e;
   }
@@ -789,16 +793,36 @@ export async function approveDraft({ id }) {
   approvingDrafts.add(id);
 
   try {
+    // Save before sending. Never automatically retry an uncertain send.
+    await savePendingDraft(id, { ...d, state: 'sending' });
+
     console.log(`[NOVA] APPROVED by user: ${d.kind} to ${d.to}`);
     const result = await sendApproved(d);
-    pending.delete(id);
-    auditLog('DRAFT_APPROVED', `${d.kind} to ${maskTo(d.to)}`, { kind: d.kind, mode: result?.mode, attachments: (d.attachments || []).length });
+
+    await deletePendingDraft(id);
+    auditLog('DRAFT_APPROVED', `${d.kind} to ${maskTo(d.to)}`, {
+      kind: d.kind,
+      mode: result?.mode,
+      attachments: (d.attachments || []).length
+    });
     return result;
+  } catch (error) {
+    if (pending.has(id)) {
+      await savePendingDraft(id, { ...d, state: 'failed' });
+    }
+    throw error;
   } finally {
     approvingDrafts.delete(id);
   }
 }
 
-export function cancelDraft(id) {
-  if (pending.delete(id)) auditLog('DRAFT_CANCELLED', 'draft cancelled by the user', {});
+export async function cancelDraft(id) {
+  if (approvingDrafts.has(id)) {
+    const e = new Error('This draft is already being processed and cannot be cancelled now');
+    e.status = 409;
+    throw e;
+  }
+  if (await deletePendingDraft(id)) {
+    auditLog('DRAFT_CANCELLED', 'draft cancelled by the user', {});
+  }
 }
