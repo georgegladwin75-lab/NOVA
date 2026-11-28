@@ -12,6 +12,7 @@ vm.runInNewContext(compiled, { module, exports: module.exports, String });
 const { resolveApiBaseUrl, DEFAULT_NATIVE_API_BASE_URL } = module.exports;
 
 assert.equal(DEFAULT_NATIVE_API_BASE_URL, '', 'native builds must not depend on a hosted provider');
+assert.ok(!source.toLowerCase().includes('onrender.com'), 'the Android API default must not reference Render');
 assert.equal(resolveApiBaseUrl(true), '', 'Android has no third-party server default');
 assert.equal(resolveApiBaseUrl(false), '', 'web keeps same-origin routing when no base URL is configured');
 assert.equal(resolveApiBaseUrl(true, 'http://127.0.0.1:3001'), 'http://127.0.0.1:3001', 'Android can use an explicitly configured phone-local server');
