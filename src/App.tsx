@@ -47,6 +47,9 @@ import {
   updateMemory,
   deleteMemory,
   clearMemories,
+  isMemoryEnabled,
+  setMemoryEnabled,
+  isSafeMemoryContent,
   type MemoryItem,
 } from './core/memoryManager'
 import {
@@ -153,6 +156,7 @@ export default function App() {
   const [showActivity, setShowActivity] = useState(false)
   const [showMemory, setShowMemory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
+  const [memoryEnabled, setMemoryEnabledState] = useState(isMemoryEnabled)
   const [showMenu, setShowMenu] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showCamera, setShowCamera] = useState(false)
@@ -469,11 +473,7 @@ export default function App() {
   }
 
   function canExtractMemory(text: string): boolean {
-    if (text.trim().length < 20 || text.length > 1000) return false
-
-    const sensitive = /password|passcode|api.?key|secret|token|otp|medical|diagnos|medication|bank|credit.?card|debit.?card|account.?number|phone.?number|email.?address|home.?address|aadhaar|passport|precise.?location/i
-
-    return !sensitive.test(text)
+    return text.trim().length >= 20 && text.length <= 1000 && isSafeMemoryContent(text)
   }
   function needsWebSearch(text: string): boolean {
     const value = text.toLowerCase()
@@ -781,7 +781,7 @@ window.speechSynthesis?.cancel?.()
       )
       refreshActivity()
 
-            if (!imageToSend && canExtractMemory(content)) {
+            if (memoryEnabled && !imageToSend && canExtractMemory(content)) {
         void apiFetch('/api/memory/extract', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1460,6 +1460,13 @@ window.speechSynthesis?.cancel?.()
         <div className="chat-heading">
           <h3>Memory ({memories.length})</h3>
           <button className="panel-close" onClick={() => setShowMemory(false)}>×</button>
+          <button className="clear-chat" aria-pressed={memoryEnabled} onClick={() => {
+            const next = !memoryEnabled
+            setMemoryEnabled(next)
+            setMemoryEnabledState(next)
+          }}>
+            Automatic memory: {memoryEnabled ? 'On' : 'Off'}
+          </button>
           <button
             className="clear-chat"
             onClick={() => {
