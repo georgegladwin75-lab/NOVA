@@ -195,7 +195,7 @@ const NOVA_TOKEN = process.env.NOVA_TOKEN || ''
 if (NOVA_TOKEN.length < 16 && process.env.NOVA_LOCAL_NO_TOKEN !== 'true') {
   console.error(
     '[NOVA] Set NOVA_TOKEN in .env (at least 16 random characters). ' +
-    'The server will not start without it, because anyone who finds the address could spend your Groq, Fish Audio and Tavily quotas.'
+    'The server will not start without it, because anyone who finds the address could consume your configured online-provider quotas.'
   )
   process.exit(1)
 }
