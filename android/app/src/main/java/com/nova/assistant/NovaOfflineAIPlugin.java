@@ -1,0 +1,231 @@
+package com.nova.assistant;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+
+import androidx.activity.result.ActivityResult;
+
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@CapacitorPlugin(name = "NovaOfflineAI")
+public class NovaOfflineAIPlugin extends Plugin {
+
+    private static final ExecutorService executor =
+        Executors.newSingleThreadExecutor();
+
+    private static final String PREFS = "nova_offline_ai";
+    private static final String MODEL_KEY = "model_path";
+
+    @PluginMethod
+    public void pickModel(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+
+        startActivityForResult(call, intent, "modelPickerResult");
+    }
+
+    @ActivityCallback
+    private void modelPickerResult(
+        PluginCall call,
+        ActivityResult result
+    ) {
+        if (call == null) return;
+
+        if (result.getResultCode() != Activity.RESULT_OK ||
+            result.getData() == null ||
+            result.getData().getData() == null) {
+            call.reject("Model selection cancelled.");
+            return;
+        }
+
+        Uri uri = result.getData().getData();
+
+        executor.execute(() -> {
+            File temporary = null;
+
+            try {
+                String name = getDisplayName(uri);
+
+                if (name == null ||
+                    !name.toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) {
+                    call.reject("Please select a GGUF model file.");
+                    return;
+                }
+
+                File directory = new File(getContext().getFilesDir(), "dhir");
+
+                if (!directory.exists() && !directory.mkdirs()) {
+                    call.reject("Could not create model storage.");
+                    return;
+                }
+
+                File destination = new File(directory, "dhir-model.gguf");
+                temporary = new File(directory, "dhir-model.gguf.tmp");
+
+                long copied = 0;
+
+                try (
+                    InputStream input = getContext().getContentResolver().openInputStream(uri);
+                    FileOutputStream output = new FileOutputStream(temporary)
+                ) {
+                    if (input == null) {
+                        throw new Exception("Cannot read selected file.");
+                    }
+
+                    byte[] buffer = new byte[65536];
+                    int count;
+
+                    while ((count = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, count);
+                        copied += count;
+                    }
+
+                    output.flush();
+                    output.getFD().sync();
+                }
+
+                if (copied == 0) {
+                    throw new Exception("Selected model is empty.");
+                }
+
+                if (!temporary.renameTo(destination)) {
+                    throw new Exception("Could not safely replace the model file.");
+                }
+
+                getContext()
+                    .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(MODEL_KEY, destination.getAbsolutePath())
+                    .apply();
+
+                JSObject response = new JSObject();
+                response.put("success", true);
+                response.put("name", name);
+                response.put("sizeBytes", copied);
+
+                call.resolve(response);
+
+            } catch (Exception error) {
+                if (temporary != null) temporary.delete();
+                call.reject("Model import failed: " + error.getMessage());
+            }
+        });
+    }
+
+    private String getDisplayName(Uri uri) {
+        try (
+            Cursor cursor = getContext()
+                .getContentResolver()
+                .query(uri, null, null, null, null)
+        ) {
+            if (cursor != null &&
+                cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(
+                    OpenableColumns.DISPLAY_NAME
+                );
+
+                if (index >= 0) {
+                    return cursor.getString(index);
+                }
+            }
+        } catch (Exception ignored) {}
+
+        return null;
+    }
+
+    @PluginMethod
+    public void loadModel(PluginCall call) {
+        if (!NovaLlamaNative.isLoaded()) {
+            call.reject("NOVA native library is unavailable.");
+            return;
+        }
+
+        String path = getContext()
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(MODEL_KEY, null);
+
+        if (path == null || !new File(path).exists()) {
+            call.reject("Select a GGUF model first.");
+            return;
+        }
+
+        executor.execute(() -> {
+            try {
+                String result = NovaLlamaNative.nativeLoadModel(path);
+
+                if (!"OK".equals(result)) {
+                    call.reject(result);
+                    return;
+                }
+
+                JSObject response = new JSObject();
+                response.put("loaded", true);
+                response.put("message", "Dhīr model loaded.");
+
+                call.resolve(response);
+
+            } catch (Exception error) {
+                call.reject("Dhīr loading failed: " + error.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void getNativeStatus(PluginCall call) {
+        JSObject response = new JSObject();
+
+        boolean libraryLoaded = NovaLlamaNative.isLoaded();
+        boolean modelLoaded = libraryLoaded &&
+            NovaLlamaNative.nativeIsModelLoaded();
+
+        String modelPath = getContext()
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(MODEL_KEY, null);
+
+        File modelFile = modelPath == null ? null : new File(modelPath);
+        boolean modelImported = modelFile != null &&
+            modelFile.exists() && modelFile.length() > 0;
+
+        response.put("nativeLibraryLoaded", libraryLoaded);
+        response.put("modelLoaded", modelLoaded);
+        response.put("modelImported", modelImported);
+        response.put("modelSizeBytes", modelImported ? modelFile.length() : 0);
+
+        response.put(
+            "buildInfo",
+            libraryLoaded
+                ? NovaLlamaNative.nativeGetBuildInfo()
+                : "Native library is not loaded."
+        );
+
+        call.resolve(response);
+    }
+
+    @PluginMethod
+    public void unloadModel(PluginCall call) {
+        if (NovaLlamaNative.isLoaded()) {
+            executor.execute(() -> {
+                NovaLlamaNative.nativeUnloadModel();
+                call.resolve();
+            });
+        } else {
+            call.resolve();
+        }
+    }
+}

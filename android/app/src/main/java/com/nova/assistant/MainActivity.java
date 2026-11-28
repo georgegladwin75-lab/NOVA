@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NovaWakeWordPlugin.class);
+        registerPlugin(NovaOfflineAIPlugin.class);
         registerPlugin(NovaDevicePlugin.class);
         registerPlugin(NovaSecureStoragePlugin.class);
         super.onCreate(savedInstanceState);
