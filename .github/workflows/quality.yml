@@ -30,5 +30,5 @@ jobs:
         run: npm run build
       - name: Run security and free-routing tests
         run: npm run test:security
-      - name: Build hosted NOVA Docker image
+      - name: Build optional self-hosted NOVA Docker image
         run: docker build --tag nova-hosted-test .
