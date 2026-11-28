@@ -9,7 +9,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "start": "node server.js",
     "setup:server": "npm --prefix server install",
-    "test:security": "node --check server.js && node --check server/agent.js && node --check server/file-intelligence.js && node tests/jarvis-unit.mjs && node tests/ai-policy.mjs"
+    "test:security": "node --check server.js && node --check server/agent.js && node --check server/file-intelligence.js && node tests/jarvis-unit.mjs && node tests/ai-policy.mjs && node tests/memory-policy.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
