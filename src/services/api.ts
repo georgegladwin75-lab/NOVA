@@ -37,7 +37,7 @@ export function setApiToken(token: string) {
 }
 
 export function apiUrl(path: string): string {
-  return /^https?:\/\//.test(path) ? path : `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
+  return /^https?:\/\//.test(path) ? path : `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`
 }
 
 export async function apiFetch(
