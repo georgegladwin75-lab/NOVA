@@ -1301,8 +1301,8 @@ window.speechSynthesis?.cancel?.()
           </div>
           <div className="settings-mode">
             <div className="mode-option mode-active">
-              <strong>Online · Groq</strong>
-              <span>Cloud AI, search and image understanding</span>
+              <strong>Online · Free-only AI routing</strong>
+              <span>Uses verified free model routes only. Paid providers are blocked. Free quotas may run out; NOVA will not silently switch to a paid model.</span>
             </div>
           </div>
 
@@ -1382,7 +1382,7 @@ window.speechSynthesis?.cancel?.()
       >
         <div className="rx-sb-row rx-readout">
           <span>SYS {backendStatus === 'online' ? 'ONLINE' : backendStatus === 'offline' ? 'OFFLINE' : 'LINKING'}</span>
-          <span>CLOUD</span>
+          <span>FREE AI</span>
           <span>WAKE {wakeWordActive ? 'READY' : 'OFF'}</span>
           {lastModel && <span className="rx-model">{lastModel}</span>}
         </div>
