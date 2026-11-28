@@ -1,45 +1,34 @@
-# Keeping NOVA's server online
+# NOVA server and connectivity
 
-The server must stay on, and it needs a disk that is not erased, because it stores the files NOVA makes
-(for FILE_RETENTION_DAYS, default 30) and your Google sign-in.
+NOVA does not depend on Render or any managed hosting provider. The backend is self-hosted and can run on a device or server you control.
 
-## Option A: your own PC, free
-1. `npm install`, `npm run setup:server`, fill `.env`, `npm start`.
-2. `cloudflared tunnel --url http://localhost:3001` gives a temporary https address.
-3. Put that address in your app build as VITE_API_BASE_URL. The address changes each time you restart a quick tunnel;
-   a named Cloudflare tunnel (free account) keeps a fixed address.
-Your PC must stay on.
+## Local phone / same-Wi-Fi use
 
-## Option B: a small always-on server (VPS) or a container host
-Use the included Dockerfile:
-```
+The intended Android-first setup is to run NOVA's backend on the Android phone and connect the app to `http://127.0.0.1:3001`. For other devices on the same Wi-Fi, use the phone's private LAN address and port `3001`. Keep the server bound to the LAN interface only when LAN access is needed, and keep `NOVA_TOKEN` enabled. Do not expose port `3001` directly to the public internet.
+
+**Current implementation note:** the repository contains the Node.js backend and native Android app, but the Android app does not yet package or automatically start the Node.js backend as an Android service. Until that milestone is completed, the backend must be started separately on a trusted device (for example, the phone's Termux environment) and the app must be configured with that endpoint. This is not considered a finished phone-local-server milestone.
+
+## Self-hosted remote access
+
+For access outside the home network, run the backend on a device you control and place a properly authenticated HTTPS tunnel or reverse proxy in front of it. Keep persistent storage mounted for generated files and integration state. Do not expose the raw HTTP port to the internet. Use a stable HTTPS endpoint and set `NOVA_TRUST_PROXY=true` only when the backend is actually behind a trusted proxy.
+
+## Docker (optional self-hosting)
+
+The included Dockerfile can build a portable server image. Example:
+
+```sh
 docker build -t nova-server .
 docker run -d --restart unless-stopped -p 3001:3001 -v nova-data:/data --env-file .env nova-server
 ```
-Put HTTPS in front (Caddy or the host's built-in https). The `nova-data` volume keeps files and Google sign-in.
-Hosts with persistent disks (Fly.io volumes, a VPS, Render paid disks) work. Hosts that erase the disk on restart will
-lose generated files and the Google connection. Check each host's current pricing and free-tier terms.
 
-## Settings that matter
-- `NOVA_TOKEN` must be set on the server and entered in the app (Settings > Access token).
-- `STORAGE_DIR` is where files and data live (Docker image sets /data).
-- `FILE_RETENTION_DAYS` how long generated files are kept.
-- Behind a proxy, requests may all appear to come from one address, which shares the rate limit. That is safe, just stricter.
+This is an optional packaging method, not a deployment to a hosting company.
 
-## Google (optional, read-only calendar and Gmail)
-1. Google Cloud Console: create a project, enable the Google Calendar API and the Gmail API.
-2. OAuth consent screen: add yourself as a test user (keep it in Testing mode for personal use).
-3. Credentials: create an OAuth client ID of type Web application. Authorised redirect URI:
-   `https://YOUR-SERVER/oauth/google/callback`
-4. Put GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI (the same address) in `.env`, restart.
-5. In the app: Settings > Connect Google > sign in > Refresh.
-NOVA gets read-only access. She can never send mail or change events. Anything she reads (email subjects and snippets,
-event titles) is sent to the AI service you use (Groq), so only connect it if you are comfortable with that.
-In Testing mode Google expires the sign-in after 7 days; reconnect when asked.
+## Required settings
 
-## No home server? Options for staying online (checked November 2026)
-- **Render free:** easy and no card, but free services sleep after 15 minutes, cannot keep a disk and lose files on restart. Good for testing only.
-- **Google Cloud or Oracle free VM:** always on and free, but need a payment card and more setup. Free allowances change.
-- **Small paid server (for example Hetzner, about 5 to 6 euros a month):** the most reliable choice for daily use.
-Hosts that give you an https address need no tunnel. On your own VPS use Caddy or Cloudflare Tunnel for HTTPS.
-Always set `NOVA_TRUST_PROXY=true` behind a proxy, set `STORAGE_DIR` to a persistent disk, and read `SECURITY.md`.
+- `NOVA_TOKEN`: at least 16 random characters; required by default.
+- `STORAGE_DIR`: persistent storage location (Docker image uses `/data`).
+- `FILE_RETENTION_DAYS`: generated-file retention period (default 30).
+- `NOVA_HOST`: defaults to `0.0.0.0` for LAN/self-hosted ingress. Use `127.0.0.1` for loopback-only operation.
+- `NOVA_TRUST_PROXY=true`: only behind a trusted reverse proxy.
+
+Never commit API keys, OAuth tokens, signing keys or personal data. Online AI is disabled unless a supported free provider is explicitly configured; NOVA must never silently fall back to a paid model.
