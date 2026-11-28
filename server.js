@@ -1534,6 +1534,26 @@ app.get('/oauth/google/callback', async (req, res) => {
   }
 })
 
+// Serve the same NOVA interface to browsers on the LAN or over the secured hosted URL.
+const WEB_DIST_DIR = path.join(process.cwd(), 'dist')
+app.use(express.static(WEB_DIST_DIR, {
+  index: false,
+  fallthrough: true,
+  maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0,
+}))
+app.get(/.*/, (req, res, next) => {
+  if (
+    req.path === '/api' || req.path.startsWith('/api/') ||
+    req.path === '/files' || req.path.startsWith('/files/') ||
+    req.path === '/oauth' || req.path.startsWith('/oauth/')
+  ) return next()
+
+  res.setHeader('Cache-Control', 'no-cache')
+  res.sendFile(path.join(WEB_DIST_DIR, 'index.html'), error => {
+    if (error && !res.headersSent) next()
+  })
+})
+
 const LISTEN_PORT = Number(process.env.PORT) || 3001
 const LISTEN_HOST = getListenHost()
 app.listen(LISTEN_PORT, LISTEN_HOST, () => {
