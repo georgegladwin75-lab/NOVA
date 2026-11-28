@@ -1,8 +1,12 @@
 node_modules
 server/node_modules
 android
-src
-public
+ios
+models
+*.gguf
 dist
 .git
 .env
+.env.*
+coverage
+.DS_Store
