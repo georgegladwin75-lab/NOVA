@@ -1,5 +1,5 @@
 import { createId } from './core/createId'
-import { apiFetch, getApiToken, setApiToken } from './services/api'
+import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl } from './services/api'
 import { saveOmniRouteSecret, activateOmniRoute } from './services/secureStorage'
 import {
   type AgentAction,
@@ -163,6 +163,8 @@ export default function App() {
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
   const [tokenInput, setTokenInput] = useState<string>(getApiToken)
   const [tokenSaved, setTokenSaved] = useState(false)
+  const [apiBaseInput, setApiBaseInput] = useState(getApiBaseUrl)
+  const [apiBaseMessage, setApiBaseMessage] = useState('')
   const [omniRouteKeyInput, setOmniRouteKeyInput] = useState('')
   const [omniRouteMessage, setOmniRouteMessage] = useState('')
 
@@ -1272,6 +1274,28 @@ window.speechSynthesis?.cancel?.()
           <div className="settings-heading">
             <div><h2>Settings</h2><p>Choose NOVA's intelligence engine.</p></div>
             <button className="panel-close" onClick={() => setShowSettings(false)}>×</button>
+          </div>
+          <div className="settings-token">
+            <label htmlFor="nova-api-base">NOVA server address (leave blank for same-origin web mode)</label>
+            <input
+              id="nova-api-base"
+              type="url"
+              inputMode="url"
+              autoComplete="url"
+              placeholder="http://127.0.0.1:3001"
+              value={apiBaseInput}
+              onChange={event => setApiBaseInput(event.target.value)}
+            />
+            <button type="button" onClick={() => {
+              try {
+                setApiBaseUrl(apiBaseInput)
+                setApiBaseMessage('Server address saved. Reopen NOVA to reconnect.')
+              } catch (error) {
+                setApiBaseMessage(error instanceof Error ? error.message : 'Invalid server address.')
+              }
+            }}>Save server address</button>
+            {apiBaseMessage && <p role="status">{apiBaseMessage}</p>}
+            <p>Use 127.0.0.1 for a server running on this phone, or the phone's private Wi-Fi address for another device. Never enter an address you do not trust.</p>
           </div>
           <div className="settings-token">
             <label htmlFor="nova-token">Optional master/device token (protected security and remote access)</label>
