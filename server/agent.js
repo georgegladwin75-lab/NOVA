@@ -5,6 +5,7 @@ import {
 import { recordSentinelError } from './sentinel.js';
 import { recordResearchEvent } from './research-history.js';
 import { checkToolRate, guardToolOutput, auditToolCall, maskTo } from './jarvis/guard.js';
+import { authorizeTool } from './jarvis/tool-policy.js';
 import { auditLog } from './jarvis/audit-log.js';
 import { getOmniRouteKey } from './omniroute-secret.js';
 import { getProviderOrder, isFreeModel, getPreferredModel } from './ai-policy.js';
@@ -652,6 +653,11 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
 
         try {
           args = JSON.parse(tc.function.arguments || '{}');
+          const capability = authorizeTool(name, { godModeActive: false });
+          if (!capability.allowed) {
+            out = { error: capability.reason };
+            auditLog('CAPABILITY_BLOCKED', name, { risk: capability.risk });
+          } else {
           const rate = checkToolRate(name);
           if (!rate.allowed) {
             out = { error: `NOVA is limiting ${name} to protect your accounts. Try again in ${rate.retryAfter} seconds.` };
@@ -660,6 +666,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
             out = await runTool(name, args, ctx);
             if (signal?.aborted) throw new DOMException('Task cancelled', 'AbortError');
             out = await guardToolOutput(name, out, ctx);
+          }
           }
         } catch (e) {
           await recordSentinelError({
