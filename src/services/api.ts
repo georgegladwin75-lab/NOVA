@@ -1,10 +1,10 @@
 import { Capacitor } from '@capacitor/core'
+import { resolveApiBaseUrl } from '../core/apiBaseUrl'
 
-const API_BASE_URL = (
-  Capacitor.isNativePlatform()
-    ? 'http://127.0.0.1:3001'
-    : (import.meta.env.VITE_API_BASE_URL || '')
-).replace(/\/+$/, '')
+const API_BASE_URL = resolveApiBaseUrl(
+  Capacitor.isNativePlatform(),
+  import.meta.env.VITE_API_BASE_URL
+)
 
 const DEFAULT_TIMEOUT_MS = 60000
 const TOKEN_KEY = 'nova-token'
