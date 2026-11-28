@@ -5,6 +5,24 @@ const API_BASE_URL = resolveApiBaseUrl(
   Capacitor.isNativePlatform(),
   import.meta.env.VITE_API_BASE_URL
 )
+const API_URL_KEY = 'nova-api-base-url'
+
+export function getApiBaseUrl(): string {
+  return (localStorage.getItem(API_URL_KEY) || API_BASE_URL).replace(/\\/+$/, '')
+}
+
+export function setApiBaseUrl(value: string): void {
+  const clean = String(value || '').trim().replace(/\\/+$/, '')
+  if (!clean) localStorage.removeItem(API_URL_KEY)
+  else {
+    let parsed: URL
+    try { parsed = new URL(clean) } catch { throw new Error('Enter a valid server URL.') }
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error('Use a plain HTTP or HTTPS server address, without credentials or extra parameters.')
+    }
+    localStorage.setItem(API_URL_KEY, clean)
+  }
+}
 
 const DEFAULT_TIMEOUT_MS = 60000
 const TOKEN_KEY = 'nova-token'
@@ -60,7 +78,7 @@ export async function apiFetch(
     const token = getApiToken()
     if (token) headers.set('x-nova-token', token)
 
-    return await fetch(`${API_BASE_URL}${endpoint}`, {
+    return await fetch(`${getApiBaseUrl()}${endpoint}`, {
       ...options,
       headers,
       signal: controller.signal,
