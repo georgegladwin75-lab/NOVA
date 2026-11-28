@@ -1195,6 +1195,7 @@ app.post('/api/agent', async (req, res) => {
       }],
       result: null,
       error: null,
+      controller: new AbortController(),
       createdAt: Date.now(),
       updatedAt: Date.now()
     };
@@ -1207,6 +1208,7 @@ app.post('/api/agent', async (req, res) => {
     });
 
     setImmediate(async () => {
+      if (task.status === 'cancelled') return;
       task.status = 'running';
       task.updatedAt = Date.now();
 
@@ -1215,8 +1217,9 @@ app.post('/api/agent', async (req, res) => {
           messages: agentMessages,
           memories: safeMemories,
           basePrompt: BASE_SYSTEM_PROMPT,
+          signal: task.controller.signal,
           onProgress: update => {
-            if (!update || typeof update.message !== 'string') return;
+            if (task.status === 'cancelled' || !update || typeof update.message !== 'string') return;
 
             task.progress.push({
               stage: String(update.stage || 'working').slice(0, 40),
@@ -1229,6 +1232,14 @@ app.post('/api/agent', async (req, res) => {
           }
         });
 
+        if (task.controller.signal.aborted || task.status === 'cancelled') {
+          task.status = 'cancelled';
+          task.result = null;
+          task.error = 'Task cancelled by user.';
+          task.updatedAt = Date.now();
+          return;
+        }
+
         task.result = result;
         task.status = 'completed';
         task.progress.push({
@@ -1237,20 +1248,30 @@ app.post('/api/agent', async (req, res) => {
           time: Date.now()
         });
       } catch (error) {
-        await recordSentinelError({
-          source: 'agent',
-          operation: 'background-task',
-          error,
-          taskId: task.id
-        });
-        console.error('[NOVA task] Failed:', error.message);
-        task.status = 'failed';
-        task.error = 'NOVA could not complete this task. Please try again.';
-        task.progress.push({
-          stage: 'failed',
-          message: task.error,
-          time: Date.now()
-        });
+        if (task.controller.signal.aborted || task.status === 'cancelled') {
+          task.status = 'cancelled';
+          task.error = 'Task cancelled by user.';
+          task.progress.push({
+            stage: 'cancelled',
+            message: 'NOVA stopped the task.',
+            time: Date.now()
+          });
+        } else {
+          await recordSentinelError({
+            source: 'agent',
+            operation: 'background-task',
+            error,
+            taskId: task.id
+          });
+          console.error('[NOVA task] Failed:', error.message);
+          task.status = 'failed';
+          task.error = 'NOVA could not complete this task. Please try again.';
+          task.progress.push({
+            stage: 'failed',
+            message: task.error,
+            time: Date.now()
+          });
+        }
       }
 
       task.updatedAt = Date.now();
@@ -1261,6 +1282,28 @@ app.post('/api/agent', async (req, res) => {
       res.status(502).json({ error: 'NOVA could not start this task.' });
     }
   }
+});
+
+// Cancel a running task. Provider requests receive the abort signal; tool steps
+// stop at the next cancellation checkpoint.
+app.post('/api/agent/tasks/:id/cancel', (req, res) => {
+  const task = agentTasks.get(req.params.id);
+  if (!task) return res.status(404).json({ error: 'Task not found or expired.' });
+  if (['completed', 'failed', 'cancelled'].includes(task.status)) {
+    return res.status(409).json({ error: `Task is already ${task.status}.`, status: task.status });
+  }
+
+  task.status = 'cancelled';
+  task.error = 'Task cancelled by user.';
+  task.controller?.abort();
+  task.progress.push({
+    stage: 'cancelled',
+    message: 'NOVA stopped the task.',
+    time: Date.now()
+  });
+  task.progress = task.progress.slice(-20);
+  task.updatedAt = Date.now();
+  return res.json({ taskId: task.id, status: 'cancelled' });
 });
 
 // Retrieve task progress and the final result.

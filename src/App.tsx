@@ -127,6 +127,7 @@ const formatMarkdown = (content: string) =>
 export default function App() {
     const requestId = useRef(0)
   const requestController = useRef<AbortController | null>(null)
+  const activeTaskId = useRef<string | null>(null)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const [messages, setMessages] = useState<Message[]>(loadMessages)
   const [latestReply, setLatestReply] = useState<Message | null>(null)
@@ -531,7 +532,35 @@ export default function App() {
     return ''
   }
 
+  async function stopCurrentTask() {
+    const taskId = activeTaskId.current
+    if (taskId) {
+      try {
+        await apiFetch(
+          `/api/agent/tasks/${encodeURIComponent(taskId)}/cancel`,
+          { method: 'POST' },
+          8000
+        )
+      } catch {
+        // The local request is still stopped even if the server is unreachable.
+      }
+    }
+
+    requestController.current?.abort()
+    requestController.current = null
+    activeTaskId.current = null
+    requestId.current++
+    stopFishAudio()
+    window.speechSynthesis?.cancel?.()
+    setSpeaking(false)
+    setBusy(false)
+    setAgentProgress('Task stopped.')
+    logActivity('Task stopped', taskId ? 'Cancellation requested from NOVA.' : 'Request cancelled before task ID was received.')
+    refreshActivity()
+  }
+
   async function sendMessage(text = input, imageOverride?: string) {
+    if (busy) return
     const content = text.trim()
     const imageToSend = imageOverride ?? selectedImage
     const filesToSend = [...selectedFiles]
@@ -674,6 +703,7 @@ window.speechSynthesis?.cancel?.()
       }
 
       const taskId = startPayload.taskId
+      activeTaskId.current = taskId
       const deadline = Date.now() + 25 * 60 * 1000
       let data: any = null
 
@@ -712,6 +742,10 @@ window.speechSynthesis?.cancel?.()
 
         if (statusPayload.status === 'failed') {
           throw new Error(statusPayload.error || 'NOVA could not complete the task.')
+        }
+
+        if (statusPayload.status === 'cancelled') {
+          throw new DOMException('Task cancelled', 'AbortError')
         }
 
         if (statusPayload.status === 'completed') {
@@ -836,6 +870,7 @@ window.speechSynthesis?.cancel?.()
     setBusy(false)
     setAgentProgress('')
     requestController.current = null
+    activeTaskId.current = null
   }
 }
   }
@@ -1550,14 +1585,25 @@ window.speechSynthesis?.cancel?.()
         <button type="button" className={`rx-btn ${listening ? 'on' : ''}`} onClick={startListening} disabled={listening || busy}>
           {listening ? 'Listening' : speaking ? 'Speaking' : busy ? 'Thinking' : 'Mic'}
         </button>
-        <button
-          type="button"
-          className="rx-btn send"
-          onClick={() => void sendMessage()}
-          disabled={!input.trim() && !selectedImage && selectedFiles.length === 0}
-        >
-          {busy ? '...' : 'Send'}
-        </button>
+        {busy ? (
+          <button
+            type="button"
+            className="rx-btn send"
+            onClick={() => void stopCurrentTask()}
+            aria-label="Stop current NOVA task"
+          >
+            Stop
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="rx-btn send"
+            onClick={() => void sendMessage()}
+            disabled={!input.trim() && !selectedImage && selectedFiles.length === 0}
+          >
+            Send
+          </button>
+        )}
       </form>
     </main>
   )

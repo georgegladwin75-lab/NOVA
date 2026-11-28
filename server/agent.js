@@ -381,7 +381,7 @@ function prepareMessagesForProvider(provider, messages) {
   });
 }
 
-async function requestProvider(provider, config, messages, tools, maxTokens = 1200) {
+async function requestProvider(provider, config, messages, tools, maxTokens = 1200, signal) {
   const headers = { 'Content-Type': 'application/json' };
 
   headers.Authorization = `Bearer ${config.key}`;
@@ -403,7 +403,9 @@ async function requestProvider(provider, config, messages, tools, maxTokens = 12
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(40000)
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(40000)])
+      : AbortSignal.timeout(40000)
   });
 
   const raw = await r.text();
@@ -420,7 +422,7 @@ async function requestProvider(provider, config, messages, tools, maxTokens = 12
   };
 }
 
-async function callModel(preferred, messages, hasImage, allTools, handoffMessages = messages, maxTokens = 1200) {
+async function callModel(preferred, messages, hasImage, allTools, handoffMessages = messages, maxTokens = 1200, signal) {
   const preferredProvider = String(preferred || '').split(':')[0];
   const order = [
     ...(PROVIDER_ORDER.includes(preferredProvider) ? [preferredProvider] : []),
@@ -442,8 +444,9 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
       try {
         const providerMessages =
           provider === preferredProvider ? messages : handoffMessages;
-        res = await requestProvider(provider, config, providerMessages, tools, maxTokens);
+        res = await requestProvider(provider, config, providerMessages, tools, maxTokens, signal);
       } catch (e) {
+        if (signal?.aborted) throw e;
         await recordSentinelError({
           source: 'provider',
           operation: provider + ':connection',
@@ -554,7 +557,7 @@ export async function generateSentinelRepair({ error, files, learning = [] }) {
   };
 }
 
-export async function runAgent({ messages, memories = [], basePrompt, onProgress = () => {} }) {
+export async function runAgent({ messages, memories = [], basePrompt, onProgress = () => {}, signal }) {
   const hasImage = messages.some(m => Array.isArray(m.content));
   const latestUserMessage = [...messages].reverse().find(m => m.role === 'user');
   const content = latestUserMessage?.content;
@@ -587,6 +590,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
   let final = null, used = model, currentModel = model;
 
   for (let i = 0; i < MAX_AGENT_ROUNDS && final === null; i++) {
+    if (signal?.aborted) throw new DOMException('Task cancelled', 'AbortError');
     try {
       onProgress({ stage: 'thinking', message: 'NOVA is planning the next step.' });
     } catch {}
@@ -607,7 +611,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     }
 
     const { message, model: usedModel } =
-      await callModel(currentModel, work, hasImage, tools, handoffWork);
+      await callModel(currentModel, work, hasImage, tools, handoffWork, 1200, signal);
 
     used = usedModel;
     currentModel = usedModel;
@@ -627,6 +631,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
       }];
 
       for (const tc of message.tool_calls) {
+        if (signal?.aborted) throw new DOMException('Task cancelled', 'AbortError');
         const name = tc.function.name;
         let args = {}, out;
 
@@ -653,6 +658,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
             auditLog('RATE_LIMITED', name, { retryAfter: rate.retryAfter });
           } else {
             out = await runTool(name, args, ctx);
+            if (signal?.aborted) throw new DOMException('Task cancelled', 'AbortError');
             out = await guardToolOutput(name, out, ctx);
           }
         } catch (e) {
