@@ -8,11 +8,11 @@ const API_BASE_URL = resolveApiBaseUrl(
 const API_URL_KEY = 'nova-api-base-url'
 
 export function getApiBaseUrl(): string {
-  return (localStorage.getItem(API_URL_KEY) || API_BASE_URL).replace(/\\/+$/, '')
+  return (localStorage.getItem(API_URL_KEY) || API_BASE_URL).replace(/\/+$/, '')
 }
 
 export function setApiBaseUrl(value: string): void {
-  const clean = String(value || '').trim().replace(/\\/+$/, '')
+  const clean = String(value || '').trim().replace(/\/+$/, '')
   if (!clean) localStorage.removeItem(API_URL_KEY)
   else {
     let parsed: URL
