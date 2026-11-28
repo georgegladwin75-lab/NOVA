@@ -1,0 +1,45 @@
+import {
+  getProviderOrder,
+  isFreeModel,
+  getPreferredModel
+} from '../server/ai-policy.js';
+
+let failed = 0;
+const check = (name, condition) => {
+  console.log(condition ? 'PASS' : 'FAIL', name);
+  if (!condition) failed++;
+};
+
+check('OmniRoute is first in the default provider order',
+  getProviderOrder({}).join(',') === 'omniroute,openrouter');
+check('Unknown providers are ignored',
+  getProviderOrder({ NOVA_PROVIDER_ORDER: 'groq,unknown,openrouter' }).join(',') === 'groq,openrouter');
+check('Duplicate providers are removed',
+  getProviderOrder({ NOVA_PROVIDER_ORDER: 'openrouter,openrouter' }).join(',') === 'openrouter');
+check('OpenRouter :free model is allowed',
+  isFreeModel('openrouter', 'inclusionai/ling-3.2-flash:free', {}));
+check('OpenRouter paid model is blocked',
+  !isFreeModel('openrouter', 'openai/gpt-4.1', {}));
+check('OpenRouter model without free suffix is blocked',
+  !isFreeModel('openrouter', 'some/model', {}));
+check('Groq is blocked even when configured',
+  !isFreeModel('groq', 'openai/gpt-oss-120b', { GROQ_API_KEY: 'configured' }));
+check('Gemini is blocked as a possible billable route',
+  !isFreeModel('gemini', 'gemini-3.1-flash-lite', { GEMINI_API_KEY: 'configured' }));
+check('Cloudflare is blocked as a possible billable route',
+  !isFreeModel('cloudflare', '@cf/meta/llama-3.2-3b-instruct', { CLOUDFLARE_API_TOKEN: 'configured' }));
+check('OmniRoute is blocked until strict-free mode is confirmed',
+  !isFreeModel('omniroute', 'auto', {}));
+check('OmniRoute is allowed only with explicit strict-free confirmation',
+  isFreeModel('omniroute', 'auto', { NOVA_OMNIROUTE_FREE_ONLY_CONFIRMED: 'true' }));
+check('OmniRoute cannot use a named unverified model',
+  !isFreeModel('omniroute', 'some-paid-model', { NOVA_OMNIROUTE_FREE_ONLY_CONFIRMED: 'true' }));
+check('Agent starts with OmniRoute and safely falls through policy checks',
+  getPreferredModel(false, {}) === 'omniroute:auto');
+
+if (failed) {
+  console.error(failed + ' AI policy test(s) failed.');
+  process.exitCode = 1;
+} else {
+  console.log('All AI policy tests passed.');
+}
