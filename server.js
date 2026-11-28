@@ -38,6 +38,7 @@ import {
 } from './server/google.js'
 import { setOmniRouteKey, hasOmniRouteKey } from './server/omniroute-secret.js'
 import { receiveUploads, resolveUploads, getUploadOwner } from './server/file-intelligence.js'
+import { getListenHost } from './server/network-config.js'
 
 dotenv.config()
 
@@ -1533,6 +1534,8 @@ app.get('/oauth/google/callback', async (req, res) => {
   }
 })
 
-app.listen(process.env.PORT || 3001, '127.0.0.1', () => {
-  console.log('NOVA backend running on http://127.0.0.1:3001')
+const LISTEN_PORT = Number(process.env.PORT) || 3001
+const LISTEN_HOST = getListenHost()
+app.listen(LISTEN_PORT, LISTEN_HOST, () => {
+  console.log(`NOVA backend listening on ${LISTEN_HOST}:${LISTEN_PORT}`)
 })
