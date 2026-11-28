@@ -6,6 +6,16 @@ export type MemoryItem = {
 }
 
 const MEMORY_KEY = 'nova-memory'
+const MEMORY_ENABLED_KEY = 'nova-memory-auto-enabled'
+
+// Automatic memory is opt-in. Existing saved memories remain available.
+export function isMemoryEnabled(): boolean {
+  try { return localStorage.getItem(MEMORY_ENABLED_KEY) === 'true' } catch { return false }
+}
+
+export function setMemoryEnabled(enabled: boolean): void {
+  localStorage.setItem(MEMORY_ENABLED_KEY, enabled ? 'true' : 'false')
+}
 
 const SENSITIVE_MEMORY = /password|passcode|api.?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|phone.?number|email.?address|home.?address|precise.?location|aadhaar|passport/i
 
