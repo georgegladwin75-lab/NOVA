@@ -1295,7 +1295,7 @@ window.speechSynthesis?.cancel?.()
               }
             }}>Save server address</button>
             {apiBaseMessage && <p role="status">{apiBaseMessage}</p>}
-            <p>Use 127.0.0.1 for a server running on this phone, or the phone's private Wi-Fi address for another device. Never enter an address you do not trust.</p>
+            <p>Use http://127.0.0.1:3001 for a server on this phone. For other devices, use a trusted HTTPS address; Android blocks plain HTTP to other devices. Never enter an address you do not trust.</p>
           </div>
           <div className="settings-token">
             <label htmlFor="nova-token">Optional master/device token (protected security and remote access)</label>
