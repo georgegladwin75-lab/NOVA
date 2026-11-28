@@ -31,6 +31,9 @@ This branch is the isolated integration branch for the roadmap. A milestone is n
 - OmniRoute is skipped unless NOVA_OMNIROUTE_FREE_ONLY_CONFIRMED=true is explicitly set by the operator after enabling and verifying strict zero-cost routing in OmniRoute itself.
 - Groq, Gemini and Cloudflare are blocked by NOVA's free-only policy. They are not automatic fallbacks.
 - Automated policy tests were added in tests/ai-policy.mjs.
+- Agent tasks now support cancellation from the app Stop control; cancellation aborts active model requests and stops at tool checkpoints.
+- ZIP inspection now limits total archive entries, including entries that are not extracted.
+- Quality checks parse-check the server entry point and agent/file-intelligence modules in addition to the web build and security tests.
 - GitHub Actions quality checks were added to run the web build, type-check and security/routing tests on pushes to this branch.
 
 ## Important limits
