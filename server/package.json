@@ -4,11 +4,17 @@
   "type": "module",
   "version": "1.0.0",
   "dependencies": {
-    "nodemailer": "^6.9.15",
-    "pdfkit": "latest",
+    "busboy": "^1.6.0",
+    "csv-parse": "^7.0.3",
     "docx": "latest",
     "exceljs": "latest",
-    "pptxgenjs": "latest"
+    "fast-xml-parser": "^5.12.1",
+    "mammoth": "^1.13.0",
+    "nodemailer": "^6.9.15",
+    "pdfjs-dist": "^6.5.438",
+    "pdfkit": "latest",
+    "pptxgenjs": "latest",
+    "yauzl": "^3.4.0"
   },
   "optionalDependencies": {
     "sharp": "latest"

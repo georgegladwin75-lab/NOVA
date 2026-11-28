@@ -1,5 +1,6 @@
 import { createId } from './core/createId'
 import { apiFetch, getApiToken, setApiToken } from './services/api'
+import { saveOmniRouteSecret, activateOmniRoute } from './services/secureStorage'
 import {
   type AgentAction,
   type AgentCard,
@@ -157,6 +158,9 @@ export default function App() {
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
   const [tokenInput, setTokenInput] = useState<string>(getApiToken)
   const [tokenSaved, setTokenSaved] = useState(false)
+  const [omniRouteKeyInput, setOmniRouteKeyInput] = useState('')
+  const [omniRouteMessage, setOmniRouteMessage] = useState('')
+
   const confirmingRef = useRef(false)
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({})
   const [googleStatus, setGoogleStatus] = useState<{ configured: boolean; connected: boolean } | null>(null)
@@ -171,6 +175,7 @@ export default function App() {
   const [showAttachments, setShowAttachments] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
@@ -397,29 +402,60 @@ export default function App() {
   }, [])
 
   function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    if (!file) return
+    const files = Array.from(event.target.files || [])
+    if (!files.length) return
 
-    if (!file.type.startsWith('image/')) {
-      alert('Please select an image file.')
-      event.target.value = ''
-      return
-    }
+    const documents: File[] = []
+    const supported = [
+      'pdf', 'docx', 'xlsx', 'pptx', 'zip', 'txt', 'md',
+      'csv', 'json', 'xml', 'html', 'css', 'js', 'mjs',
+      'cjs', 'ts', 'tsx', 'jsx', 'py', 'java', 'kt',
+      'c', 'cpp', 'h', 'hpp', 'go', 'rs', 'php', 'sql',
+      'sh', 'yaml', 'yml', 'toml', 'log'
+    ]
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Image must be smaller than 5 MB.')
-      event.target.value = ''
-      return
-    }
+    for (const file of files) {
+      if (file.type.startsWith('image/')) {
+        if (file.size > 5 * 1024 * 1024) {
+          alert(`${file.name}: image must be smaller than 5 MB.`)
+          continue
+        }
 
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setSelectedImage(reader.result)
-        setShowAttachments(false)
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            setSelectedImage(reader.result)
+          }
+        }
+        reader.readAsDataURL(file)
+        continue
       }
+
+      const ext = file.name.split('.').pop()?.toLowerCase() || ''
+      if (!supported.includes(ext)) {
+        alert(`${file.name}: unsupported file type.`)
+        continue
+      }
+
+      if (file.size > 15 * 1024 * 1024) {
+        alert(`${file.name}: maximum file size is 15 MB.`)
+        continue
+      }
+
+      documents.push(file)
     }
-    reader.readAsDataURL(file)
+
+    if (documents.length) {
+      setSelectedFiles(current => {
+        const combined = [...current, ...documents]
+        if (combined.length > 5) {
+          alert('You can attach up to five documents.')
+        }
+        return combined.slice(0, 5)
+      })
+    }
+
+    setShowAttachments(false)
     event.target.value = ''
   }
 
@@ -498,7 +534,8 @@ export default function App() {
   async function sendMessage(text = input, imageOverride?: string) {
     const content = text.trim()
     const imageToSend = imageOverride ?? selectedImage
-    if (!content && !imageToSend) return
+    const filesToSend = [...selectedFiles]
+    if (!content && !imageToSend && !filesToSend.length) return
     dismissReply()
     void stopWakeWord()
     requestController.current?.abort()
@@ -511,7 +548,7 @@ window.speechSynthesis?.cancel?.()
     const userMessage: Message = {
       id: createId(),
       role: 'user',
-      content: content || 'Please describe this image.',
+      content: content || (filesToSend.length ? 'Please inspect the attached file(s).' : 'Please describe this image.'),
     }
     const nextMessages = [...messages, userMessage].slice(-30)
     setMessages(nextMessages)
@@ -578,11 +615,40 @@ window.speechSynthesis?.cancel?.()
 
       setAgentProgress('NOVA is starting your task...')
 
+      let attachmentIds: string[] = []
+
+      if (filesToSend.length) {
+        const uploadForm = new FormData()
+        filesToSend.forEach(file => uploadForm.append('files', file, file.name))
+
+        const uploadResponse = await apiFetch('/api/files/upload', {
+          signal: controller.signal,
+          method: 'POST',
+          body: uploadForm
+        }, 90000)
+
+        const uploadPayload = await uploadResponse.json()
+        if (!uploadResponse.ok || !Array.isArray(uploadPayload.files)) {
+          throw new Error(uploadPayload.error || 'File upload failed.')
+        }
+
+        attachmentIds = uploadPayload.files
+          .filter((file: any) => typeof file.id === 'string')
+          .map((file: any) => file.id)
+
+        if (attachmentIds.length !== filesToSend.length) {
+          throw new Error('NOVA could not verify every uploaded file.')
+        }
+
+        setSelectedFiles([])
+      }
+
       const startResponse = await apiFetch('/api/agent', {
         signal: controller.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          attachmentIds,
           memories: getMemories().map(memory => memory.content),
           webResults,
           webSearchStatus,
@@ -903,6 +969,42 @@ window.speechSynthesis?.cancel?.()
     }
   }
 
+  async function saveAndActivateOmniRoute() {
+    const value = omniRouteKeyInput.trim()
+    if (!value) {
+      setOmniRouteMessage('Enter your OmniRoute key first.')
+      return
+    }
+    try {
+      await saveOmniRouteSecret(value)
+      setOmniRouteKeyInput('')
+      setOmniRouteMessage('Key encrypted on this device. Activating...')
+      const active = await activateOmniRoute()
+      setOmniRouteMessage(
+        active
+          ? 'OmniRoute connected to NOVA.'
+          : 'Key saved securely. Activation is pending.'
+      )
+    } catch (error) {
+      setOmniRouteMessage(
+        error instanceof Error ? error.message : 'OmniRoute activation failed.'
+      )
+    }
+  }
+
+  async function activateSavedOmniRoute() {
+    try {
+      const active = await activateOmniRoute()
+      setOmniRouteMessage(
+        active ? 'OmniRoute connected to NOVA.' : 'OmniRoute is not configured.'
+      )
+    } catch (error) {
+      setOmniRouteMessage(
+        error instanceof Error ? error.message : 'Could not activate OmniRoute.'
+      )
+    }
+  }
+
   async function refreshGoogle() {
     try {
       const response = await apiFetch('/api/google/status')
@@ -1159,6 +1261,24 @@ window.speechSynthesis?.cancel?.()
             </button>
           </div>
           <div className="settings-token">
+            <div className="settings-token">
+              <label htmlFor="omniroute-key">OmniRoute API key (encrypted on this Android device)</label>
+              <input
+                id="omniroute-key"
+                type="password"
+                autoComplete="off"
+                value={omniRouteKeyInput}
+                onChange={event => setOmniRouteKeyInput(event.target.value)}
+                placeholder="Paste your OmniRoute key"
+              />
+              <button type="button" onClick={() => void saveAndActivateOmniRoute()}>
+                Save securely & connect
+              </button>
+              <button type="button" onClick={() => void activateSavedOmniRoute()}>
+                Activate saved key
+              </button>
+              {omniRouteMessage && <p>{omniRouteMessage}</p>}
+            </div>
             <label>Google (read-only calendar and Gmail)</label>
             <p>
               {googleStatus === null
@@ -1364,7 +1484,24 @@ window.speechSynthesis?.cancel?.()
       </div>
 
       {showAttachments && <div className="attachment-menu"><button type="button" onClick={() => fileInputRef.current?.click()}>＋ Add image or file</button></div>}
-      <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFileSelect} />
+      <input ref={fileInputRef} type="file" accept="image/*,.pdf,.docx,.xlsx,.pptx,.zip,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.tsx,.jsx,.py,.java,.kt,.c,.cpp,.h,.hpp,.go,.rs,.php,.sql,.sh,.yaml,.yml,.toml,.log" multiple hidden onChange={handleFileSelect} />
+      {selectedFiles.length > 0 && (
+        <div className="image-preview" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {selectedFiles.map((file, index) => (
+            <div key={`${file.name}-${index}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span aria-hidden="true">📎</span>
+              <span style={{ flex: 1, overflowWrap: 'anywhere' }}>
+                {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
+              </span>
+              <button
+                type="button"
+                aria-label={`Remove ${file.name}`}
+                onClick={() => setSelectedFiles(current => current.filter((_, i) => i !== index))}
+              >×</button>
+            </div>
+          ))}
+        </div>
+      )}
       {selectedImage && (
         <div className="image-preview">
           <img src={selectedImage} alt="Selected image" />
@@ -1417,7 +1554,7 @@ window.speechSynthesis?.cancel?.()
           type="button"
           className="rx-btn send"
           onClick={() => void sendMessage()}
-          disabled={!input.trim() && !selectedImage}
+          disabled={!input.trim() && !selectedImage && selectedFiles.length === 0}
         >
           {busy ? '...' : 'Send'}
         </button>

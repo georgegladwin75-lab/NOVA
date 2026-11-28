@@ -1,5 +1,9 @@
+import { Capacitor } from '@capacitor/core'
+
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || ''
+  Capacitor.isNativePlatform()
+    ? 'http://127.0.0.1:3001'
+    : (import.meta.env.VITE_API_BASE_URL || '')
 ).replace(/\/+$/, '')
 
 const DEFAULT_TIMEOUT_MS = 60000

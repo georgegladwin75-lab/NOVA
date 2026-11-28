@@ -6,6 +6,7 @@ import { recordSentinelError } from './sentinel.js';
 import { recordResearchEvent } from './research-history.js';
 import { checkToolRate, guardToolOutput, auditToolCall, maskTo } from './jarvis/guard.js';
 import { auditLog } from './jarvis/audit-log.js';
+import { getOmniRouteKey } from './omniroute-secret.js';
 
 export { FILES_DIR };
 
@@ -279,7 +280,7 @@ function progressNote(name, args, out) {
 
 
 const PROVIDER_ORDER = (process.env.NOVA_PROVIDER_ORDER ||
-  'groq,gemini,openrouter').split(',').map(x => x.trim().toLowerCase());
+  'groq,gemini,openrouter,omniroute').split(',').map(x => x.trim().toLowerCase());
 
 const MAX_AGENT_ROUNDS = Math.max(
   6,
@@ -304,6 +305,11 @@ function providerConfig(provider, hasImage) {
       key: process.env.CLOUDFLARE_API_TOKEN,
       url: `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions`,
       model: process.env.CLOUDFLARE_MODEL || '@cf/meta/llama-3.2-3b-instruct'
+    },
+    omniroute: {
+      key: getOmniRouteKey(),
+      url: 'http://127.0.0.1:20128/v1/chat/completions',
+      model: 'auto'
     },
     openrouter: {
       key: process.env.OPENROUTER_API_KEY,

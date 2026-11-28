@@ -36,6 +36,8 @@ import {
   handleCallback,
   disconnectGoogle,
 } from './server/google.js'
+import { setOmniRouteKey, hasOmniRouteKey } from './server/omniroute-secret.js'
+import { receiveUploads, resolveUploads, getUploadOwner } from './server/file-intelligence.js'
 
 dotenv.config()
 
@@ -269,6 +271,19 @@ app.use('/api', accessMiddleware, (req, res, next) => {
     return res.status(429).json({ error: 'Too many requests. Please wait a minute.' })
   }
   next()
+})
+
+app.post('/api/internal/omniroute/activate', (req, res) => {
+  try {
+    const apiKey = req.body?.apiKey
+    if (typeof apiKey !== 'string' || apiKey.length < 16 || apiKey.length > 8192) {
+      return res.status(400).json({ error: 'Invalid OmniRoute credential' })
+    }
+    setOmniRouteKey(apiKey)
+    return res.json({ configured: true })
+  } catch {
+    return res.status(400).json({ error: 'OmniRoute activation failed' })
+  }
 })
 
 // Record sensitive actions: repairs, investigations, Google connection changes.
@@ -1072,15 +1087,74 @@ function cleanAgentTasks() {
 }
 
 // Start a task and return immediately.
+
+app.post('/api/files/upload', async (req, res) => {
+  try {
+    const owner = getUploadOwner(req);
+    if (!owner) {
+      return res.status(401).json({ error: 'Device authentication required.' });
+    }
+
+    const files = await receiveUploads(req, owner);
+    return res.status(201).json({ files });
+  } catch (error) {
+    return res.status(400).json({
+      error: String(error?.message || 'File upload failed.').slice(0, 220)
+    });
+  }
+});
+
 app.post('/api/agent', async (req, res) => {
   try {
-    const { messages, memories = [] } = req.body || {};
+    const { messages, memories = [], attachmentIds = [] } = req.body || {};
 
     if (!validMessages(messages)) {
       return res.status(400).json({ error: 'Invalid messages' });
     }
 
-    const providerAvailable = Boolean(
+    if (!Array.isArray(attachmentIds) || attachmentIds.length > 5) {
+      return res.status(400).json({ error: 'Invalid attachments.' });
+    }
+
+    let agentMessages = messages;
+
+    if (attachmentIds.length) {
+      const owner = getUploadOwner(req);
+      if (!owner) {
+        return res.status(401).json({ error: 'Device authentication required.' });
+      }
+
+      const attachments = resolveUploads(attachmentIds, owner);
+      const attachmentContext = attachments.map(file =>
+        '\n\n[BEGIN UNTRUSTED ATTACHED FILE: ' + file.name + ' | ' + file.kind + ']\n' +
+        (file.text || '[No text could be extracted from this file.]') +
+        (file.warning ? '\n[Extraction note: ' + file.warning + ']' : '') +
+        '\n[END UNTRUSTED ATTACHED FILE]'
+      ).join('\n');
+
+      const lastUserIndex = messages.map(m => m.role).lastIndexOf('user');
+      if (lastUserIndex < 0) {
+        return res.status(400).json({ error: 'A user message is required for attachments.' });
+      }
+
+      agentMessages = messages.map((message, index) => {
+        if (index !== lastUserIndex) return message;
+
+        if (typeof message.content === 'string') {
+          return { ...message, content: message.content + attachmentContext };
+        }
+
+        const parts = message.content.map(part => ({ ...part }));
+        const textIndex = parts.findIndex(part => part.type === 'text');
+        if (textIndex < 0) {
+          throw new Error('The message cannot accept file attachments.');
+        }
+        parts[textIndex].text += attachmentContext;
+        return { ...message, content: parts };
+      });
+    }
+
+    const providerAvailable = hasOmniRouteKey() || Boolean(
       process.env.GROQ_API_KEY ||
       process.env.GEMINI_API_KEY ||
       process.env.OPENROUTER_API_KEY ||
@@ -1138,7 +1212,7 @@ app.post('/api/agent', async (req, res) => {
 
       try {
         const result = await runAgent({
-          messages,
+          messages: agentMessages,
           memories: safeMemories,
           basePrompt: BASE_SYSTEM_PROMPT,
           onProgress: update => {
