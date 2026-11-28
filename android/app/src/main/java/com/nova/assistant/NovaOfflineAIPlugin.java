@@ -13,6 +13,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import org.json.JSONObject;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
@@ -182,7 +183,7 @@ public class NovaOfflineAIPlugin extends Plugin {
 
         try {
             for (int i = 0; i < messages.length(); i++) {
-                JSObject message = messages.getJSObject(i);
+                JSONObject message = messages.getJSONObject(i);
                 if (message == null) {
                     call.reject("A conversation message is invalid.");
                     return;
