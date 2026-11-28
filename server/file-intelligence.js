@@ -69,6 +69,7 @@ function zipEntries(filePath, matcher, maxEntries = 300, readText = false) {
       if (err) return reject(err);
       const result = [];
       let total = 0;
+      let entriesSeen = 0;
       let settled = false;
 
       const fail = error => {
@@ -87,7 +88,8 @@ function zipEntries(filePath, matcher, maxEntries = 300, readText = false) {
       });
 
       zip.on('entry', entry => {
-        if (result.length >= maxEntries) return fail(new Error('Archive contains too many entries.'));
+        entriesSeen++;
+        if (entriesSeen > maxEntries) return fail(new Error('Archive contains too many entries.'));
         const name = String(entry.fileName || '');
         if (name.includes('\0')) return fail(new Error('Invalid archive entry.'));
         total += Number(entry.uncompressedSize || 0);
@@ -186,7 +188,7 @@ async function extractFile(filePath, ext) {
     const slides = await zipEntries(
       filePath,
       name => /^ppt\/slides\/slide\d+\.xml$/i.test(name),
-      100,
+      1000,
       true
     );
     const text = slides.map(slide => {
