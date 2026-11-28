@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 
 export type OfflineMessage = {
-  role: 'user' | 'assistant'
+  role: 'system' | 'user' | 'assistant'
   content: string
 }
 
@@ -23,6 +23,13 @@ interface NativeOfflinePlugin {
   loadModel(): Promise<{
     loaded: boolean
     message: string
+  }>
+  generate(
+    messages: OfflineMessage[],
+    maxTokens?: number,
+  ): Promise<{
+    reply: string
+    model: string
   }>
   unloadModel(): Promise<void>
 }
@@ -66,14 +73,26 @@ export async function unloadOfflineModel() {
 }
 
 export async function chatOfflineAI(
-  _messages: OfflineMessage[],
+  messages: OfflineMessage[],
   signal?: AbortSignal,
 ): Promise<{ reply: string; model: string }> {
   if (signal?.aborted) {
     throw new DOMException('Request cancelled.', 'AbortError')
   }
 
-  throw new Error(
-    'Native Dhīr text generation is not implemented yet. Please use Online mode until inference is connected.'
-  )
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('Offline Dhīr chat requires the NOVA Android app.')
+  }
+
+  if (!messages.length) {
+    throw new Error('Add a message before starting an offline chat.')
+  }
+
+  const result = await NativeOfflineAI.generate(messages, 256)
+
+  if (signal?.aborted) {
+    throw new DOMException('Request cancelled.', 'AbortError')
+  }
+
+  return result
 }

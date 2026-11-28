@@ -11,6 +11,7 @@ import androidx.activity.result.ActivityResult;
 
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
@@ -36,15 +37,11 @@ public class NovaOfflineAIPlugin extends Plugin {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-
         startActivityForResult(call, intent, "modelPickerResult");
     }
 
     @ActivityCallback
-    private void modelPickerResult(
-        PluginCall call,
-        ActivityResult result
-    ) {
+    private void modelPickerResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
 
         if (result.getResultCode() != Activity.RESULT_OK ||
@@ -58,10 +55,8 @@ public class NovaOfflineAIPlugin extends Plugin {
 
         executor.execute(() -> {
             File temporary = null;
-
             try {
                 String name = getDisplayName(uri);
-
                 if (name == null ||
                     !name.toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) {
                     call.reject("Please select a GGUF model file.");
@@ -69,7 +64,6 @@ public class NovaOfflineAIPlugin extends Plugin {
                 }
 
                 File directory = new File(getContext().getFilesDir(), "dhir");
-
                 if (!directory.exists() && !directory.mkdirs()) {
                     call.reject("Could not create model storage.");
                     return;
@@ -77,33 +71,25 @@ public class NovaOfflineAIPlugin extends Plugin {
 
                 File destination = new File(directory, "dhir-model.gguf");
                 temporary = new File(directory, "dhir-model.gguf.tmp");
-
                 long copied = 0;
 
                 try (
                     InputStream input = getContext().getContentResolver().openInputStream(uri);
                     FileOutputStream output = new FileOutputStream(temporary)
                 ) {
-                    if (input == null) {
-                        throw new Exception("Cannot read selected file.");
-                    }
+                    if (input == null) throw new Exception("Cannot read selected file.");
 
                     byte[] buffer = new byte[65536];
                     int count;
-
                     while ((count = input.read(buffer)) != -1) {
                         output.write(buffer, 0, count);
                         copied += count;
                     }
-
                     output.flush();
                     output.getFD().sync();
                 }
 
-                if (copied == 0) {
-                    throw new Exception("Selected model is empty.");
-                }
-
+                if (copied == 0) throw new Exception("Selected model is empty.");
                 if (!temporary.renameTo(destination)) {
                     throw new Exception("Could not safely replace the model file.");
                 }
@@ -118,7 +104,6 @@ public class NovaOfflineAIPlugin extends Plugin {
                 response.put("success", true);
                 response.put("name", name);
                 response.put("sizeBytes", copied);
-
                 call.resolve(response);
 
             } catch (Exception error) {
@@ -134,18 +119,11 @@ public class NovaOfflineAIPlugin extends Plugin {
                 .getContentResolver()
                 .query(uri, null, null, null, null)
         ) {
-            if (cursor != null &&
-                cursor.moveToFirst()) {
-                int index = cursor.getColumnIndex(
-                    OpenableColumns.DISPLAY_NAME
-                );
-
-                if (index >= 0) {
-                    return cursor.getString(index);
-                }
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) return cursor.getString(index);
             }
         } catch (Exception ignored) {}
-
         return null;
     }
 
@@ -168,16 +146,16 @@ public class NovaOfflineAIPlugin extends Plugin {
         executor.execute(() -> {
             try {
                 String result = NovaLlamaNative.nativeLoadModel(path);
-
                 if (!"OK".equals(result)) {
-                    call.reject(result);
+                    call.reject(result.startsWith("NOVA_ERROR: ")
+                        ? result.substring("NOVA_ERROR: ".length())
+                        : result);
                     return;
                 }
 
                 JSObject response = new JSObject();
                 response.put("loaded", true);
                 response.put("message", "Dhīr model loaded.");
-
                 call.resolve(response);
 
             } catch (Exception error) {
@@ -187,12 +165,70 @@ public class NovaOfflineAIPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void generate(PluginCall call) {
+        if (!NovaLlamaNative.isLoaded()) {
+            call.reject("NOVA native library is unavailable.");
+            return;
+        }
+
+        JSArray messages = call.getArray("messages");
+        if (messages == null || messages.length() == 0) {
+            call.reject("Add a message before starting an offline chat.");
+            return;
+        }
+
+        final String[] roles = new String[messages.length()];
+        final String[] contents = new String[messages.length()];
+
+        try {
+            for (int i = 0; i < messages.length(); i++) {
+                JSObject message = messages.getJSObject(i);
+                if (message == null) {
+                    call.reject("A conversation message is invalid.");
+                    return;
+                }
+                roles[i] = message.getString("role");
+                contents[i] = message.getString("content");
+            }
+        } catch (Exception error) {
+            call.reject("Could not read the offline conversation: " + error.getMessage());
+            return;
+        }
+
+        Integer requestedTokens = call.getInt("maxTokens");
+        final int maxTokens = requestedTokens == null ? 256 : requestedTokens;
+
+        executor.execute(() -> {
+            try {
+                String reply = NovaLlamaNative.nativeGenerate(
+                    roles,
+                    contents,
+                    maxTokens
+                );
+
+                if (reply == null || reply.startsWith("NOVA_ERROR: ")) {
+                    call.reject(reply == null
+                        ? "Dhīr could not generate a reply."
+                        : reply.substring("NOVA_ERROR: ".length()));
+                    return;
+                }
+
+                JSObject response = new JSObject();
+                response.put("reply", reply);
+                response.put("model", "Dhīr 2B · Native offline");
+                call.resolve(response);
+
+            } catch (Exception error) {
+                call.reject("Dhīr generation failed: " + error.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
     public void getNativeStatus(PluginCall call) {
         JSObject response = new JSObject();
-
         boolean libraryLoaded = NovaLlamaNative.isLoaded();
-        boolean modelLoaded = libraryLoaded &&
-            NovaLlamaNative.nativeIsModelLoaded();
+        boolean modelLoaded = libraryLoaded && NovaLlamaNative.nativeIsModelLoaded();
 
         String modelPath = getContext()
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -206,14 +242,12 @@ public class NovaOfflineAIPlugin extends Plugin {
         response.put("modelLoaded", modelLoaded);
         response.put("modelImported", modelImported);
         response.put("modelSizeBytes", modelImported ? modelFile.length() : 0);
-
         response.put(
             "buildInfo",
             libraryLoaded
                 ? NovaLlamaNative.nativeGetBuildInfo()
                 : "Native library is not loaded."
         );
-
         call.resolve(response);
     }
 

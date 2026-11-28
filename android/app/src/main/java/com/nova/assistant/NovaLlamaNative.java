@@ -20,6 +20,11 @@ public final class NovaLlamaNative {
 
     public static native String nativeGetBuildInfo();
     public static native String nativeLoadModel(String path);
+    public static native String nativeGenerate(
+        String[] roles,
+        String[] contents,
+        int maxTokens
+    );
     public static native void nativeUnloadModel();
     public static native boolean nativeIsModelLoaded();
 }

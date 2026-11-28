@@ -20,10 +20,12 @@ set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 
+# ZenteiQ's maintained llama.cpp fork includes Dhīr's tokenizer support.
+# Pin an immutable commit so Android builds remain reproducible.
 FetchContent_Declare(
     llama_cpp
-    GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
-    GIT_TAG a1a68eb797fb1c336547696d7e11e33ec7b65cde
+    GIT_REPOSITORY https://github.com/zenteiq-research/llama.cpp.git
+    GIT_TAG e4503163bdb5636369779bfebfee742deb2a3a61
     GIT_SHALLOW FALSE
     GIT_SUBMODULES_RECURSE TRUE
 )
@@ -31,7 +33,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(llama_cpp)
 
 if(NOT TARGET llama)
-    message(FATAL_ERROR "Pinned llama.cpp did not provide the llama target.")
+    message(FATAL_ERROR "Dhīr-compatible llama.cpp did not provide the llama target.")
 endif()
 
 add_library(nova_llama SHARED nova_llama_jni.cpp)
