@@ -408,7 +408,7 @@ app.post('/api/windows/approve-action', async (req, res) => {
     approved = normalizeApprovedWindowsAction(request.kind, request.params);
   } catch (error) {
     await auditLog('WINDOWS_ACTION_REJECTED', 'Stored Windows action proposal failed validation', {
-      actorKind: req.auth.kind, actorId: req.auth.id, actorId: req.auth.id
+      actorKind: req.auth.kind, actorId: req.auth.id
     });
     return res.status(400).json({ error: error.message });
   }
