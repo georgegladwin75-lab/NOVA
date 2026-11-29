@@ -33,7 +33,7 @@ export function isFreeModel(provider, model, env = process.env) {
 }
 
 export function getPreferredModel(_hasImage, _env = process.env) {
-  // OmniRoute is attempted first only if strict-free mode was explicitly
-  // confirmed; otherwise providerConfig skips it and tries OpenRouter :free.
+  // Provider order is enforced separately: OmniRoute requires strict-free confirmation,
+  // Groq requires the Free-plan confirmation and an allowlisted model, then OpenRouter :free.
   return 'omniroute:auto';
 }

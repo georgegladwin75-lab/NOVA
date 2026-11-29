@@ -12,7 +12,7 @@ const check = (name, condition) => {
 };
 
 check('OmniRoute is first in the default provider order',
-  getProviderOrder({}).join(',') === 'omniroute,openrouter');
+  getProviderOrder({}).join(',') === 'omniroute,groq,openrouter');
 check('Unknown providers are ignored',
   getProviderOrder({ NOVA_PROVIDER_ORDER: 'groq,unknown,openrouter' }).join(',') === 'groq,openrouter');
 check('Duplicate providers are removed',
