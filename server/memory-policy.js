@@ -1,4 +1,4 @@
-const BLOCKED_MEMORY_CONTENT = /(password|passcode|api[_ -]?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|address|phone.?number|email.?address|precise.?location|aadhaar|passport)/i;
+const BLOCKED_MEMORY_CONTENT = /(password|passcode|api[_ -]?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|address|phone.?number|email.?address|precise.?location|aadhaar|passport|religion|religious|political|sexual.?orientation|sex.?life|\brace\b|ethnic|trade.?union|union.?membership|criminal.?history|criminal.?record|disability|immigration.?status|gender.?identity)/i;
 
 export function containsSensitiveMemoryContent(value) {
   return typeof value !== 'string' || BLOCKED_MEMORY_CONTENT.test(value);
