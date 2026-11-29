@@ -1023,6 +1023,27 @@ window.speechSynthesis?.cancel?.()
       setActionStatus(current => ({ ...current, [action.id]: 'Cancelled.' }))
       return 'Okay. I will not do it.'
     }
+
+    if (action.kind.startsWith('windows_')) {
+      setActionStatus(current => ({ ...current, [action.id]: 'Waiting for the paired Windows PC...' }))
+      try {
+        const response = await apiFetch('/api/windows/approve-action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approved: true, kind: action.kind, params: action.params }),
+        })
+        const payload = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(payload.error || 'Windows action was not completed.')
+        const text = `Completed on ${payload.deviceName || 'Windows PC'}.`
+        setActionStatus(current => ({ ...current, [action.id]: text }))
+        return text
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Windows action failed.'
+        setActionStatus(current => ({ ...current, [action.id]: `Not completed: ${message}` }))
+        return `It was not completed. ${message}`
+      }
+    }
+
     const result = await runPhoneAction(action)
     setActionStatus(current => ({ ...current, [action.id]: result.text }))
     return result.spoken
