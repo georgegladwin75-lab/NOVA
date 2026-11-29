@@ -1056,6 +1056,10 @@ window.speechSynthesis?.cancel?.()
     confirmingRef.current = true
     try {
       for (const action of actions) {
+        if (action.kind.startsWith('windows_')) {
+          await speakNow('A Windows action is ready. Please review the full path and content on screen, then tap Approve and do it. I will not run it from voice alone.')
+          continue
+        }
         const { verdict, heard } = await askVoiceVerdict(`${action.summary}. Shall I do it?`)
         if (verdict === 'yes') {
           await speakNow(await resolveAction(action, 'run'))
