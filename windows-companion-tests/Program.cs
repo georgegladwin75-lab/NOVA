@@ -25,6 +25,10 @@ try
         throw new Exception("Supported text extension was rejected.");
     if (PathPolicy.IsSafeTextExtension("installer.exe") || PathPolicy.IsSafeTextExtension("image.png"))
         throw new Exception("Unsupported file extension was accepted.");
+    if (!PathPolicy.IsSafeCreateExtension("notes.txt") || !PathPolicy.IsSafeCreateExtension("data.json"))
+        throw new Exception("Allowed create extension was rejected.");
+    if (PathPolicy.IsSafeCreateExtension("script.js") || PathPolicy.IsSafeCreateExtension("source.cs"))
+        throw new Exception("Code file creation was accepted.");
     var newTextFile = Path.Combine(allowed, "new-note.md");
     if (!PathPolicy.TryResolveAllowedPath(newTextFile, new[] { allowed }, out _, out _))
         throw new Exception("A new file inside an allowed root was rejected.");

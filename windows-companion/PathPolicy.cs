@@ -7,6 +7,11 @@ public static class PathPolicy
         ".txt", ".md", ".csv", ".json", ".xml"
     };
 
+    private static readonly HashSet<string> CreateExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".txt", ".md", ".csv", ".json", ".xml"
+    };
+
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".txt", ".md", ".csv", ".json", ".xml", ".log", ".ini",
@@ -16,6 +21,9 @@ public static class PathPolicy
 
     public static bool IsSafeTextExtension(string path) =>
         TextExtensions.Contains(Path.GetExtension(path));
+
+    public static bool IsSafeCreateExtension(string path) =>
+        CreateExtensions.Contains(Path.GetExtension(path));
 
     public static bool IsSafeCreateExtension(string path) =>
         CreateExtensions.Contains(Path.GetExtension(path));

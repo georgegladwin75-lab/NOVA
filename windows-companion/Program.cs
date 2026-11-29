@@ -295,8 +295,8 @@ internal static class Program
         var requestedPath = ReadPath(task);
         if (!PathPolicy.TryResolveAllowedPath(requestedPath, allowedRoots, out var path, out var error))
             return new { error };
-        if (!PathPolicy.IsSafeTextExtension(path))
-            return new { error = "Only supported text files can be created." };
+        if (!PathPolicy.IsSafeCreateExtension(path))
+            return new { error = "Only .txt, .md, .csv, .json and .xml files can be created." };
         if (task.Args.ValueKind != JsonValueKind.Object ||
             !task.Args.TryGetProperty("content", out var contentValue) ||
             contentValue.ValueKind != JsonValueKind.String)
