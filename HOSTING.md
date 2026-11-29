@@ -60,6 +60,8 @@ Configure these environment variables on the self-hosted NOVA server:
 
 Invite the bot account to a private room, then add that room ID and your Matrix user ID to the allowlists. Use a dedicated bot account, not your personal account. Back up the Matrix storage directory together with the bot access token; losing or changing the crypto store can make old encrypted room history unreadable. The bot necessarily decrypts messages in memory to process them.
 
+**E2EE status: experimental, not fully cross-signed.** The current Matrix bot SDK crypto provider encrypts/decrypts room events and persists crypto state, but this bridge does not bootstrap Matrix cross-signing. Some strict clients may refuse to share room keys with an unverified bot device. Keep `MATRIX_E2EE_ENABLED=false` until cross-signing support is completed and verified with Element; use an invite-only private room in the meantime.
+
 Matrix commands are prefixed (for example, `!nova research this topic`). Send `!nova stop` to request cancellation of the active task. Approval-required actions (phone actions, Windows file creation/app launches and message drafts) are blocked from Matrix; review and approve those inside the NOVA app. High-risk NOVA tools remain blocked by NOVA's central tool policy.
 
 

@@ -194,6 +194,6 @@ export async function startMatrixBridge(env = process.env) {
     }
   }
 
-  console.log(`[NOVA Matrix] Connected as ${botUserId}; E2EE ${cryptoStore ? 'enabled' : 'disabled'}; ${allowedRooms.size} allowed room(s).`);
+  console.log(`[NOVA Matrix] Connected as ${botUserId}; E2EE ${cryptoStore ? 'enabled (experimental; cross-signing not configured)' : 'disabled'}; ${allowedRooms.size} allowed room(s).`);
   return () => client.stop();
 }
