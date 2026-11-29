@@ -40,6 +40,7 @@ const pendingReady = (async () => {
       if (
         draft &&
         draft.state === 'pending' &&
+        typeof draft.ownerId === 'string' && draft.ownerId.length > 0 &&
         ['email', 'sms', 'whatsapp'].includes(draft.kind) &&
         typeof draft.to === 'string' &&
         typeof draft.body === 'string' &&
@@ -1314,10 +1315,13 @@ export async function runTool(name, a, ctx) {
         throw new Error('Invalid email address');
       }
       const id = crypto.randomUUID();
+      if (typeof ctx.approvalOwnerId !== 'string' || !ctx.approvalOwnerId) {
+        return { error: 'A verified authenticated session is required to create an approval request.' };
+      }
       const attachments = a.kind === 'email'
         ? arr(a.attachments).map(String).filter(n => ctx.paths[n]).slice(0, 5).map(n => ({ name: n, path: ctx.paths[n] }))
         : [];
-      const d = { kind: a.kind, to: String(a.to || ''), subject: String(a.subject || ''), body: String(a.body || ''),
+      const d = { ownerId: ctx.approvalOwnerId, kind: a.kind, to: String(a.to || ''), subject: String(a.subject || ''), body: String(a.body || ''),
         attachments, expires: Date.now() + 15 * 60 * 1000 };
       await savePendingDraft(id, { ...d, state: 'pending' });
       ctx.drafts.push({ id, kind: d.kind, to: d.to, subject: d.subject, body: d.body,
