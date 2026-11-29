@@ -9,19 +9,12 @@ import ExcelJS from 'exceljs';
 import { parse as parseCsv } from 'csv-parse/sync';
 import yauzl from 'yauzl';
 import { FILES_DIR } from './paths.js';
+import { createImageDataUrl } from './image-payload.js';
 
 const MAX_FILE = 15 * 1024 * 1024;
 const MAX_FILES = 5;
 const MAX_TEXT = 40000;
 const MAX_TOTAL_TEXT = 80000;
-const MAX_IMAGE_FOR_MODEL = 5 * 1024 * 1024;
-const IMAGE_MIME = Object.freeze({
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif'
-});
 
 const allowed = new Set([
   '.pdf', '.docx', '.xlsx', '.pptx', '.zip',
@@ -360,14 +353,7 @@ export async function resolveUploads(ids, owner) {
     // Keep the image in the authenticated upload store and only materialize a
     // bounded data URL for the owning device's current agent request.
     if (item.kind === 'image') {
-      if (!IMAGE_MIME[item.ext]) {
-        throw new Error('This image format cannot be sent for visual analysis.');
-      }
-      if (item.size > MAX_IMAGE_FOR_MODEL) {
-        throw new Error('Images must be 5 MB or smaller for visual analysis.');
-      }
-      const bytes = await fs.readFile(item.filePath);
-      record.dataUrl = `data:${IMAGE_MIME[item.ext]};base64,${bytes.toString('base64')}`;
+      record.dataUrl = await createImageDataUrl(item.filePath, item.ext, item.size);
     }
 
     result.push(record);
