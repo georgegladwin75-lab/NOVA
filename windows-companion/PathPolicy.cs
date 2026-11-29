@@ -76,8 +76,10 @@ public static class PathPolicy
     private static bool ContainsReparsePoint(string candidate, string root)
     {
         var current = candidate;
-        while (!current.Equals(root, StringComparison.OrdinalIgnoreCase))
+        while (true)
         {
+            // Check the approved root itself too. A junction used as the root
+            // would otherwise bypass checks because traversal stopped before it.
             if (File.Exists(current) || Directory.Exists(current))
             {
                 try
@@ -87,6 +89,9 @@ public static class PathPolicy
                 }
                 catch { return true; }
             }
+
+            if (current.Equals(root, StringComparison.OrdinalIgnoreCase))
+                break;
 
             var parent = Path.GetDirectoryName(current);
             if (string.IsNullOrEmpty(parent) || parent.Equals(current, StringComparison.OrdinalIgnoreCase))
