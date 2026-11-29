@@ -31,7 +31,9 @@ assert.equal(access.isWindowsDeviceRouteAllowed('/security/devices'), false, 'Wi
 
 try {
   assert.equal(await access.authenticate(''), null);
-  assert.equal((await access.authenticate('test-master-token')).kind, 'master');
+  const master = await access.authenticate('test-master-token');
+  assert.equal(master.kind, 'master');
+  assert.equal(access.getAgentSource(master), 'external', 'master credentials alone must not activate app-only capabilities');
 
   const first = await access.pairDevice('Phone One', { name: 'Master' });
   const second = await access.pairDevice('Phone Two', { name: 'Master' });
@@ -45,6 +47,9 @@ try {
   );
   assert.match(first.token, /^nvd_[A-Za-z0-9_-]{43}$/);
   assert.equal((await access.authenticate(first.token)).id, first.device.id);
+  const android = await access.pairDevice('Android Phone', { name: 'Master' }, 'android');
+  assert.equal(access.getAgentSource(await access.authenticate(android.token)), 'app', 'paired Android identity may be treated as an app session');
+  assert.equal(access.getAgentSource(await access.authenticate(windows.token)), 'external', 'Windows devices must not activate app-only capabilities');
   assert.equal((await access.authenticate(second.token)).id, second.device.id);
 
   const stored = await fs.readFile(path.join(storage, 'data', 'devices.json'), 'utf8');
