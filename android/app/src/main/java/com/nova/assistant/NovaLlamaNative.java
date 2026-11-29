@@ -25,6 +25,8 @@ public final class NovaLlamaNative {
         String[] contents,
         int maxTokens
     );
+    public static native void nativeCancelGeneration();
+    public static native void nativeResetGenerationCancellation();
     public static native void nativeUnloadModel();
     public static native boolean nativeIsModelLoaded();
 }

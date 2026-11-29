@@ -31,6 +31,7 @@ interface NativeOfflinePlugin {
     reply: string
     model: string
   }>
+  cancelGeneration(): Promise<void>
   unloadModel(): Promise<void>
 }
 
@@ -88,11 +89,23 @@ export async function chatOfflineAI(
     throw new Error('Add a message before starting an offline chat.')
   }
 
-  const result = await NativeOfflineAI.generate(messages, 256)
-
-  if (signal?.aborted) {
-    throw new DOMException('Request cancelled.', 'AbortError')
+  const cancel = () => {
+    void NativeOfflineAI.cancelGeneration().catch(() => {})
   }
+  signal?.addEventListener('abort', cancel, { once: true })
 
-  return result
+  try {
+    const result = await NativeOfflineAI.generate(messages, 256)
+    if (signal?.aborted) {
+      throw new DOMException('Request cancelled.', 'AbortError')
+    }
+    return result
+  } catch (error) {
+    if (signal?.aborted) {
+      throw new DOMException('Request cancelled.', 'AbortError')
+    }
+    throw error
+  } finally {
+    signal?.removeEventListener('abort', cancel)
+  }
 }

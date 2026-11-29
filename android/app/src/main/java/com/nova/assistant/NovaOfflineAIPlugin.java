@@ -23,12 +23,14 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 @CapacitorPlugin(name = "NovaOfflineAI")
 public class NovaOfflineAIPlugin extends Plugin {
 
     private static final ExecutorService executor =
         Executors.newSingleThreadExecutor();
+    private final AtomicLong generationVersion = new AtomicLong(0);
 
     private static final String PREFS = "nova_offline_ai";
     private static final String MODEL_KEY = "model_path";
@@ -198,14 +200,29 @@ public class NovaOfflineAIPlugin extends Plugin {
 
         Integer requestedTokens = call.getInt("maxTokens");
         final int maxTokens = requestedTokens == null ? 256 : requestedTokens;
+        final long requestVersion = generationVersion.get();
 
         executor.execute(() -> {
+            if (generationVersion.get() != requestVersion) {
+                call.reject("Generation cancelled.");
+                return;
+            }
             try {
+                NovaLlamaNative.nativeResetGenerationCancellation();
+                if (generationVersion.get() != requestVersion) {
+                    call.reject("Generation cancelled.");
+                    return;
+                }
                 String reply = NovaLlamaNative.nativeGenerate(
                     roles,
                     contents,
                     maxTokens
                 );
+
+                if (generationVersion.get() != requestVersion) {
+                    call.reject("Generation cancelled.");
+                    return;
+                }
 
                 if (reply == null || reply.startsWith("NOVA_ERROR: ")) {
                     call.reject(reply == null
@@ -250,6 +267,15 @@ public class NovaOfflineAIPlugin extends Plugin {
                 : "Native library is not loaded."
         );
         call.resolve(response);
+    }
+
+    @PluginMethod
+    public void cancelGeneration(PluginCall call) {
+        generationVersion.incrementAndGet();
+        if (NovaLlamaNative.isLoaded()) {
+            NovaLlamaNative.nativeCancelGeneration();
+        }
+        call.resolve();
     }
 
     @PluginMethod

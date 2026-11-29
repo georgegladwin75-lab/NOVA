@@ -2,6 +2,7 @@
 #include <llama.h>
 
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@ static llama_context * g_context = nullptr;
 
 static std::mutex g_mutex;
 static std::once_flag g_backend_once;
+static std::atomic<bool> g_cancel_generation{false};
 
 static constexpr int32_t kContextSize = 4096;
 static constexpr int32_t kBatchSize = 512;
@@ -228,6 +230,24 @@ Java_com_nova_assistant_NovaLlamaNative_nativeLoadModel(
 }
 
 extern "C"
+JNIEXPORT void JNICALL
+Java_com_nova_assistant_NovaLlamaNative_nativeCancelGeneration(
+    JNIEnv *,
+    jclass
+) {
+    g_cancel_generation.store(true, std::memory_order_relaxed);
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_nova_assistant_NovaLlamaNative_nativeResetGenerationCancellation(
+    JNIEnv *,
+    jclass
+) {
+    g_cancel_generation.store(false, std::memory_order_relaxed);
+}
+
+extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_nova_assistant_NovaLlamaNative_nativeGenerate(
     JNIEnv * env,
@@ -278,6 +298,9 @@ Java_com_nova_assistant_NovaLlamaNative_nativeGenerate(
     }
 
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_cancel_generation.load(std::memory_order_relaxed)) {
+        return make_error(env, "Generation cancelled.");
+    }
     if (g_model == nullptr || g_context == nullptr) {
         return make_error(env, "Load the Dhīr model before starting an offline chat.");
     }
@@ -315,6 +338,9 @@ Java_com_nova_assistant_NovaLlamaNative_nativeGenerate(
     llama_memory_clear(llama_get_memory(g_context), true);
 
     for (size_t offset = 0; offset < prompt_tokens.size(); offset += kBatchSize) {
+        if (g_cancel_generation.load(std::memory_order_relaxed)) {
+            return make_error(env, "Generation cancelled.");
+        }
         const int32_t batch_count = static_cast<int32_t>(
             std::min(static_cast<size_t>(kBatchSize), prompt_tokens.size() - offset)
         );
@@ -340,7 +366,12 @@ Java_com_nova_assistant_NovaLlamaNative_nativeGenerate(
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string reply;
+    bool cancelled = false;
     for (int32_t i = 0; i < max_tokens; ++i) {
+        if (g_cancel_generation.load(std::memory_order_relaxed)) {
+            cancelled = true;
+            break;
+        }
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
 
@@ -379,6 +410,10 @@ Java_com_nova_assistant_NovaLlamaNative_nativeGenerate(
     }
 
     llama_sampler_free(sampler);
+
+    if (cancelled || g_cancel_generation.load(std::memory_order_relaxed)) {
+        return make_error(env, "Generation cancelled.");
+    }
 
     if (reply.empty()) {
         return make_error(env, "Dhīr finished without producing text. Try a shorter message.");
