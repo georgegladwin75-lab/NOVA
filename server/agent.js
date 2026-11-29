@@ -829,7 +829,8 @@ export async function approveDraft({ id, ownerId }) {
     auditLog('DRAFT_APPROVED', `${d.kind} to ${maskTo(d.to)}`, {
       kind: d.kind,
       mode: result?.mode,
-      attachments: (d.attachments || []).length
+      attachments: (d.attachments || []).length,
+      ownerId
     });
     return result;
   } catch (error) {
@@ -843,6 +844,7 @@ export async function approveDraft({ id, ownerId }) {
 }
 
 export async function cancelDraft(id, ownerId) {
+  await waitForPendingDrafts();
   if (approvingDrafts.has(id)) {
     const e = new Error('This draft is already being processed and cannot be cancelled now');
     e.status = 409;
