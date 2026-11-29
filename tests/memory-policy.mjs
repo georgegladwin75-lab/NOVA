@@ -47,4 +47,23 @@ memory.saveMemory('I prefer short, clear explanations.');
 memory.clearMemories();
 assert.equal(memory.getMemories().length, 0);
 
+
+import { containsSensitiveMemoryContent, sanitizeMemoryActions } from '../server/memory-policy.js';
+
+assert.equal(containsSensitiveMemoryContent('My API key is private'), true);
+assert.equal(containsSensitiveMemoryContent('I prefer concise explanations'), false);
+const filtered = sanitizeMemoryActions({ actions: [
+  { type: 'add', content: 'I prefer concise answers.' },
+  { type: 'add', content: 'I prefer concise answers.' },
+  { type: 'add', content: 'My password is secret' },
+  { type: 'update', id: 'known-id', content: 'I now prefer detailed answers.' },
+  { type: 'update', id: 'unknown-id', content: 'Invented memory.' },
+  { type: 'delete', id: 'known-id' }
+] }, [{ id: 'known-id', content: 'I prefer short answers.' }]);
+assert.deepEqual(JSON.parse(JSON.stringify(filtered)), [
+  { type: 'add', content: 'I prefer concise answers.' },
+  { type: 'update', id: 'known-id', content: 'I now prefer detailed answers.' }
+]);
+assert.deepEqual(sanitizeMemoryActions({ actions: [{ type: 'add', content: 'x'.repeat(201) }] }, []), []);
+
 console.log('All memory privacy tests passed.');
