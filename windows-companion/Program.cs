@@ -203,7 +203,8 @@ internal static class Program
                     operatingSystem = RuntimeInformation.OSDescription,
                     architecture = RuntimeInformation.OSArchitecture.ToString(),
                     user = Environment.UserName,
-                    uptimeSeconds = Environment.TickCount64 / 1000
+                    uptimeSeconds = Environment.TickCount64 / 1000,
+                    allowedRoots
                 },
                 "list_directory" => ListDirectory(ReadPath(task), allowedRoots),
                 "read_file" => await ReadTextFileAsync(ReadPath(task), allowedRoots),

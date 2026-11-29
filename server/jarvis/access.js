@@ -107,6 +107,10 @@ export function isSecureRequest(req, env = process.env) {
   return isLoopbackAddress(remoteAddress) || directHttps || trustedProxyHttps;
 }
 
+export function isWindowsDeviceRouteAllowed(path) {
+  return path === '/windows/next' || path === '/windows/result';
+}
+
 /** Express middleware for /api. */
 export async function accessMiddleware(req, res, next) {
   if (req.path === '/status') return next();
@@ -151,6 +155,9 @@ export async function accessMiddleware(req, res, next) {
   }
 
   fails.delete(ip);
+  if (who.kind === 'device' && who.platform === 'windows' && !isWindowsDeviceRouteAllowed(req.path)) {
+    return res.status(403).json({ error: 'Windows Companion tokens are restricted to the Windows task channel.' });
+  }
   req.auth = who;
   next();
 }

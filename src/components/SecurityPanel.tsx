@@ -130,6 +130,7 @@ export default function SecurityPanel() {
             {devices.filter(device => !device.revoked).map(device => (
               <li key={device.id}>
                 <strong>{device.name}</strong>
+                {' '}({device.platform === 'windows' ? 'Windows' : device.platform === 'android' ? 'Android' : 'Other'})
                 {' '}- added {new Date(device.created).toLocaleDateString()}
                 {device.lastSeen ? `, last used ${new Date(device.lastSeen).toLocaleString()}` : ', not used yet'}
                 {(status?.you.kind === 'master' || status?.you.id === device.id) && (

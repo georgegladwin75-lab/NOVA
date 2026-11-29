@@ -24,6 +24,10 @@ assert.equal(access.isSecureRequest(mockRequest('10.0.0.2', false, 'https'), { N
 assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'https'), { NOVA_TRUST_PROXY: 'true' }), false, 'external spoofed forwarded headers are ignored');
 assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'https'), { NOVA_TRUST_PROXY: 'false' }), false, 'forwarded headers are ignored when proxy trust is off');
 assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'http'), { NOVA_TRUST_PROXY: 'true' }), false, 'forwarded HTTP is blocked');
+assert.equal(access.isWindowsDeviceRouteAllowed('/windows/next'), true, 'Windows companion can poll tasks');
+assert.equal(access.isWindowsDeviceRouteAllowed('/windows/result'), true, 'Windows companion can return task results');
+assert.equal(access.isWindowsDeviceRouteAllowed('/chat'), false, 'Windows device token cannot access chat routes');
+assert.equal(access.isWindowsDeviceRouteAllowed('/security/devices'), false, 'Windows device token cannot access security administration');
 
 try {
   assert.equal(await access.authenticate(''), null);
