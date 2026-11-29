@@ -26,3 +26,6 @@ Supported normal-mode actions:
 It does not run shell commands, execute code, delete files, install software, launch arbitrary executables, or send messages. Those capabilities remain locked.
 
 The Companion must stay running while NOVA needs it. It polls the NOVA server every two seconds over HTTPS. It does not require an inbound firewall rule.
+
+
+Matrix requests can use read-only Windows Companion tools, but approval-required Windows actions are intentionally blocked from Matrix. Open NOVA on the Android device to review the exact action and approve it.
