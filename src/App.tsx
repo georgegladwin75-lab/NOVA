@@ -588,7 +588,7 @@ export default function App() {
     const content = text.trim()
     const imageToSend = imageOverride ?? selectedImage
     const filesToSend = [...selectedFiles]
-    const selectedAIMode = resolveAIMode(aiMode, backendStatus)
+    let selectedAIMode = resolveAIMode(aiMode, backendStatus)
     if (!content && !imageToSend && !filesToSend.length) return
     dismissReply()
     void stopWakeWord()
@@ -613,6 +613,19 @@ window.speechSynthesis?.cancel?.()
     refreshActivity()
 
     try {
+      if (aiMode === 'auto' && backendStatus === 'checking') {
+        try {
+          const statusResponse = await apiFetch('/api/status', { method: 'GET', cache: 'no-store' }, 5000)
+          const statusPayload = statusResponse.ok ? await statusResponse.json() : null
+          const resolvedStatus = statusPayload?.online ? 'online' : 'offline'
+          setBackendStatus(resolvedStatus)
+          selectedAIMode = resolveAIMode('auto', resolvedStatus)
+        } catch {
+          setBackendStatus('offline')
+          selectedAIMode = 'offline'
+        }
+      }
+
       if (selectedAIMode === 'offline') {
         if (imageToSend || filesToSend.length) {
           throw new Error('Dhīr offline mode currently supports text chat only. Switch to Auto or Online for image and file analysis.')
@@ -937,6 +950,9 @@ window.speechSynthesis?.cancel?.()
       if (controller.signal.aborted || currentRequest !== requestId.current) return
 
       const message = error instanceof Error ? error.message : 'Something went wrong.'
+      if (aiMode === 'auto' && /failed to fetch|network request failed|load failed|backend unavailable|timeout/i.test(message)) {
+        setBackendStatus('offline')
+      }
       const errorReply: Message = {
         id: createId(),
         role: 'assistant',
