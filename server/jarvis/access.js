@@ -111,6 +111,12 @@ export function isWindowsDeviceRouteAllowed(path) {
   return path === '/windows/next' || path === '/windows/result';
 }
 
+// Only a paired Android device is an app-origin for privileged agent policy.
+// Master credentials and external integrations never become an app session.
+export function getAgentSource(auth) {
+  return auth?.kind === 'device' && auth.platform === 'android' ? 'app' : 'external';
+}
+
 /** Express middleware for /api. */
 export async function accessMiddleware(req, res, next) {
   if (req.path === '/status') return next();
