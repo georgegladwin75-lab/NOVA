@@ -919,7 +919,7 @@ window.speechSynthesis?.cancel?.()
           return
         } catch (fallbackError) {
           const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : 'Dhīr fallback failed.'
-          message += `\\n\\nOffline fallback unavailable: ${fallbackMessage}`
+          message += `\n\nOffline fallback unavailable: ${fallbackMessage}`
         }
       }
       const errorReply: Message = {
@@ -1080,11 +1080,11 @@ window.speechSynthesis?.cancel?.()
     }
 
     setAgentProgress('Dhīr is thinking locally on this phone...')
-    const savedMemories = getMemories().slice(-8).map(memory => memory.content).join('\\n')
+    const savedMemories = getMemories().slice(-8).map(memory => memory.content).join('\n')
     const localMessages: OfflineMessage[] = [
       {
         role: 'system',
-        content: `You are NOVA, a helpful assistant running fully offline on the user's Android phone. Answer in the user's language, including Malayalam or Manglish when appropriate. Be honest about limits: you cannot browse the web, access live information, inspect images or files, or execute remote tasks in offline mode. Do not invent current facts. Keep answers clear and concise.${savedMemories ? `\\n\\nRelevant saved memories:\\n${savedMemories}` : ''}`
+        content: `You are NOVA, a helpful assistant running fully offline on the user's Android phone. Answer in the user's language, including Malayalam or Manglish when appropriate. Be honest about limits: you cannot browse the web, access live information, inspect images or files, or execute remote tasks in offline mode. Do not invent current facts. Keep answers clear and concise.${savedMemories ? `\n\nRelevant saved memories:\n${savedMemories}` : ''}`
       },
       ...conversation.slice(-8).map(message => ({
         role: message.role,
