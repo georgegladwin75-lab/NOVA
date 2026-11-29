@@ -10,6 +10,18 @@ process.env.NOVA_TRUST_PROXY = 'false';
 
 const access = await import('../server/jarvis/access.js');
 
+const mockRequest = (remoteAddress, secure = false, forwardedProto = '') => ({
+  socket: { remoteAddress },
+  secure,
+  get: name => name === 'x-forwarded-proto' ? forwardedProto : undefined
+});
+assert.equal(access.isSecureRequest(mockRequest('127.0.0.1'), {}), true, 'loopback HTTP is allowed for local app traffic');
+assert.equal(access.isSecureRequest(mockRequest('192.168.1.20'), {}), false, 'LAN HTTP is blocked');
+assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', true), {}), true, 'direct HTTPS is allowed');
+assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'https'), { NOVA_TRUST_PROXY: 'true' }), true, 'trusted HTTPS proxy is allowed');
+assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'https'), { NOVA_TRUST_PROXY: 'false' }), false, 'untrusted forwarded headers are ignored');
+assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'http'), { NOVA_TRUST_PROXY: 'true' }), false, 'forwarded HTTP is blocked');
+
 try {
   assert.equal(await access.authenticate(''), null);
   assert.equal((await access.authenticate('test-master-token')).kind, 'master');

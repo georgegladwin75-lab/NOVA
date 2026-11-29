@@ -84,20 +84,35 @@ export async function authenticate(token) {
   return null;
 }
 
+function isLoopbackAddress(address) {
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
+}
+
+/** Require TLS for every non-loopback client. Forwarded TLS is trusted only behind an explicitly trusted proxy. */
+export function isSecureRequest(req, env = process.env) {
+  const remoteAddress = req.socket?.remoteAddress || '';
+  const directHttps = req.secure === true;
+  const proxyProto = String(req.get?.('x-forwarded-proto') || '')
+    .split(',')[0].trim().toLowerCase();
+  const trustedProxyHttps = env.NOVA_TRUST_PROXY === 'true' && proxyProto === 'https';
+  return isLoopbackAddress(remoteAddress) || directHttps || trustedProxyHttps;
+}
+
 /** Express middleware for /api. */
 export async function accessMiddleware(req, res, next) {
   if (req.path === '/status') return next();
+
+  if (!isSecureRequest(req)) {
+    return res.status(426).json({
+      error: 'HTTPS is required for network access. Use a trusted TLS reverse proxy.'
+    });
+  }
 
   const token = req.get('x-nova-token') || '';
   const isSecurityRoute =
     req.path === '/security' || req.path.startsWith('/security/');
 
-  const remoteAddress = req.socket?.remoteAddress || '';
-  const isLoopback = [
-    '127.0.0.1',
-    '::1',
-    '::ffff:127.0.0.1'
-  ].includes(remoteAddress);
+  const isLoopback = isLoopbackAddress(req.socket?.remoteAddress || '');
 
   if (
     process.env.NOVA_LOCAL_NO_TOKEN === 'true' &&
@@ -136,7 +151,7 @@ export function securityHeaders(req, res, next) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   if (req.path.startsWith('/api')) res.setHeader('Cache-Control', 'no-store');
-  if (req.get('x-forwarded-proto') === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  if (req.secure === true || (process.env.NOVA_TRUST_PROXY === 'true' && String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase() === 'https')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 }
 

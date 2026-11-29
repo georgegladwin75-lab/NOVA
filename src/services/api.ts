@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core'
-import { resolveApiBaseUrl } from '../core/apiBaseUrl'
+import { resolveApiBaseUrl, validateApiBaseUrl } from '../core/apiBaseUrl'
 
 const API_BASE_URL = resolveApiBaseUrl(
   Capacitor.isNativePlatform(),
@@ -12,18 +12,10 @@ export function getApiBaseUrl(): string {
 }
 
 export function setApiBaseUrl(value: string): void {
-  const clean = String(value || '').trim().replace(/\/+$/, '')
+  const clean = validateApiBaseUrl(value)
   if (!clean) localStorage.removeItem(API_URL_KEY)
-  else {
-    let parsed: URL
-    try { parsed = new URL(clean) } catch { throw new Error('Enter a valid server URL.') }
-    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
-      throw new Error('Use a plain HTTP or HTTPS server address, without credentials or extra parameters.')
-    }
-    localStorage.setItem(API_URL_KEY, clean)
-  }
+  else localStorage.setItem(API_URL_KEY, clean)
 }
-
 const DEFAULT_TIMEOUT_MS = 60000
 const TOKEN_KEY = 'nova-token'
 
