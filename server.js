@@ -410,18 +410,25 @@ app.post('/api/windows/approve-action', async (req, res) => {
   );
   if (!device) return res.status(409).json({ error: 'No paired Windows Companion is online.' });
 
-  const result = await requestWindowsTask(device.id, approved.action, approved.args, { timeoutMs: 60000 });
-  if (result?.error) {
-    await auditLog('WINDOWS_ACTION_FAILED', 'Approved Windows action did not complete', {
+  try {
+    const result = await requestWindowsTask(device.id, approved.action, approved.args, { timeoutMs: 60000 });
+    if (result?.error) {
+      await auditLog('WINDOWS_ACTION_FAILED', 'Approved Windows action did not complete', {
+        deviceId: device.id, action: approved.action, actorKind: req.auth.kind
+      });
+      return res.status(502).json({ error: result.error });
+    }
+
+    await auditLog('WINDOWS_ACTION_APPROVED', 'User-approved Windows action completed', {
       deviceId: device.id, action: approved.action, actorKind: req.auth.kind
     });
-    return res.status(502).json({ error: result.error });
+    return res.json({ ok: true, deviceName: device.name, result });
+  } catch (error) {
+    await auditLog('WINDOWS_ACTION_FAILED', 'Approved Windows action could not reach the companion', {
+      deviceId: device.id, action: approved.action, actorKind: req.auth.kind
+    });
+    return res.status(502).json({ error: error.message || 'Windows Companion action failed.' });
   }
-
-  await auditLog('WINDOWS_ACTION_APPROVED', 'User-approved Windows action completed', {
-    deviceId: device.id, action: approved.action, actorKind: req.auth.kind
-  });
-  res.json({ ok: true, deviceName: device.name, result });
 });
 
 app.post('/api/security/devices/:id/revoke', async (req, res) => {

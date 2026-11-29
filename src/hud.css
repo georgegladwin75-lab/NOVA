@@ -445,3 +445,16 @@ html, body { background: var(--rx-bg) !important; }
 @media (prefers-reduced-motion: reduce) {
   .rx-ring *, .rx-level.live i { animation: none !important; transition: none !important; }
 }
+
+.agent-preview {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  border: 1px solid var(--rx-border);
+  border-radius: 10px;
+  background: rgba(5, 15, 26, 0.72);
+  color: var(--rx-text);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}

@@ -163,7 +163,8 @@ function ActionView({ action, status, onRun, onCancel }: {
       {action.kind === 'windows_create_text_file' && (
         <>
           <p className="agent-field"><span>New file</span>{path}</p>
-          <p className="agent-field agent-body"><span>Content preview</span>{content.slice(0, 1600)}{content.length > 1600 ? '… (preview truncated)' : ''}</p>
+          <p className="agent-field"><span>Exact content to write</span></p>
+          <pre className="agent-preview">{content}</pre>
           <p className="agent-status">The PC will create a new file only. Existing files will never be overwritten.</p>
         </>
       )}
