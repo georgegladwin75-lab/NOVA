@@ -24,7 +24,7 @@ export function parseMatrixCommand({
   if (!roomId || !allowedRooms?.has(roomId)) return { accepted: false, reason: 'room_not_allowed' };
   if (!sender || sender === botUserId || !allowedSenders?.has(sender)) return { accepted: false, reason: 'sender_not_allowed' };
   if (typeof body !== 'string' || body.length > MAX_COMMAND_CHARS) return { accepted: false, reason: 'invalid_message' };
-  if (!body.startsWith(prefix) || (body.length > prefix.length && !/\\s/.test(body[prefix.length]))) {
+  if (!body.startsWith(prefix) || (body.length > prefix.length && !/\s/.test(body[prefix.length]))) {
     return { accepted: false, reason: 'not_a_command' };
   }
   const command = body.slice(prefix.length).trim();
