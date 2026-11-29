@@ -17,7 +17,7 @@ export function setMemoryEnabled(enabled: boolean): void {
   localStorage.setItem(MEMORY_ENABLED_KEY, enabled ? 'true' : 'false')
 }
 
-const SENSITIVE_MEMORY = /password|passcode|api.?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|phone.?number|email.?address|home.?address|precise.?location|aadhaar|passport/i
+const SENSITIVE_MEMORY = /password|passcode|api.?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|phone.?number|email.?address|home.?address|precise.?location|aadhaar|passport|religion|religious|political|sexual.?orientation|sex.?life|\brace\b|ethnic|trade.?union|union.?membership|criminal.?history|criminal.?record|disability|immigration.?status|gender.?identity/i
 
 export function isSafeMemoryContent(content: string): boolean {
   return typeof content === 'string' &&
