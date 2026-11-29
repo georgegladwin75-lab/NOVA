@@ -44,6 +44,7 @@ import { containsSensitiveMemoryContent, sanitizeMemoryActions } from './server/
 import { startNetworkDiscovery } from './server/network-discovery.js'
 import { takeWindowsTask, completeWindowsTask, requestWindowsTask, isWindowsDeviceOnline } from './server/windows-companion.js'
 import { normalizeApprovedWindowsAction } from './server/windows-action-approval.js'
+import { consumeWindowsActionRequest } from './server/windows-action-requests.js'
 import { classifyAgentFailure } from './server/agent-failures.js'
 import { startMatrixBridge } from './server/matrix-bridge.js'
 
@@ -395,14 +396,20 @@ app.post('/api/windows/approve-action', async (req, res) => {
   if (!canApprove) {
     return res.status(403).json({ error: 'Approve Windows actions from a paired NOVA Android app or the master session.' });
   }
-  if (req.body?.approved !== true) {
-    return res.status(400).json({ error: 'Explicit user approval is required.' });
+  let request;
+  try {
+    request = consumeWindowsActionRequest({ id: req.body?.id, ownerId: req.auth.id });
+  } catch (error) {
+    return res.status(error.status || 400).json({ error: error.message });
   }
 
   let approved;
   try {
-    approved = normalizeApprovedWindowsAction(req.body?.kind, req.body?.params || {});
+    approved = normalizeApprovedWindowsAction(request.kind, request.params);
   } catch (error) {
+    await auditLog('WINDOWS_ACTION_REJECTED', 'Stored Windows action proposal failed validation', {
+      actorKind: req.auth.kind, actorId: req.auth.id, actorId: req.auth.id
+    });
     return res.status(400).json({ error: error.message });
   }
 
@@ -415,18 +422,18 @@ app.post('/api/windows/approve-action', async (req, res) => {
     const result = await requestWindowsTask(device.id, approved.action, approved.args, { timeoutMs: 60000 });
     if (result?.error) {
       await auditLog('WINDOWS_ACTION_FAILED', 'Approved Windows action did not complete', {
-        deviceId: device.id, action: approved.action, actorKind: req.auth.kind
+        deviceId: device.id, action: approved.action, actorKind: req.auth.kind, actorId: req.auth.id
       });
       return res.status(502).json({ error: result.error });
     }
 
     await auditLog('WINDOWS_ACTION_APPROVED', 'User-approved Windows action completed', {
-      deviceId: device.id, action: approved.action, actorKind: req.auth.kind
+      deviceId: device.id, action: approved.action, actorKind: req.auth.kind, actorId: req.auth.id
     });
     return res.json({ ok: true, deviceName: device.name, result });
   } catch (error) {
     await auditLog('WINDOWS_ACTION_FAILED', 'Approved Windows action could not reach the companion', {
-      deviceId: device.id, action: approved.action, actorKind: req.auth.kind
+      deviceId: device.id, action: approved.action, actorKind: req.auth.kind, actorId: req.auth.id
     });
     return res.status(502).json({ error: error.message || 'Windows Companion action failed.' });
   }
@@ -1268,6 +1275,7 @@ app.post('/api/agent', async (req, res) => {
           basePrompt: BASE_SYSTEM_PROMPT,
           signal: task.controller.signal,
           source: getAgentSource(req.auth),
+          approvalOwnerId: req.auth.id,
           onProgress: update => {
             if (task.status === 'cancelled' || !update || typeof update.message !== 'string') return;
 
