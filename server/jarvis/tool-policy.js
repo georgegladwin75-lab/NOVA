@@ -1,5 +1,5 @@
 // Central tool-risk policy. Unknown capabilities fail closed.
-// God Mode is deliberately not activated by this module or by model instructions.
+// God Mode sessions are managed by server/jarvis/god-mode.js, never by model instructions.
 export const TOOL_RISK = Object.freeze({
   project_inspect: 'safe',
   windows_status: 'safe',
@@ -49,7 +49,7 @@ export function authorizeTool(name, { godModeActive = false, source = 'app' } = 
   return {
     allowed: true,
     risk,
-    requiresUserApproval: risk === 'approval',
+    requiresUserApproval: risk === 'approval' || risk === 'god-mode',
   };
 }
 
