@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { apiFetch } from './api'
 import type { AgentAction } from './agentActions'
 
 interface NovaDevicePlugin {
@@ -25,6 +26,20 @@ const num = (value: unknown) => (typeof value === 'number' ? value : Number(valu
 export async function runPhoneAction(action: AgentAction): Promise<{ spoken: string; text: string }> {
   const p = action.params
   try {
+    if (action.kind === 'windows_create_text_file' || action.kind === 'windows_open_app') {
+      const response = await apiFetch('/api/windows/approve-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: action.kind, params: p, approved: true }),
+      }, 65000)
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.error || 'Windows Companion action failed.')
+      if (action.kind === 'windows_create_text_file') {
+        return { spoken: 'The text file was created on your Windows PC.', text: `Created ${text(p.path, 'the text file')} on ${payload.deviceName || 'your Windows PC'}.` }
+      }
+      return { spoken: `Opening ${text(p.app, 'the app')} on your Windows PC.`, text: `Opened ${text(p.app, 'the app')} on ${payload.deviceName || 'your Windows PC'}.` }
+    }
+
     if (!Capacitor.isNativePlatform()) {
       if (action.kind === 'call') {
         window.open(`tel:${encodeURIComponent(text(p.number))}`, '_blank')

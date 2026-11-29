@@ -4,7 +4,7 @@ import { authorizeTool, listAvailableTools, TOOL_RISK } from '../server/jarvis/t
 for (const name of ['web_search', 'fetch_url', 'get_weather', 'project_inspect', 'create_pdf']) {
   assert.equal(authorizeTool(name).allowed, true, name + ' remains available in normal mode');
 }
-for (const name of ['draft_message', 'propose_phone_action']) {
+for (const name of ['draft_message', 'propose_phone_action', 'propose_windows_action']) {
   const result = authorizeTool(name);
   assert.equal(result.allowed, true, name + ' may prepare a proposal');
   assert.equal(result.requiresUserApproval, true, name + ' must remain approval-gated');
@@ -18,5 +18,9 @@ assert.equal(listAvailableTools().some(x => x.risk === 'god-mode'), false, 'high
 assert.equal(authorizeTool('windows_status').allowed, true, 'Windows status is a safe read-only capability');
 assert.equal(authorizeTool('windows_list_directory').allowed, true, 'Windows directory listing is available in normal mode');
 assert.equal(authorizeTool('windows_read_file').allowed, true, 'Windows text reads are available in normal mode');
+assert.equal(authorizeTool('propose_windows_action').requiresUserApproval, true, 'Windows writes and app launches require user approval');
+for (const name of ['draft_message', 'propose_phone_action', 'propose_windows_action']) {
+  assert.equal(authorizeTool(name, { source: 'matrix' }).allowed, false, name + ' cannot be approved from Matrix');
+}
 assert.equal(Object.isFrozen(TOOL_RISK), true, 'risk registry cannot be mutated at runtime');
 console.log('All central tool-risk policy tests passed.');

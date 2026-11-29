@@ -42,7 +42,8 @@ import { getListenHost } from './server/network-config.js'
 import { isFreeModel } from './server/ai-policy.js'
 import { containsSensitiveMemoryContent, sanitizeMemoryActions } from './server/memory-policy.js'
 import { startNetworkDiscovery } from './server/network-discovery.js'
-import { takeWindowsTask, completeWindowsTask } from './server/windows-companion.js'
+import { takeWindowsTask, completeWindowsTask, requestWindowsTask, isWindowsDeviceOnline } from './server/windows-companion.js'
+import { normalizeApprovedWindowsAction } from './server/windows-action-approval.js'
 import { classifyAgentFailure } from './server/agent-failures.js'
 import { startMatrixBridge } from './server/matrix-bridge.js'
 
@@ -387,6 +388,40 @@ app.post('/api/windows/result', (req, res) => {
     return res.status(404).json({ error: 'Windows task not found or no longer active.' });
   }
   res.json({ ok: true });
+});
+
+app.post('/api/windows/approve-action', async (req, res) => {
+  if (!req.auth || (req.auth.kind === 'device' && req.auth.platform === 'windows')) {
+    return res.status(403).json({ error: 'Approve Windows actions from a paired NOVA app or the master session.' });
+  }
+  if (req.body?.approved !== true) {
+    return res.status(400).json({ error: 'Explicit user approval is required.' });
+  }
+
+  let approved;
+  try {
+    approved = normalizeApprovedWindowsAction(req.body?.kind, req.body?.params || {});
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+
+  const device = (await listDevices()).find(item =>
+    item.platform === 'windows' && !item.revoked && isWindowsDeviceOnline(item.id)
+  );
+  if (!device) return res.status(409).json({ error: 'No paired Windows Companion is online.' });
+
+  const result = await requestWindowsTask(device.id, approved.action, approved.args, { timeoutMs: 60000 });
+  if (result?.error) {
+    await auditLog('WINDOWS_ACTION_FAILED', 'Approved Windows action did not complete', {
+      deviceId: device.id, action: approved.action, actorKind: req.auth.kind
+    });
+    return res.status(502).json({ error: result.error });
+  }
+
+  await auditLog('WINDOWS_ACTION_APPROVED', 'User-approved Windows action completed', {
+    deviceId: device.id, action: approved.action, actorKind: req.auth.kind
+  });
+  res.json({ ok: true, deviceName: device.name, result });
 });
 
 app.post('/api/security/devices/:id/revoke', async (req, res) => {
@@ -1224,6 +1259,7 @@ app.post('/api/agent', async (req, res) => {
           memories: safeMemories,
           basePrompt: BASE_SYSTEM_PROMPT,
           signal: task.controller.signal,
+          source: req.body?.source === 'matrix' ? 'matrix' : 'app',
           onProgress: update => {
             if (task.status === 'cancelled' || !update || typeof update.message !== 'string') return;
 

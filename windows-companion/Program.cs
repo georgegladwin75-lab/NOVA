@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -203,6 +204,8 @@ internal static class Program
                 },
                 "list_directory" => ListDirectory(ReadPath(task), allowedRoots),
                 "read_file" => await ReadTextFileAsync(ReadPath(task), allowedRoots),
+                "create_text_file" => await CreateTextFileAsync(ReadPath(task), ReadStringArg(task, "content"), allowedRoots),
+                "open_app" => OpenAllowedApp(ReadStringArg(task, "app")),
                 _ => new { error = "This Windows action is not supported." }
             };
         }
@@ -217,6 +220,53 @@ internal static class Program
         task.Args.TryGetProperty("path", out var value)
             ? value.GetString() ?? string.Empty
             : string.Empty;
+
+    private static string ReadStringArg(CompanionTask task, string name) =>
+        task.Args.ValueKind == JsonValueKind.Object &&
+        task.Args.TryGetProperty(name, out var value)
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+
+    private static async Task<object> CreateTextFileAsync(string requestedPath, string content, string[] allowedRoots)
+    {
+        if (!PathPolicy.TryResolveAllowedPath(requestedPath, allowedRoots, out var path, out var error))
+            return new { error };
+        if (!PathPolicy.IsSafeCreateExtension(path))
+            return new { error = "Only .txt, .md, .csv, .json and .xml files can be created." };
+        if (content.Length > 20000)
+            return new { error = "Text content exceeds the 20,000 character limit." };
+        if (File.Exists(path))
+            return new { error = "That file already exists. NOVA will not overwrite existing files." };
+
+        var parent = Path.GetDirectoryName(path);
+        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent))
+            return new { error = "The destination folder does not exist." };
+
+        await using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+        await using (var writer = new StreamWriter(stream, new UTF8Encoding(false, true)))
+        {
+            await writer.WriteAsync(content);
+        }
+        return new { path, created = true, characters = content.Length };
+    }
+
+    private static object OpenAllowedApp(string requestedApp)
+    {
+        var app = requestedApp.Trim().ToLowerInvariant();
+        var target = app switch
+        {
+            "notepad" => "notepad.exe",
+            "calculator" => "calc.exe",
+            "explorer" => "explorer.exe",
+            "settings" => "ms-settings:",
+            _ => string.Empty
+        };
+        if (string.IsNullOrEmpty(target))
+            return new { error = "Only Notepad, Calculator, File Explorer and Windows Settings can be opened." };
+
+        Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
+        return new { opened = true, app };
+    }
 
     private static object ListDirectory(string requestedPath, string[] allowedRoots)
     {

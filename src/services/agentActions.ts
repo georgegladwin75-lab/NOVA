@@ -24,7 +24,7 @@ export type AgentDraft = {
 
 export type AgentAction = {
   id: string
-  kind: 'alarm' | 'timer' | 'calendar_event' | 'open_app' | 'call'
+  kind: 'alarm' | 'timer' | 'calendar_event' | 'open_app' | 'call' | 'windows_create_text_file' | 'windows_open_app'
   summary: string
   params: Record<string, unknown>
 }

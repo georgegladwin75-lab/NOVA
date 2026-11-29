@@ -16,11 +16,13 @@ The master token never leaves NOVA on your phone. If you revoke the Windows devi
 
 By default, the Companion can only read from the current user's Documents, Desktop and Downloads folders. You can edit `%LOCALAPPDATA%\NOVA\windows-companion.json` to add or remove allowed roots. The token remains DPAPI-encrypted.
 
-Supported actions are read-only:
+Supported normal-mode actions:
 - Basic Windows system status
 - One-level directory listing (up to 100 entries)
 - Reading supported text files up to 24 KB
+- Creating a new .txt, .md, .csv, .json or .xml file inside an approved folder, only after the user reviews the exact path/content and taps **Approve & do it** in NOVA. Existing files are never overwritten.
+- Opening only Notepad, Calculator, File Explorer or Windows Settings, only after the user approves in NOVA.
 
-It does not run shell commands, execute code, launch applications, write or delete files, install software, or send messages. Those actions remain outside this companion's normal-mode capability set.
+It does not run shell commands, execute code, delete files, install software, launch arbitrary executables, or send messages. Those capabilities remain locked.
 
 The Companion must stay running while NOVA needs it. It polls the NOVA server every two seconds over HTTPS. It does not require an inbound firewall rule.

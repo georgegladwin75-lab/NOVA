@@ -151,15 +151,28 @@ function ActionView({ action, status, onRun, onCancel }: {
   onRun: (action: AgentAction) => void
   onCancel: (action: AgentAction) => void
 }) {
+  const isWindows = action.kind.startsWith('windows_')
+  const path = typeof action.params.path === 'string' ? action.params.path : ''
+  const content = typeof action.params.content === 'string' ? action.params.content : ''
+  const app = typeof action.params.app === 'string' ? action.params.app : ''
+
   return (
     <div className="agent-card agent-draft">
-      <h4>Phone action - NOT DONE YET</h4>
+      <h4>{isWindows ? 'Windows action - AWAITING APPROVAL' : 'Phone action - NOT DONE YET'}</h4>
       <p>{action.summary}</p>
+      {action.kind === 'windows_create_text_file' && (
+        <>
+          <p className="agent-field"><span>New file</span>{path}</p>
+          <p className="agent-field agent-body"><span>Content preview</span>{content.slice(0, 1600)}{content.length > 1600 ? '… (preview truncated)' : ''}</p>
+          <p className="agent-status">The PC will create a new file only. Existing files will never be overwritten.</p>
+        </>
+      )}
+      {action.kind === 'windows_open_app' && <p className="agent-field"><span>App</span>{app}</p>}
       {status ? (
         <p className="agent-status">{status}</p>
       ) : (
         <div className="agent-row">
-          <button type="button" className="agent-go" onClick={() => onRun(action)}>Do it</button>
+          <button type="button" className="agent-go" onClick={() => onRun(action)}>{isWindows ? 'Approve & do it' : 'Do it'}</button>
           <button type="button" onClick={() => onCancel(action)}>Cancel</button>
         </div>
       )}

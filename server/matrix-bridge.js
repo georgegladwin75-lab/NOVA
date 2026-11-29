@@ -39,7 +39,7 @@ async function requestNOVA(apiBase, token, messages, onTaskStarted) {
   const start = await fetch(new URL('/api/agent', apiBase), {
     method: 'POST',
     headers,
-    body: JSON.stringify({ messages, memories: [], attachmentIds: [] })
+    body: JSON.stringify({ messages, memories: [], attachmentIds: [], source: 'matrix' })
   });
   const startData = await start.json().catch(() => ({}));
   if (!start.ok || !startData.taskId) {

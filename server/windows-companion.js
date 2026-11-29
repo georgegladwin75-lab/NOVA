@@ -2,14 +2,28 @@ import crypto from 'node:crypto';
 
 const tasks = new Map();
 const online = new Map();
-const ALLOWED_ACTIONS = new Set(['system_status', 'list_directory', 'read_file']);
+const ALLOWED_ACTIONS = new Set(['system_status', 'list_directory', 'read_file', 'create_text_file', 'open_app']);
+const CREATE_EXTENSIONS = new Set(['txt', 'md', 'csv', 'json', 'xml']);
+const WINDOWS_APPS = new Set(['notepad', 'calculator', 'explorer', 'settings']);
 const MAX_PENDING_PER_DEVICE = 10;
 const MAX_RESULT_BYTES = 128 * 1024;
 
 function normalizeArgs(action, args) {
   if (action === 'system_status') return {};
+  if (action === 'open_app') {
+    const app = typeof args?.app === 'string' ? args.app.trim().toLowerCase() : '';
+    if (!WINDOWS_APPS.has(app)) throw new Error('Choose an allowlisted Windows app: notepad, calculator, explorer or settings.');
+    return { app };
+  }
   const path = typeof args?.path === 'string' ? args.path.trim() : '';
-  if (!path || path.length > 1024) throw new Error('A valid Windows path is required.');
+  if (!path || path.length > 1024 || path.includes('\\0')) throw new Error('A valid Windows path is required.');
+  if (action === 'create_text_file') {
+    const extension = /\\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+    const content = typeof args?.content === 'string' ? args.content : '';
+    if (!extension || !CREATE_EXTENSIONS.has(extension)) throw new Error('Windows Companion can create only .txt, .md, .csv, .json or .xml files.');
+    if (content.length > 20000 || content.includes('\\0')) throw new Error('Text content must be at most 20,000 characters and contain no null bytes.');
+    return { path, content };
+  }
   return { path };
 }
 

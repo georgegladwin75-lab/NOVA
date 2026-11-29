@@ -24,6 +24,7 @@ export const TOOL_RISK = Object.freeze({
   create_audio: 'safe',
   draft_message: 'approval',
   propose_phone_action: 'approval',
+  propose_windows_action: 'approval',
   // Reserved high-risk capabilities. They must never be exposed in normal mode.
   shell_command: 'god-mode',
   execute_code: 'god-mode',
@@ -33,9 +34,12 @@ export const TOOL_RISK = Object.freeze({
   install_software: 'god-mode',
 });
 
-export function authorizeTool(name, { godModeActive = false } = {}) {
+export function authorizeTool(name, { godModeActive = false, source = 'app' } = {}) {
   const risk = TOOL_RISK[name];
   if (!risk) return { allowed: false, risk: 'unknown', reason: 'Unknown tool is blocked by the central capability policy.' };
+  if (risk === 'approval' && source === 'matrix') {
+    return { allowed: false, risk, reason: 'This action needs review and approval in the NOVA app. It cannot be approved from Matrix.' };
+  }
   if (risk === 'god-mode' && godModeActive !== true) {
     return { allowed: false, risk, reason: 'This capability is locked. Explicit God Mode activation is required.' };
   }
