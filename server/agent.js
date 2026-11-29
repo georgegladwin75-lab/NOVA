@@ -660,7 +660,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
           const capability = authorizeTool(name, { godModeActive: false, source });
           if (!capability.allowed) {
             out = { error: capability.reason };
-            auditLog('CAPABILITY_BLOCKED', name, { risk: capability.risk });
+            auditLog('CAPABILITY_BLOCKED', name, { risk: capability.risk, source, reason: capability.reason });
           } else {
           const rate = checkToolRate(name);
           if (!rate.allowed) {
