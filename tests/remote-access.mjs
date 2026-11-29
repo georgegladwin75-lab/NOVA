@@ -31,6 +31,14 @@ try {
 
   const first = await access.pairDevice('Phone One', { name: 'Master' });
   const second = await access.pairDevice('Phone Two', { name: 'Master' });
+  const windows = await access.pairDevice('Windows Companion', { name: 'Master' }, 'windows');
+  assert.equal(windows.device.platform, 'windows');
+  assert.equal((await access.authenticate(windows.token)).platform, 'windows');
+  await assert.rejects(
+    access.pairDevice('Unknown Device', { name: 'Master' }, 'unsupported'),
+    error => error.status === 400,
+    'unsupported device platforms must be rejected'
+  );
   assert.match(first.token, /^nvd_[A-Za-z0-9_-]{43}$/);
   assert.equal((await access.authenticate(first.token)).id, first.device.id);
   assert.equal((await access.authenticate(second.token)).id, second.device.id);
@@ -50,6 +58,8 @@ try {
 
   await access.revokeDevice(second.device.id, { kind: 'master', id: 'master', name: 'Master' });
   assert.equal(await access.authenticate(second.token), null, 'master can revoke a paired device');
+  await access.revokeDevice(windows.device.id, { kind: 'master', id: 'master', name: 'Master' });
+  assert.equal(await access.authenticate(windows.token), null, 'Windows device token can be revoked');
 
   const req = { ip: '198.51.100.10', socket: { remoteAddress: '203.0.113.20' }, get: name => name === 'cf-connecting-ip' ? '203.0.113.7' : undefined };
   assert.equal(access.clientIp(req), '198.51.100.10', 'forwarded IP is ignored unless explicitly trusted');
