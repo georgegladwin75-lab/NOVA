@@ -7,6 +7,7 @@ import { recordResearchEvent } from './research-history.js';
 import { checkToolRate, guardToolOutput, auditToolCall, maskTo } from './jarvis/guard.js';
 import { authorizeTool } from './jarvis/tool-policy.js';
 import { auditLog } from './jarvis/audit-log.js';
+import { assertApprovalOwner } from './jarvis/approval-ownership.js';
 import { getOmniRouteKey } from './omniroute-secret.js';
 import { getProviderOrder, isFreeModel, getPreferredModel } from './ai-policy.js';
 
@@ -798,7 +799,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
 
 const approvingDrafts = new Set();
 
-export async function approveDraft({ id }) {
+export async function approveDraft({ id, ownerId }) {
   await waitForPendingDrafts();
   const d = pending.get(id);
 
@@ -807,6 +808,7 @@ export async function approveDraft({ id }) {
     e.status = 404;
     throw e;
   }
+  assertApprovalOwner(d, ownerId);
 
   if (approvingDrafts.has(id)) {
     const e = new Error('This draft is already being processed');
@@ -840,13 +842,16 @@ export async function approveDraft({ id }) {
   }
 }
 
-export async function cancelDraft(id) {
+export async function cancelDraft(id, ownerId) {
   if (approvingDrafts.has(id)) {
     const e = new Error('This draft is already being processed and cannot be cancelled now');
     e.status = 409;
     throw e;
   }
+  const draft = pending.get(id);
+  if (!draft) return;
+  assertApprovalOwner(draft, ownerId);
   if (await deletePendingDraft(id)) {
-    auditLog('DRAFT_CANCELLED', 'draft cancelled by the user', {});
+    auditLog('DRAFT_CANCELLED', 'draft cancelled by the authenticated owner', { ownerId });
   }
 }
