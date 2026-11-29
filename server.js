@@ -42,6 +42,7 @@ import { getListenHost } from './server/network-config.js'
 import { isFreeModel } from './server/ai-policy.js'
 import { containsSensitiveMemoryContent, sanitizeMemoryActions } from './server/memory-policy.js'
 import { startNetworkDiscovery } from './server/network-discovery.js'
+import { takeWindowsTask, completeWindowsTask } from './server/windows-companion.js'
 
 dotenv.config()
 
@@ -362,11 +363,29 @@ app.post('/api/security/devices/pair', async (req, res) => {
     return res.status(403).json({ error: 'Use the master token (from your .env) to pair a new device.' })
   }
   try {
-    res.status(201).json(await pairDevice(req.body?.name, req.auth))
+    res.status(201).json(await pairDevice(req.body?.name, req.auth, req.body?.platform || 'other'))
   } catch (error) {
     res.status(error.status || 400).json({ error: error.message })
   }
 })
+
+app.get('/api/windows/next', (req, res) => {
+  if (req.auth.kind !== 'device' || req.auth.platform !== 'windows') {
+    return res.status(403).json({ error: 'A paired Windows Companion device is required.' });
+  }
+  res.json({ task: takeWindowsTask(req.auth.id) });
+});
+
+app.post('/api/windows/result', (req, res) => {
+  if (req.auth.kind !== 'device' || req.auth.platform !== 'windows') {
+    return res.status(403).json({ error: 'A paired Windows Companion device is required.' });
+  }
+  const id = String(req.body?.id || '');
+  if (!completeWindowsTask(req.auth.id, id, req.body?.result)) {
+    return res.status(404).json({ error: 'Windows task not found or no longer active.' });
+  }
+  res.json({ ok: true });
+});
 
 app.post('/api/security/devices/:id/revoke', async (req, res) => {
   try {

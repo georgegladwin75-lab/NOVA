@@ -17,7 +17,7 @@ const LOCK_MS = 15 * 60000;           // then blocked for 15 minutes
 
 let devices = null;
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
-const publicDevice = d => ({ id: d.id, name: d.name, created: d.created, lastSeen: d.lastSeen, revoked: d.revoked });
+const publicDevice = d => ({ id: d.id, name: d.name, platform: d.platform || 'unknown', created: d.created, lastSeen: d.lastSeen, revoked: d.revoked });
 
 async function load() {
   if (devices) return;
@@ -87,7 +87,7 @@ export async function authenticate(token) {
     if (d) {
       const last = d.lastSeen ? Date.parse(d.lastSeen) : 0;
       if (Date.now() - last > 10 * 60000) { d.lastSeen = new Date().toISOString(); save().catch(() => {}); }
-      return { kind: 'device', id: d.id, name: d.name };
+      return { kind: 'device', id: d.id, name: d.name, platform: d.platform || 'unknown' };
     }
   }
   return null;
@@ -165,16 +165,27 @@ export function securityHeaders(req, res, next) {
 }
 
 // ---------- devices ----------
-export async function pairDevice(name, by) {
+export async function pairDevice(name, by, platform = 'other') {
   await load();
   if (devices.filter(d => !d.revoked).length >= MAX_DEVICES) throw Object.assign(new Error(`Limit of ${MAX_DEVICES} devices reached. Revoke one first.`), { status: 409 });
+  const normalizedPlatform = String(platform || 'other').toLowerCase();
+  if (!['android', 'windows', 'other'].includes(normalizedPlatform)) {
+    throw Object.assign(new Error('Unsupported device platform.'), { status: 400 });
+  }
   const token = 'nvd_' + crypto.randomBytes(32).toString('base64url');
-  const d = { id: crypto.randomUUID(), name: String(name || 'My device').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 40) || 'My device',
-    hash: sha(token), created: new Date().toISOString(), lastSeen: null, revoked: false };
+  const d = {
+    id: crypto.randomUUID(),
+    name: String(name || 'My device').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 40) || 'My device',
+    platform: normalizedPlatform,
+    hash: sha(token),
+    created: new Date().toISOString(),
+    lastSeen: null,
+    revoked: false
+  };
   devices.push(d);
   await save();
-  await auditLog('DEVICE_PAIRED', `new device: ${d.name}`, { device: d.id, by: by?.name });
-  return { token, device: publicDevice(d) };      // the key is shown once and never stored in readable form
+  await auditLog('DEVICE_PAIRED', `new device: ${d.name}`, { device: d.id, platform: normalizedPlatform, by: by?.name });
+  return { token, device: publicDevice(d) };
 }
 export async function listDevices() { await load(); return devices.map(publicDevice); }
 export async function revokeDevice(id, by) {

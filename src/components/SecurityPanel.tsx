@@ -8,7 +8,7 @@ type Status = {
   trustProxy: boolean
   protections: string[]
 }
-type Device = { id: string; name: string; created: string; lastSeen: string | null; revoked: boolean }
+type Device = { id: string; name: string; platform?: string; created: string; lastSeen: string | null; revoked: boolean }
 type AuditEntry = { id: string; ts: string; type: string; summary: string }
 
 export default function SecurityPanel() {
@@ -49,7 +49,7 @@ export default function SecurityPanel() {
       const response = await apiFetch('/api/security/devices/pair', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: deviceName }),
+        body: JSON.stringify({ name: deviceName, platform: 'android' }),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Pairing failed.')

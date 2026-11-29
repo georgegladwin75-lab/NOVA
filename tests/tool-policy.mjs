@@ -15,5 +15,8 @@ for (const name of ['shell_command', 'execute_code', 'browser_automation', 'send
 }
 assert.equal(authorizeTool('unregistered_capability').allowed, false, 'unknown tools fail closed');
 assert.equal(listAvailableTools().some(x => x.risk === 'god-mode'), false, 'high-risk tools are not listed in normal mode');
+assert.equal(authorizeTool('windows_status').allowed, true, 'Windows status is a safe read-only capability');
+assert.equal(authorizeTool('windows_list_directory').allowed, true, 'Windows directory listing is available in normal mode');
+assert.equal(authorizeTool('windows_read_file').allowed, true, 'Windows text reads are available in normal mode');
 assert.equal(Object.isFrozen(TOOL_RISK), true, 'risk registry cannot be mutated at runtime');
 console.log('All central tool-risk policy tests passed.');

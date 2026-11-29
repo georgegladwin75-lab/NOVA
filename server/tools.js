@@ -16,6 +16,8 @@ import { Document, Packer, Paragraph, HeadingLevel } from 'docx';
 import ExcelJS from 'exceljs';
 import pptxgenjs from 'pptxgenjs';
 import { fileURLToPath } from 'node:url';
+import { listDevices } from './jarvis/access.js';
+import { isWindowsDeviceOnline, requestWindowsTask } from './windows-companion.js';
 
 export { FILES_DIR };
 const env = process.env;
@@ -1025,6 +1027,9 @@ const FN = { type: 'string', description: 'Optional file name' };
 
 export const TOOLS = [
   fn('project_inspect', 'Read-only NOVA source inspection. List and search server/ and src/. Read files in numbered chunks using start_line and line_count; continue until hasMore is false. Maximum 250 lines per read. Cite exact paths and line numbers.', { action: { type: 'string', enum: ['list','read','search'] }, path: S, query: S, start_line: N, line_count: N }, ['action']),
+  fn('windows_status', 'Get basic status from the paired Windows Companion. Read-only.', {}),
+  fn('windows_list_directory', 'List one directory inside the Windows Companion approved folders. Read-only; no recursive scan.', { path: S }, ['path']),
+  fn('windows_read_file', 'Read a small text file inside the Windows Companion approved folders. Read-only.', { path: S }, ['path']),
   fn('web_search', 'Search the web for current information. Returns titles, links and snippets.', { query: S }, ['query']),
   fn('fetch_url', 'Read the text of a web page.', { url: S }, ['url']),
   fn('research_audit', 'Retrieve actual saved web searches and webpage read records. Use this for research history and audit requests.', { query: S, limit: N }),
@@ -1117,6 +1122,16 @@ function validateToolArguments(name, args) {
   validateToolValue(tool.function.parameters, args, name);
 }
 
+async function windowsAction(action, args = {}) {
+  const devices = await listDevices();
+  const device = devices.find(item =>
+    item.platform === 'windows' &&
+    !item.revoked &&
+    isWindowsDeviceOnline(item.id)
+  );
+  if (!device) return { error: 'No paired Windows Companion is online. Start it on your PC and pair it with NOVA first.' };
+  return requestWindowsTask(device.id, action, args);
+}
 export async function runTool(name, a, ctx) {
   a = a && typeof a === 'object' && !Array.isArray(a) ? a : {};
   let argumentBytes;
@@ -1131,6 +1146,9 @@ export async function runTool(name, a, ctx) {
   validateToolArguments(name, a);
 
   switch (name) {
+    case 'windows_status': return windowsAction('system_status');
+    case 'windows_list_directory': return windowsAction('list_directory', { path: String(a.path || '') });
+    case 'windows_read_file': return windowsAction('read_file', { path: String(a.path || '') });
     case 'project_inspect': return inspectProject(String(a.action||''),String(a.path||''),String(a.query||''),Number(a.start_line ?? 1),Number(a.line_count ?? 200));
     case 'web_search': {
       ctx.attemptedResearchDomains ||= new Set();

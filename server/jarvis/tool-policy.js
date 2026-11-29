@@ -2,6 +2,9 @@
 // God Mode is deliberately not activated by this module or by model instructions.
 export const TOOL_RISK = Object.freeze({
   project_inspect: 'safe',
+  windows_status: 'safe',
+  windows_list_directory: 'safe',
+  windows_read_file: 'safe',
   web_search: 'safe',
   fetch_url: 'safe',
   research_audit: 'safe',
