@@ -764,50 +764,6 @@ If nothing qualifies, return {"actions":[]}. `
   }
 })
 
-
-    const validIds = new Set(safeExisting.map(m => m.id))
-    const actions = []
-
-    if (Array.isArray(parsed.actions)) {
-      for (const action of parsed.actions.slice(0, 3)) {
-        if (
-          !action ||
-          typeof action.content !== 'string' ||
-          !action.content.trim() ||
-          action.content.length > 200 ||
-          blocked.test(action.content)
-        ) continue
-
-        if (action.type === 'add') {
-          actions.push({
-            type: 'add',
-            content: action.content.trim()
-          })
-        }
-
-        if (
-          action.type === 'update' &&
-          typeof action.id === 'string' &&
-          validIds.has(action.id)
-        ) {
-          actions.push({
-            type: 'update',
-            id: action.id,
-            content: action.content.trim()
-          })
-        }
-      }
-    }
-
-    res.json({ actions })
-  } catch (error) {
-    console.error('Memory extraction error:', error.message)
-    res.json({ actions: [] })
-  }
-})
-
-
-
 app.post('/api/tts', async (req, res) => {
   try {
     const { text } = req.body
