@@ -19,7 +19,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { verifyFileSignature, createSignedFileUrl } from './server/file-links.js'
-import { accessMiddleware, securityHeaders, clientIp, pairDevice, listDevices, revokeDevice } from './server/jarvis/access.js'
+import { accessMiddleware, securityHeaders, clientIp, pairDevice, listDevices, revokeDevice, getAgentSource } from './server/jarvis/access.js'
 import { auditLog, readAudit, verifyAudit } from './server/jarvis/audit-log.js'
 import {
   runAgent,
@@ -1267,7 +1267,7 @@ app.post('/api/agent', async (req, res) => {
           memories: safeMemories,
           basePrompt: BASE_SYSTEM_PROMPT,
           signal: task.controller.signal,
-          source: req.body?.source === 'matrix' ? 'matrix' : 'app',
+          source: getAgentSource(req.auth),
           onProgress: update => {
             if (task.status === 'cancelled' || !update || typeof update.message !== 'string') return;
 
