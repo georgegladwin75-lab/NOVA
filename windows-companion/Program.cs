@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -69,6 +70,7 @@ internal static class Program
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private static async Task<CompanionConfig> LoadOrPairAsync()
     {
         var folder = Path.Combine(
@@ -80,10 +82,10 @@ internal static class Program
         if (File.Exists(configPath))
         {
             var saved = await File.ReadAllTextAsync(configPath);
-            var config = JsonSerializer.Deserialize<CompanionConfig>(saved, JsonOptions);
-            if (config is not null && !string.IsNullOrWhiteSpace(config.ServerUrl) &&
-                !string.IsNullOrWhiteSpace(config.ProtectedToken) && config.AllowedRoots?.Length > 0)
-                return config;
+            var savedConfig = JsonSerializer.Deserialize<CompanionConfig>(saved, JsonOptions);
+            if (savedConfig is not null && !string.IsNullOrWhiteSpace(savedConfig.ServerUrl) &&
+                !string.IsNullOrWhiteSpace(savedConfig.ProtectedToken) && savedConfig.AllowedRoots?.Length > 0)
+                return savedConfig;
             throw new InvalidDataException("The saved NOVA companion configuration is invalid. Remove windows-companion.json and pair again.");
         }
 
