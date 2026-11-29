@@ -10,7 +10,6 @@ using System.Text.Json.Serialization;
 namespace NOVA.WindowsCompanion;
 
 internal sealed record CompanionConfig(string ServerUrl, string ProtectedToken, string[] AllowedRoots);
-internal sealed record PairResponse(string Token);
 internal sealed record CompanionTask(string Id, string Action, JsonElement Args);
 internal sealed record NextResponse(CompanionTask? Task);
 
@@ -89,28 +88,21 @@ internal static class Program
             throw new InvalidDataException("The saved NOVA companion configuration is invalid. Remove windows-companion.json and pair again.");
         }
 
-        Console.WriteLine("First-time pairing");
+        Console.WriteLine("First-time setup");
         Console.Write("NOVA HTTPS server address: ");
         var serverUrl = ValidateServerUrl(Console.ReadLine() ?? string.Empty);
-        Console.Write("NOVA master token (input is hidden): ");
-        var masterToken = ReadSecret();
-        if (string.IsNullOrWhiteSpace(masterToken)) throw new InvalidOperationException("A master token is required.");
+        Console.Write("Windows device token from NOVA Security (input is hidden): ");
+        var deviceToken = ReadSecret();
+        if (string.IsNullOrWhiteSpace(deviceToken)) throw new InvalidOperationException("A Windows device token is required.");
 
         using var client = new HttpClient { BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
-        client.DefaultRequestHeaders.TryAddWithoutValidation("X-NOVA-Token", masterToken);
-        using var response = await client.PostAsJsonAsync("api/security/devices/pair", new
-        {
-            name = Environment.MachineName + " Windows Companion",
-            platform = "windows"
-        });
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException("Pairing failed. Check the HTTPS address and master token. Server status: " + (int)response.StatusCode);
-
-        var paired = await response.Content.ReadFromJsonAsync<PairResponse>(JsonOptions);
-        if (string.IsNullOrWhiteSpace(paired?.Token)) throw new InvalidDataException("The server did not return a device token.");
+        client.DefaultRequestHeaders.TryAddWithoutValidation("X-NOVA-Token", deviceToken);
+        using var verification = await client.GetAsync("api/windows/next");
+        if (!verification.IsSuccessStatusCode)
+            throw new InvalidOperationException("Device token verification failed. Pair Windows Companion in NOVA Security and try again. Server status: " + (int)verification.StatusCode);
 
         var protectedToken = ProtectedData.Protect(
-            Encoding.UTF8.GetBytes(paired.Token), Entropy, DataProtectionScope.CurrentUser);
+            Encoding.UTF8.GetBytes(deviceToken), Entropy, DataProtectionScope.CurrentUser);
         var roots = DefaultRoots();
         var config = new CompanionConfig(serverUrl, Convert.ToBase64String(protectedToken), roots);
         await File.WriteAllTextAsync(configPath, JsonSerializer.Serialize(config, JsonOptions));

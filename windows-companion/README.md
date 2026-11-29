@@ -6,11 +6,11 @@ The Windows Companion connects outward to your NOVA server over HTTPS. It does n
 
 1. Download the `NOVA.WindowsCompanion` artifact from the GitHub Actions run.
 2. Run `NOVA.WindowsCompanion.exe` on Windows.
-3. Enter your NOVA HTTPS server address.
-4. Enter the NOVA master token once. Input is hidden.
-5. The Companion pairs as a Windows device and stores its device token encrypted with Windows DPAPI for the current Windows user.
+3. In NOVA Security settings on your phone, choose **Pair Windows Companion** and copy the one-time Windows device token.
+4. Enter your NOVA HTTPS server address and paste the Windows device token into the hidden prompt.
+5. The Companion verifies the token and stores it encrypted with Windows DPAPI for the current Windows user.
 
-The master token is not saved. If you revoke the Windows device in NOVA Security settings, its token stops working.
+The master token never leaves NOVA on your phone. If you revoke the Windows device in NOVA Security settings, its token stops working.
 
 ## Permissions
 

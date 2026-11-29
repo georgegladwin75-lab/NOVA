@@ -19,6 +19,7 @@ export default function SecurityPanel() {
   const [deviceName, setDeviceName] = useState('My phone')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [windowsPairToken, setWindowsPairToken] = useState('')
 
   const refresh = useCallback(async () => {
     setBusy(true)
@@ -58,6 +59,25 @@ export default function SecurityPanel() {
       await refresh()
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Pairing failed.')
+      setBusy(false)
+    }
+  }
+
+  async function pairWindows() {
+    setBusy(true)
+    try {
+      const response = await apiFetch('/api/security/devices/pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'NOVA Windows Companion', platform: 'windows' }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Windows pairing failed.')
+      setWindowsPairToken(data.token)
+      setNotice('Windows Companion paired. Copy its one-time device token to the Windows app. The master token is never sent to the PC.')
+      await refresh()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Windows pairing failed.')
       setBusy(false)
     }
   }
@@ -123,6 +143,18 @@ export default function SecurityPanel() {
               <p>Give this device its own private key, so the master token never sits in the app.</p>
               <input value={deviceName} onChange={event => setDeviceName(event.target.value)} aria-label="Device name" maxLength={40} />
               <button type="button" onClick={() => void pair()} disabled={busy}>Pair this device</button>
+            </div>
+          )}
+          {status?.you.kind === 'master' && (
+            <div>
+              <button type="button" onClick={() => void pairWindows()} disabled={busy}>Pair Windows Companion</button>
+            </div>
+          )}
+          {windowsPairToken && (
+            <div>
+              <p>One-time Windows device token. Copy it into NOVA Windows Companion:</p>
+              <textarea value={windowsPairToken} readOnly rows={3} />
+              <button type="button" onClick={() => setWindowsPairToken('')}>Hide token</button>
             </div>
           )}
 
