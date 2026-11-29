@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseCsvSet, parseMatrixCommand } from '../server/matrix-bridge.js';
+import { assertMatrixE2EESupported, parseCsvSet, parseMatrixCommand } from '../server/matrix-bridge.js';
 
 const rooms = parseCsvSet('!room:example.org, !other:example.org,,');
 const senders = parseCsvSet('@owner:example.org,@trusted:example.org');
@@ -43,4 +43,11 @@ assert.equal(parseMatrixCommand({
   body: '!nova ' + 'x'.repeat(2100), botUserId: '@nova:example.org',
   allowedRooms: rooms, allowedSenders: senders
 }).reason, 'invalid_message');
+assert.doesNotThrow(() => assertMatrixE2EESupported({ MATRIX_E2EE_ENABLED: 'false' }));
+assert.throws(
+  () => assertMatrixE2EESupported({ MATRIX_E2EE_ENABLED: 'true' }),
+  /does not support bot cross-signing and device verification/,
+  'E2EE must fail closed until cross-signing is implemented'
+);
+
 console.log('All Matrix bridge policy tests passed.');
