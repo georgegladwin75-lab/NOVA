@@ -44,9 +44,8 @@ export function activateGodMode({ ownerId, challenge, confirmation, now = Date.n
   if (confirmation !== CONFIRMATION) throw fail('Type the exact confirmation phrase to activate God Mode.', 400);
 
   const expiresAt = now + SESSION_TTL_MS;
-  const sessionId = crypto.randomBytes(24).toString('hex');
-  sessions.set(ownerId, { sessionId, expiresAt });
-  return { active: true, expiresAt, sessionId };
+  sessions.set(ownerId, { expiresAt });
+  return { active: true, expiresAt };
 }
 
 export function deactivateGodMode(ownerId) {
