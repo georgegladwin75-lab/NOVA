@@ -43,6 +43,7 @@ import { isFreeModel } from './server/ai-policy.js'
 import { containsSensitiveMemoryContent, sanitizeMemoryActions } from './server/memory-policy.js'
 import { startNetworkDiscovery } from './server/network-discovery.js'
 import { takeWindowsTask, completeWindowsTask } from './server/windows-companion.js'
+import { classifyAgentFailure } from './server/agent-failures.js'
 import { startMatrixBridge } from './server/matrix-bridge.js'
 
 dotenv.config()
@@ -1199,6 +1200,7 @@ app.post('/api/agent', async (req, res) => {
       }],
       result: null,
       error: null,
+      errorCode: null,
       controller: new AbortController(),
       createdAt: Date.now(),
       updatedAt: Date.now()
@@ -1269,7 +1271,10 @@ app.post('/api/agent', async (req, res) => {
           });
           console.error('[NOVA task] Failed:', error.message);
           task.status = 'failed';
-          task.error = 'NOVA could not complete this task. Please try again.';
+          task.errorCode = classifyAgentFailure(error);
+          task.error = task.errorCode === 'provider_unavailable'
+            ? 'The configured free AI provider is unavailable.'
+            : 'NOVA could not complete this task. Please try again.';
           task.progress.push({
             stage: 'failed',
             message: task.error,
@@ -1327,7 +1332,8 @@ app.get('/api/agent/tasks/:id', (req, res) => {
     status: task.status,
     progress: task.progress,
     result: task.status === 'completed' ? task.result : undefined,
-    error: task.status === 'failed' ? task.error : undefined
+    error: task.status === 'failed' ? task.error : undefined,
+    errorCode: task.status === 'failed' ? task.errorCode : undefined
   });
 });
 

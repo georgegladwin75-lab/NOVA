@@ -789,7 +789,9 @@ window.speechSynthesis?.cancel?.()
         }
 
         if (statusPayload.status === 'failed') {
-          throw new Error(statusPayload.error || 'NOVA could not complete the task.')
+          const failure = new Error(statusPayload.error || 'NOVA could not complete the task.') as Error & { code?: string }
+          failure.code = statusPayload.errorCode
+          throw failure
         }
 
         if (statusPayload.status === 'cancelled') {
@@ -905,7 +907,8 @@ window.speechSynthesis?.cancel?.()
       if (controller.signal.aborted || currentRequest !== requestId.current) return
 
       let message = error instanceof Error ? error.message : 'Something went wrong.'
-      const recoverableOnlineFailure = /failed to fetch|network request failed|load failed|backend unavailable|timeout|no ai provider|provider.*unavailable|quota|rate.?limit|502|503|504/i.test(message)
+      const errorCode = (error as Error & { code?: string }).code
+      const recoverableOnlineFailure = errorCode === 'provider_unavailable' || /failed to fetch|network request failed|load failed|backend unavailable|timeout|no ai provider|provider.*unavailable|quota|rate.?limit|502|503|504/i.test(message)
       const authenticationFailure = /unauthori[sz]ed|forbidden|invalid token|authentication/i.test(message)
       if (aiMode === 'auto' && recoverableOnlineFailure && !authenticationFailure &&
           !imageToSend && !filesToSend.length && !controller.signal.aborted) {
