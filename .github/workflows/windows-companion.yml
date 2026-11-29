@@ -12,9 +12,17 @@ on:
       - 'windows-companion-tests/**'
       - '.github/workflows/windows-companion.yml'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-windows-companion-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -31,3 +39,4 @@ jobs:
           name: NOVA-Windows-Companion
           path: artifacts/windows-companion/
           if-no-files-found: error
+          retention-days: 7
