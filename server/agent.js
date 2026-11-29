@@ -562,7 +562,7 @@ export async function generateSentinelRepair({ error, files, learning = [] }) {
   };
 }
 
-export async function runAgent({ messages, memories = [], basePrompt, onProgress = () => {}, signal, source = 'app' }) {
+export async function runAgent({ messages, memories = [], basePrompt, onProgress = () => {}, signal, source = 'app', approvalOwnerId = null }) {
   const hasImage = messages.some(m => Array.isArray(m.content));
   const latestUserMessage = [...messages].reverse().find(m => m.role === 'user');
   const content = latestUserMessage?.content;
@@ -588,7 +588,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     drafts: [], files: [], cards: [], actions: [], paths: {},
     research: [], verifiedPages: [], researchFailures: [],
     requestedPageCount,
-    progress: [], lastExchange: []
+    progress: [], lastExchange: [], approvalOwnerId
   };
 
   const tools = await getTools();
