@@ -14,6 +14,14 @@ const MAX_FILE = 15 * 1024 * 1024;
 const MAX_FILES = 5;
 const MAX_TEXT = 40000;
 const MAX_TOTAL_TEXT = 80000;
+const MAX_IMAGE_FOR_MODEL = 5 * 1024 * 1024;
+const IMAGE_MIME = Object.freeze({
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif'
+});
 
 const allowed = new Set([
   '.pdf', '.docx', '.xlsx', '.pptx', '.zip',
@@ -319,7 +327,7 @@ export async function receiveUploads(req, owner) {
   });
 }
 
-export function resolveUploads(ids, owner) {
+export async function resolveUploads(ids, owner) {
   if (!Array.isArray(ids) || ids.length > MAX_FILES) {
     throw new Error('Invalid attachment list.');
   }
@@ -341,7 +349,28 @@ export function resolveUploads(ids, owner) {
 
     total += item.text.length;
     if (total > MAX_TOTAL_TEXT) throw new Error('Combined attachment text exceeds the limit.');
-    result.push({ name: item.name, kind: item.kind, text: item.text, warning: item.extractionError });
+
+    const record = {
+      name: item.name,
+      kind: item.kind,
+      text: item.text,
+      warning: item.extractionError
+    };
+
+    // Keep the image in the authenticated upload store and only materialize a
+    // bounded data URL for the owning device's current agent request.
+    if (item.kind === 'image') {
+      if (!IMAGE_MIME[item.ext]) {
+        throw new Error('This image format cannot be sent for visual analysis.');
+      }
+      if (item.size > MAX_IMAGE_FOR_MODEL) {
+        throw new Error('Images must be 5 MB or smaller for visual analysis.');
+      }
+      const bytes = await fs.readFile(item.filePath);
+      record.dataUrl = `data:${IMAGE_MIME[item.ext]};base64,${bytes.toString('base64')}`;
+    }
+
+    result.push(record);
   }
 
   return result;
