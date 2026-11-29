@@ -1548,7 +1548,7 @@ app.post('/api/sentinel/repairs/:id/rollback', requireSelfRepair, async (req, re
 app.post('/api/approve', async (req, res) => {
   try {
     const { id } = req.body || {}
-    res.json(await approveDraft({ id }))
+    res.json(await approveDraft({ id, ownerId: req.auth.id }))
   } catch (error) {
     res.status(error.status || 400).json({ error: error.message })
   }
@@ -1556,11 +1556,11 @@ app.post('/api/approve', async (req, res) => {
 
 app.post('/api/cancel', async (req, res) => {
   try {
-    await cancelDraft(req.body && req.body.id);
+    await cancelDraft(req.body && req.body.id, req.auth.id);
     res.json({ ok: true });
   } catch (error) {
     console.error('[NOVA] Draft cancellation failed:', error.message);
-    res.status(500).json({ error: 'Could not cancel this draft.' });
+    res.status(error.status || 400).json({ error: error.message || 'Could not cancel this draft.' });
   }
 })
 
