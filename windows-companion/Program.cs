@@ -47,7 +47,7 @@ internal static class Program
             Console.WriteLine("NOVA Windows Companion connected.");
             Console.WriteLine("Allowed folders:");
             foreach (var root in config.AllowedRoots) Console.WriteLine("  " + root);
-            Console.WriteLine("Read-only mode: system status, folder listing and small text-file reads.");
+            Console.WriteLine("Available tasks: system status, approved-folder listing and text reads; user-approved new text files and allowlisted app launches.");
             Console.WriteLine("Press Ctrl+C to stop.");
 
             using var cancellation = new CancellationTokenSource();
@@ -164,7 +164,7 @@ internal static class Program
                 var envelope = await response.Content.ReadFromJsonAsync<NextResponse>(JsonOptions, cancellationToken);
                 if (envelope?.Task is { } task)
                 {
-                    Console.WriteLine("NOVA requested read-only task: " + task.Action);
+                    Console.WriteLine("NOVA requested task: " + task.Action);
                     var result = await ExecuteTaskAsync(task, allowedRoots);
                     using var posted = await client.PostAsJsonAsync("api/windows/result", new
                     {
