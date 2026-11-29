@@ -185,6 +185,7 @@ export async function startMatrixBridge(env = process.env) {
     auditLog('MATRIX_DECRYPTION_FAILED', 'Matrix room event could not be decrypted', { roomId });
   });
 
+  await client.start();
   for (const roomId of allowedRooms) {
     try {
       await client.joinRoom(roomId);
@@ -193,7 +194,6 @@ export async function startMatrixBridge(env = process.env) {
     }
   }
 
-  await client.start();
   console.log(`[NOVA Matrix] Connected as ${botUserId}; E2EE ${cryptoStore ? 'enabled' : 'disabled'}; ${allowedRooms.size} allowed room(s).`);
   return () => client.stop();
 }
