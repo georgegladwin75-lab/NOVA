@@ -1,5 +1,6 @@
 import { createId } from './core/createId'
 import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl } from './services/api'
+import { discoverLocalServers } from './services/networkDiscovery'
 import { saveOmniRouteSecret, activateOmniRoute } from './services/secureStorage'
 import {
   type AgentAction,
@@ -67,6 +68,13 @@ type Message = {
   files?: AgentFile[]
   drafts?: AgentDraft[]
   actions?: AgentAction[]
+}
+
+type DiscoveredServer = {
+  name: string
+  host: string
+  httpsPort: number
+  url: string
 }
 
 const CHAT_KEY = 'nova-chat'
@@ -165,6 +173,9 @@ export default function App() {
   const [tokenSaved, setTokenSaved] = useState(false)
   const [apiBaseInput, setApiBaseInput] = useState(getApiBaseUrl)
   const [apiBaseMessage, setApiBaseMessage] = useState('')
+  const [discoveredServers, setDiscoveredServers] = useState<DiscoveredServer[]>([])
+  const [discoveryBusy, setDiscoveryBusy] = useState(false)
+  const [discoveryMessage, setDiscoveryMessage] = useState('')
   const [omniRouteKeyInput, setOmniRouteKeyInput] = useState('')
   const [omniRouteMessage, setOmniRouteMessage] = useState('')
 
@@ -1294,6 +1305,32 @@ window.speechSynthesis?.cancel?.()
                 setApiBaseMessage(error instanceof Error ? error.message : 'Invalid server address.')
               }
             }}>Save server address</button>
+            <button type="button" disabled={discoveryBusy} onClick={async () => {
+              setDiscoveryBusy(true)
+              setDiscoveryMessage('')
+              try {
+                const found = await discoverLocalServers()
+                setDiscoveredServers(found)
+                setDiscoveryMessage(found.length
+                  ? `Found ${found.length} NOVA server(s). Select one to fill its HTTPS address.`
+                  : 'No NOVA servers were found on this Wi-Fi network.')
+              } catch (error) {
+                setDiscoveryMessage(error instanceof Error ? error.message : 'Local discovery failed.')
+              } finally {
+                setDiscoveryBusy(false)
+              }
+            }}>{discoveryBusy ? 'Searching Wi-Fi...' : 'Find NOVA on this Wi-Fi'}</button>
+            {discoveryMessage && <p role="status">{discoveryMessage}</p>}
+            {discoveredServers.map(server => (
+              <div key={server.host + ':' + server.httpsPort} className="activity-item">
+                <strong>{server.name}</strong>
+                <p>{server.host}:{server.httpsPort}</p>
+                <button type="button" onClick={() => {
+                  setApiBaseInput(server.url)
+                  setApiBaseMessage('Address selected. Save it after confirming the HTTPS certificate is trusted.')
+                }}>Use this server</button>
+              </div>
+            ))}
             {apiBaseMessage && <p role="status">{apiBaseMessage}</p>}
             <p>Use http://127.0.0.1:3001 for a server on this phone. For other devices, use a trusted HTTPS address; Android blocks plain HTTP to other devices. Never enter an address you do not trust.</p>
           </div>

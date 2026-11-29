@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaOfflineAIPlugin.class);
         registerPlugin(NovaDevicePlugin.class);
         registerPlugin(NovaSecureStoragePlugin.class);
+        registerPlugin(NovaNetworkPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

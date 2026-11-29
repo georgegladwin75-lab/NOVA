@@ -32,3 +32,10 @@ This is an optional packaging method, not a deployment to a hosting company.
 - `NOVA_TRUST_PROXY=true`: only behind a trusted reverse proxy. By default, only a loopback proxy is trusted. For a proxy on another host/container, set `NOVA_TRUST_PROXY_IPS` to its exact source IP address(es), comma-separated.
 
 Never commit API keys, OAuth tokens, signing keys or personal data. Online AI is disabled unless a supported free provider is explicitly configured; NOVA must never silently fall back to a paid model.
+
+
+## Same-Wi-Fi discovery
+
+The Android app can discover NOVA servers using a small UDP broadcast on port `45872`. The discovery response contains only the server name, HTTPS port and a one-time request nonce; it never includes an API token. Discovery is disabled until `NOVA_DISCOVERY_HTTPS_PORT` is set to the port used by the server's trusted HTTPS reverse proxy.
+
+The Android app only fills the discovered HTTPS address into Settings. It does not automatically connect or bypass certificate checks. The TLS certificate must be trusted by Android and valid for the address selected in the app. UDP broadcast may be blocked by guest Wi-Fi or access-point isolation; in that case, enter the HTTPS address manually.
