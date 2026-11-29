@@ -29,8 +29,17 @@ async function save() {
 }
 
 /** The caller's address. Only trusts proxy headers when NOVA_TRUST_PROXY=true (set it behind a tunnel or host proxy). */
+function isTrustedProxy(req, env = process.env) {
+  if (env.NOVA_TRUST_PROXY !== 'true') return false;
+  const remoteAddress = req.socket?.remoteAddress || '';
+  const configured = String(env.NOVA_TRUST_PROXY_IPS || '')
+    .split(',').map(value => value.trim()).filter(Boolean);
+  if (configured.length) return configured.includes(remoteAddress);
+  return isLoopbackAddress(remoteAddress);
+}
+
 export function clientIp(req) {
-  if (process.env.NOVA_TRUST_PROXY === 'true') {
+  if (isTrustedProxy(req)) {
     const cf = req.get('cf-connecting-ip');
     if (cf) return cf.trim();
     const xf = req.get('x-forwarded-for');
@@ -94,7 +103,7 @@ export function isSecureRequest(req, env = process.env) {
   const directHttps = req.secure === true;
   const proxyProto = String(req.get?.('x-forwarded-proto') || '')
     .split(',')[0].trim().toLowerCase();
-  const trustedProxyHttps = env.NOVA_TRUST_PROXY === 'true' && proxyProto === 'https';
+  const trustedProxyHttps = isTrustedProxy(req, env) && proxyProto === 'https';
   return isLoopbackAddress(remoteAddress) || directHttps || trustedProxyHttps;
 }
 
@@ -151,7 +160,7 @@ export function securityHeaders(req, res, next) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   if (req.path.startsWith('/api')) res.setHeader('Cache-Control', 'no-store');
-  if (req.secure === true || (process.env.NOVA_TRUST_PROXY === 'true' && String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase() === 'https')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  if (req.secure === true || (isTrustedProxy(req) && String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase() === 'https')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 }
 

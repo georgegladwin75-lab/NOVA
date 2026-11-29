@@ -29,6 +29,6 @@ This is an optional packaging method, not a deployment to a hosting company.
 - `STORAGE_DIR`: persistent storage location (Docker image uses `/data`).
 - `FILE_RETENTION_DAYS`: generated-file retention period (default 30).
 - `NOVA_HOST`: defaults to `0.0.0.0` for LAN/self-hosted ingress. Use `127.0.0.1` for loopback-only operation.
-- `NOVA_TRUST_PROXY=true`: only behind a trusted reverse proxy.
+- `NOVA_TRUST_PROXY=true`: only behind a trusted reverse proxy. By default, only a loopback proxy is trusted. For a proxy on another host/container, set `NOVA_TRUST_PROXY_IPS` to its exact source IP address(es), comma-separated.
 
 Never commit API keys, OAuth tokens, signing keys or personal data. Online AI is disabled unless a supported free provider is explicitly configured; NOVA must never silently fall back to a paid model.

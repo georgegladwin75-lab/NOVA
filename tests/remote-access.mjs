@@ -10,16 +10,19 @@ process.env.NOVA_TRUST_PROXY = 'false';
 
 const access = await import('../server/jarvis/access.js');
 
-const mockRequest = (remoteAddress, secure = false, forwardedProto = '') => ({
+const mockRequest = (remoteAddress, secure = false, forwardedProto = '', headers = {}) => ({
   socket: { remoteAddress },
   secure,
-  get: name => name === 'x-forwarded-proto' ? forwardedProto : undefined
+  ip: remoteAddress,
+  get: name => name === 'x-forwarded-proto' ? forwardedProto : headers[name]
 });
 assert.equal(access.isSecureRequest(mockRequest('127.0.0.1'), {}), true, 'loopback HTTP is allowed for local app traffic');
 assert.equal(access.isSecureRequest(mockRequest('192.168.1.20'), {}), false, 'LAN HTTP is blocked');
 assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', true), {}), true, 'direct HTTPS is allowed');
-assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'https'), { NOVA_TRUST_PROXY: 'true' }), true, 'trusted HTTPS proxy is allowed');
-assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'https'), { NOVA_TRUST_PROXY: 'false' }), false, 'untrusted forwarded headers are ignored');
+assert.equal(access.isSecureRequest(mockRequest('127.0.0.1', false, 'https'), { NOVA_TRUST_PROXY: 'true' }), true, 'loopback HTTPS proxy is allowed');
+assert.equal(access.isSecureRequest(mockRequest('10.0.0.2', false, 'https'), { NOVA_TRUST_PROXY: 'true', NOVA_TRUST_PROXY_IPS: '10.0.0.2' }), true, 'explicit trusted proxy IP is allowed');
+assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'https'), { NOVA_TRUST_PROXY: 'true' }), false, 'external spoofed forwarded headers are ignored');
+assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'https'), { NOVA_TRUST_PROXY: 'false' }), false, 'forwarded headers are ignored when proxy trust is off');
 assert.equal(access.isSecureRequest(mockRequest('203.0.113.20', false, 'http'), { NOVA_TRUST_PROXY: 'true' }), false, 'forwarded HTTP is blocked');
 
 try {
@@ -48,10 +51,12 @@ try {
   await access.revokeDevice(second.device.id, { kind: 'master', id: 'master', name: 'Master' });
   assert.equal(await access.authenticate(second.token), null, 'master can revoke a paired device');
 
-  const req = { ip: '198.51.100.10', get: name => name === 'cf-connecting-ip' ? '203.0.113.7' : undefined };
+  const req = { ip: '198.51.100.10', socket: { remoteAddress: '203.0.113.20' }, get: name => name === 'cf-connecting-ip' ? '203.0.113.7' : undefined };
   assert.equal(access.clientIp(req), '198.51.100.10', 'forwarded IP is ignored unless explicitly trusted');
   process.env.NOVA_TRUST_PROXY = 'true';
-  assert.equal(access.clientIp(req), '203.0.113.7', 'trusted proxy IP is used when explicitly enabled');
+  assert.equal(access.clientIp(req), '198.51.100.10', 'untrusted external clients cannot spoof proxy headers');
+  process.env.NOVA_TRUST_PROXY_IPS = '203.0.113.20';
+  assert.equal(access.clientIp(req), '203.0.113.7', 'explicitly trusted proxy IP may supply the client address');
 
   console.log('All remote access security tests passed.');
 } finally {
