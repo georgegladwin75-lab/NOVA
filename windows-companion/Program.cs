@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -287,6 +288,67 @@ internal static class Program
         }).ToArray();
 
         return new { path, entries, truncated = entries.Length == 100 };
+    }
+
+    private static async Task<object> CreateTextFileAsync(CompanionTask task, string[] allowedRoots)
+    {
+        var requestedPath = ReadPath(task);
+        if (!PathPolicy.TryResolveAllowedPath(requestedPath, allowedRoots, out var path, out var error))
+            return new { error };
+        if (!PathPolicy.IsSafeTextExtension(path))
+            return new { error = "Only supported text files can be created." };
+        if (task.Args.ValueKind != JsonValueKind.Object ||
+            !task.Args.TryGetProperty("content", out var contentValue) ||
+            contentValue.ValueKind != JsonValueKind.String)
+            return new { error = "Text content is required." };
+
+        var content = contentValue.GetString() ?? string.Empty;
+        if (content.Length > 20000 || content.Contains('\0'))
+            return new { error = "Text content must be at most 20,000 characters." };
+
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(false, true));
+            await writer.WriteAsync(content);
+            return new { path, created = true, bytes = Encoding.UTF8.GetByteCount(content) };
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            return new { error = "A file already exists at that path. NOVA never overwrites existing files." };
+        }
+    }
+
+    private static object OpenAllowlistedApp(CompanionTask task)
+    {
+        var app = task.Args.ValueKind == JsonValueKind.Object &&
+                  task.Args.TryGetProperty("app", out var value)
+            ? value.GetString()?.Trim().ToLowerInvariant()
+            : null;
+
+        var target = app switch
+        {
+            "notepad" => "notepad.exe",
+            "calculator" => "calc.exe",
+            "explorer" => "explorer.exe",
+            "settings" => "ms-settings:",
+            _ => null
+        };
+        if (target is null) return new { error = "This Windows app is not allowlisted." };
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = target,
+                UseShellExecute = true
+            });
+            return new { opened = app };
+        }
+        catch (Exception error)
+        {
+            return new { error = "Windows could not open the selected app: " + error.Message };
+        }
     }
 
     private static async Task<object> ReadTextFileAsync(string requestedPath, string[] allowedRoots)
