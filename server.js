@@ -391,8 +391,9 @@ app.post('/api/windows/result', (req, res) => {
 });
 
 app.post('/api/windows/approve-action', async (req, res) => {
-  if (!req.auth || (req.auth.kind === 'device' && req.auth.platform === 'windows')) {
-    return res.status(403).json({ error: 'Approve Windows actions from a paired NOVA app or the master session.' });
+  const canApprove = req.auth?.kind === 'master' || (req.auth?.kind === 'device' && req.auth.platform === 'android');
+  if (!canApprove) {
+    return res.status(403).json({ error: 'Approve Windows actions from a paired NOVA Android app or the master session.' });
   }
   if (req.body?.approved !== true) {
     return res.status(400).json({ error: 'Explicit user approval is required.' });
