@@ -630,54 +630,9 @@ window.speechSynthesis?.cancel?.()
         if (imageToSend || filesToSend.length) {
           throw new Error('Dhīr offline mode currently supports text chat only. Switch to Auto or Online for image and file analysis.')
         }
-
-        const localStatus = await getOfflineAIStatus()
-        setOfflineStatus(localStatus)
-        if (!localStatus.nativeLibraryLoaded) {
-          throw new Error('The native Dhīr engine is not available. Use the NOVA Android APK.')
-        }
-        if (!localStatus.modelLoaded) {
-          throw new Error('Dhīr is not loaded. Open Settings, import your GGUF model, then tap Load Dhīr.')
-        }
-
-        setAgentProgress('Dhīr is thinking locally on this phone...')
-        const savedMemories = getMemories().slice(-8).map(memory => memory.content).join('\n')
-        const localMessages: OfflineMessage[] = [
-          {
-            role: 'system',
-            content: `You are NOVA, a helpful assistant running fully offline on the user's Android phone. Answer in the user's language, including Malayalam or Manglish when appropriate. Be honest about limits: you cannot browse the web, access live information, inspect images or files, or execute remote tasks in offline mode. Do not invent current facts. Keep answers clear and concise.${savedMemories ? `\n\nRelevant saved memories:\n${savedMemories}` : ''}`
-          },
-          ...nextMessages.slice(-8).map(message => ({
-            role: message.role,
-            content: message.content.slice(0, 1500)
-          }))
-        ]
-
-        const localResult = await chatOfflineAI(localMessages, controller.signal)
+        const localResult = await generateOfflineResponse(nextMessages, controller.signal)
         if (currentRequest !== requestId.current) return
-
-        setLastModel(localResult.model)
-        const assistantMessage: Message = {
-          id: createId(),
-          role: 'assistant',
-          content: localResult.reply
-        }
-        setMessages(current => [...current, assistantMessage].slice(-40))
-        showReply(assistantMessage)
-        logActivity('NOVA replied offline', `Model: ${localResult.model} | ${localResult.reply.slice(0, 80)}`)
-        refreshActivity()
-
-        if (!mutedRef.current) {
-          setSpeaking(true)
-          try {
-            await speakText(cleanSpeechText(localResult.reply))
-          } catch (speechError) {
-            console.warn('Offline voice output unavailable:', speechError)
-          } finally {
-            setSpeaking(false)
-          }
-        }
-        scheduleReplyExpiry()
+        await publishOfflineResponse(localResult)
         return
       }
 
@@ -949,9 +904,23 @@ window.speechSynthesis?.cancel?.()
     } catch (error) {
       if (controller.signal.aborted || currentRequest !== requestId.current) return
 
-      const message = error instanceof Error ? error.message : 'Something went wrong.'
-      if (aiMode === 'auto' && /failed to fetch|network request failed|load failed|backend unavailable|timeout/i.test(message)) {
-        setBackendStatus('offline')
+      let message = error instanceof Error ? error.message : 'Something went wrong.'
+      const recoverableOnlineFailure = /failed to fetch|network request failed|load failed|backend unavailable|timeout|no ai provider|provider.*unavailable|quota|rate.?limit|502|503|504/i.test(message)
+      const authenticationFailure = /unauthori[sz]ed|forbidden|invalid token|authentication/i.test(message)
+      if (aiMode === 'auto' && recoverableOnlineFailure && !authenticationFailure &&
+          !imageToSend && !filesToSend.length && !controller.signal.aborted) {
+        try {
+          const localResult = await generateOfflineResponse(nextMessages, controller.signal)
+          if (currentRequest !== requestId.current) return
+          if (/failed to fetch|network request failed|load failed|backend unavailable|timeout/i.test(message)) {
+            setBackendStatus('offline')
+          }
+          await publishOfflineResponse(localResult)
+          return
+        } catch (fallbackError) {
+          const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : 'Dhīr fallback failed.'
+          message += `\\n\\nOffline fallback unavailable: ${fallbackMessage}`
+        }
       }
       const errorReply: Message = {
         id: createId(),
@@ -1098,6 +1067,56 @@ window.speechSynthesis?.cancel?.()
     } finally {
       confirmingRef.current = false
     }
+  }
+
+  async function generateOfflineResponse(conversation: Message[], signal: AbortSignal) {
+    const localStatus = await getOfflineAIStatus()
+    setOfflineStatus(localStatus)
+    if (!localStatus.nativeLibraryLoaded) {
+      throw new Error('The native Dhīr engine is not available. Use the NOVA Android APK.')
+    }
+    if (!localStatus.modelLoaded) {
+      throw new Error('Dhīr is not loaded. Open Settings, import your GGUF model, then tap Load Dhīr.')
+    }
+
+    setAgentProgress('Dhīr is thinking locally on this phone...')
+    const savedMemories = getMemories().slice(-8).map(memory => memory.content).join('\\n')
+    const localMessages: OfflineMessage[] = [
+      {
+        role: 'system',
+        content: `You are NOVA, a helpful assistant running fully offline on the user's Android phone. Answer in the user's language, including Malayalam or Manglish when appropriate. Be honest about limits: you cannot browse the web, access live information, inspect images or files, or execute remote tasks in offline mode. Do not invent current facts. Keep answers clear and concise.${savedMemories ? `\\n\\nRelevant saved memories:\\n${savedMemories}` : ''}`
+      },
+      ...conversation.slice(-8).map(message => ({
+        role: message.role,
+        content: message.content.slice(0, 1500)
+      }))
+    ]
+    return chatOfflineAI(localMessages, signal)
+  }
+
+  async function publishOfflineResponse(result: { reply: string; model: string }) {
+    setLastModel(result.model)
+    const assistantMessage: Message = {
+      id: createId(),
+      role: 'assistant',
+      content: result.reply
+    }
+    setMessages(current => [...current, assistantMessage].slice(-40))
+    showReply(assistantMessage)
+    logActivity('NOVA replied offline', `Model: ${result.model} | ${result.reply.slice(0, 80)}`)
+    refreshActivity()
+
+    if (!mutedRef.current) {
+      setSpeaking(true)
+      try {
+        await speakText(cleanSpeechText(result.reply))
+      } catch (speechError) {
+        console.warn('Offline voice output unavailable:', speechError)
+      } finally {
+        setSpeaking(false)
+      }
+    }
+    scheduleReplyExpiry()
   }
 
   function updateAIMode(mode: AIMode) {
