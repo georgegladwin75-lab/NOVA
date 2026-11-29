@@ -45,6 +45,7 @@ import { startNetworkDiscovery } from './server/network-discovery.js'
 import { takeWindowsTask, completeWindowsTask, requestWindowsTask, isWindowsDeviceOnline } from './server/windows-companion.js'
 import { normalizeApprovedWindowsAction } from './server/windows-action-approval.js'
 import { consumeWindowsActionRequest } from './server/windows-action-requests.js'
+import { createGodModeChallenge, activateGodMode, deactivateGodMode, getGodModeStatus, GOD_MODE_SESSION_TTL_MS } from './server/jarvis/god-mode.js'
 import { classifyAgentFailure } from './server/agent-failures.js'
 import { startMatrixBridge } from './server/matrix-bridge.js'
 
@@ -338,11 +339,57 @@ app.post('/api/file-link', async (req, res) => {
 })
 
 // ---------- security centre: audit log and device keys ----------
+// God Mode is controlled only by a paired Android NOVA app. Sessions are short-lived and server-memory-only.
+function requireGodModeApp(req, res) {
+  if (req.auth?.kind === 'device' && req.auth.platform === 'android') return true;
+  res.status(403).json({ error: 'God Mode can only be controlled from a paired NOVA Android app.' });
+  return false;
+}
+
+app.get('/api/security/god-mode', (req, res) => {
+  if (!requireGodModeApp(req, res)) return;
+  res.json(getGodModeStatus(req.auth.id));
+});
+
+app.post('/api/security/god-mode/challenge', (req, res) => {
+  if (!requireGodModeApp(req, res)) return;
+  res.json(createGodModeChallenge({ ownerId: req.auth.id }));
+});
+
+app.post('/api/security/god-mode/activate', async (req, res) => {
+  if (!requireGodModeApp(req, res)) return;
+  try {
+    const result = activateGodMode({
+      ownerId: req.auth.id,
+      challenge: req.body?.challenge,
+      confirmation: req.body?.confirmation
+    });
+    await auditLog('GOD_MODE_ACTIVATED', 'Short-lived God Mode session activated from paired Android app', {
+      actorKind: req.auth.kind, actorId: req.auth.id, expiresAt: result.expiresAt
+    });
+    res.json({ ...result, sessionDurationMs: GOD_MODE_SESSION_TTL_MS,
+      notice: 'High-risk tools remain blocked until the separate per-action approval system is completed.' });
+  } catch (error) {
+    res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
+app.post('/api/security/god-mode/deactivate', async (req, res) => {
+  if (!requireGodModeApp(req, res)) return;
+  const result = deactivateGodMode(req.auth.id);
+  await auditLog('GOD_MODE_DEACTIVATED', 'God Mode session deactivated from paired Android app', {
+    actorKind: req.auth.kind, actorId: req.auth.id
+  });
+  res.json(result);
+});
+
 app.get('/api/security/status', async (req, res) => {
   const devices = await listDevices()
   res.json({
     you: { kind: req.auth.kind, name: req.auth.name, id: req.auth.id },
     devices: devices.filter(d => !d.revoked).length,
+    godMode: req.auth?.kind === 'device' && req.auth.platform === 'android'
+      ? getGodModeStatus(req.auth.id) : { active: false, expiresAt: null, remainingMs: 0 },
     selfRepairEnabled: process.env.NOVA_ENABLE_SELF_REPAIR === 'true',
     trustProxy: process.env.NOVA_TRUST_PROXY === 'true',
     protections: ['access keys per device', 'lockout after wrong keys', 'prompt-injection scanning', 'secret redaction', 'per-tool limits', 'tamper-evident audit log']
