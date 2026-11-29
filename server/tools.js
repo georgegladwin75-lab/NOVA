@@ -700,10 +700,10 @@ function proposeWindowsAction(ctx, a) {
   if (a.kind === 'create_text_file') {
     const target = String(a.path || '').trim();
     const content = typeof a.content === 'string' ? a.content : '';
-    const extension = /\\.([a-z0-9]+)$/i.exec(target)?.[1]?.toLowerCase();
-    if (!target || target.length > 1024 || target.includes('\\0')) return { error: 'A valid Windows file path is required.' };
+    const extension = /\.([a-z0-9]+)$/i.exec(target)?.[1]?.toLowerCase();
+    if (!target || target.length > 1024 || target.includes('\0')) return { error: 'A valid Windows file path is required.' };
     if (!['txt', 'md', 'csv', 'json', 'xml'].includes(extension)) return { error: 'Choose a .txt, .md, .csv, .json or .xml file.' };
-    if (content.length > 20000 || content.includes('\\0')) return { error: 'File content must be at most 20,000 characters.' };
+    if (content.length > 20000 || content.includes('\0')) return { error: 'File content must be at most 20,000 characters.' };
     kind = 'windows_create_text_file';
     params = { path: target, content };
     summary = `Create a new text file on Windows: ${target}`;
@@ -1083,7 +1083,8 @@ export const TOOLS = [
     + 'open_app needs app: whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera or settings. '
     + 'call needs number (it only opens the dialer).',
     { kind: { type: 'string', enum: ['alarm', 'timer', 'calendar_event', 'open_app', 'call'] }, hour: N, minute: N,
-      seconds: N, label: S, title: S, start: S, end: S, location: S, description: S, app: S, number: S }, ['kind']),  fn('propose_windows_action', 'Propose a safe action on the paired Windows PC. This does NOT execute until the user reviews the path/content and taps Do it in the NOVA app. Allowed actions: create a new text file inside an approved folder, or open one of the allowlisted Windows apps. Never propose shell commands, deletion, software installation or arbitrary executables.',
+      seconds: N, label: S, title: S, start: S, end: S, location: S, description: S, app: S, number: S }, ['kind']),
+  fn('propose_windows_action', 'Propose a safe action on the paired Windows PC. This does NOT execute until the user reviews the path/content and taps Do it in the NOVA app. Allowed actions: create a new text file inside an approved folder, or open one of the allowlisted Windows apps. Never propose shell commands, deletion, software installation or arbitrary executables.',
     { kind: { type: 'string', enum: ['create_text_file', 'open_app'] }, path: S, content: S, app: S }, ['kind']),
 
   fn('create_text_file', 'Create a .txt, .md, .csv, .json or .html file.', { filename: S, content: S }, ['filename', 'content']),

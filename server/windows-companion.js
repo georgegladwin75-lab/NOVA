@@ -16,12 +16,12 @@ function normalizeArgs(action, args) {
     return { app };
   }
   const path = typeof args?.path === 'string' ? args.path.trim() : '';
-  if (!path || path.length > 1024 || path.includes('\\0')) throw new Error('A valid Windows path is required.');
+  if (!path || path.length > 1024 || path.includes('\0')) throw new Error('A valid Windows path is required.');
   if (action === 'create_text_file') {
-    const extension = /\\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+    const extension = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
     const content = typeof args?.content === 'string' ? args.content : '';
     if (!extension || !CREATE_EXTENSIONS.has(extension)) throw new Error('Windows Companion can create only .txt, .md, .csv, .json or .xml files.');
-    if (content.length > 20000 || content.includes('\\0')) throw new Error('Text content must be at most 20,000 characters and contain no null bytes.');
+    if (content.length > 20000 || content.includes('\0')) throw new Error('Text content must be at most 20,000 characters and contain no null bytes.');
     return { path, content };
   }
   return { path };

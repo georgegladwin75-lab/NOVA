@@ -5,10 +5,10 @@ export function normalizeApprovedWindowsAction(kind, params = {}) {
   if (kind === 'windows_create_text_file') {
     const path = typeof params.path === 'string' ? params.path.trim() : '';
     const content = typeof params.content === 'string' ? params.content : '';
-    const extension = /\\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
-    if (!path || path.length > 1024 || path.includes('\\0')) throw new Error('A valid Windows file path is required.');
+    const extension = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+    if (!path || path.length > 1024 || path.includes('\0')) throw new Error('A valid Windows file path is required.');
     if (!extension || !TEXT_EXTENSIONS.has(extension)) throw new Error('Only .txt, .md, .csv, .json and .xml files can be created.');
-    if (content.length > 20000 || content.includes('\\0')) throw new Error('File content must be at most 20,000 characters and contain no null bytes.');
+    if (content.length > 20000 || content.includes('\0')) throw new Error('File content must be at most 20,000 characters and contain no null bytes.');
     return { action: 'create_text_file', args: { path, content } };
   }
   if (kind === 'windows_open_app') {
