@@ -23,8 +23,16 @@ check('OpenRouter paid model is blocked',
   !isFreeModel('openrouter', 'openai/gpt-4.1', {}));
 check('OpenRouter model without free suffix is blocked',
   !isFreeModel('openrouter', 'some/model', {}));
-check('Groq is blocked even when configured',
+check('Groq is blocked without explicit free-tier confirmation',
   !isFreeModel('groq', 'openai/gpt-oss-120b', { GROQ_API_KEY: 'configured' }));
+check('Groq GPT-OSS 120B is allowed after explicit Free-plan confirmation',
+  isFreeModel('groq', 'openai/gpt-oss-120b', { NOVA_GROQ_FREE_ONLY_CONFIRMED: 'true' }));
+check('Groq GPT-OSS 20B is allowed after explicit Free-plan confirmation',
+  isFreeModel('groq', 'openai/gpt-oss-20b', { NOVA_GROQ_FREE_ONLY_CONFIRMED: 'true' }));
+check('Groq Qwen vision preview is allowlisted only after explicit Free-plan confirmation',
+  isFreeModel('groq', 'qwen/qwen3.8-27b', { NOVA_GROQ_FREE_ONLY_CONFIRMED: 'true' }));
+check('Groq paid or unknown model remains blocked',
+  !isFreeModel('groq', 'llama-3.3-70b-versatile', { NOVA_GROQ_FREE_ONLY_CONFIRMED: 'true' }));
 check('Gemini is blocked as a possible billable route',
   !isFreeModel('gemini', 'gemini-3.1-flash-lite', { GEMINI_API_KEY: 'configured' }));
 check('Cloudflare is blocked as a possible billable route',

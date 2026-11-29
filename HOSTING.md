@@ -61,3 +61,8 @@ Configure these environment variables on the self-hosted NOVA server:
 Invite the bot account to a private room, then add that room ID and your Matrix user ID to the allowlists. Use a dedicated bot account, not your personal account. Back up the Matrix storage directory together with the bot access token; losing or changing the crypto store can make old encrypted room history unreadable. The bot necessarily decrypts messages in memory to process them.
 
 Matrix commands are prefixed (for example, `!nova research this topic`). Send `!nova stop` to request cancellation of the active task. Approval-required actions (phone actions, Windows file creation/app launches and message drafts) are blocked from Matrix; review and approve those inside the NOVA app. High-risk NOVA tools remain blocked by NOVA's central tool policy.
+
+
+### Free Groq routing (optional)
+
+NOVA can use Groq's free-tier GPT-OSS 120B, GPT-OSS 20B and Qwen 3.8 27B vision preview only when you explicitly set `NOVA_GROQ_FREE_ONLY_CONFIRMED=true` and configure `GROQ_API_KEY`. Keep the Groq account on its Free plan. This flag is an operator confirmation; NOVA cannot inspect the account's billing tier. If you upgrade to a paid Groq plan, set the flag back to `false`. The free plan has model-specific rate limits and may return 429; Auto mode can then fall back to local Dhīr for text-only requests. See Groq's [rate-limit documentation](https://console.groq.com/docs/rate-limits) for current model limits.

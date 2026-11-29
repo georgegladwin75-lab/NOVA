@@ -329,8 +329,7 @@ function providerConfig(provider, hasImage) {
   const config = configs[provider];
   if (!config?.key) return null;
 
-  // Fail closed: only providers with an explicit zero-cost guarantee are eligible.
-  // OmniRoute is allowed only after its strict free-only policy is confirmed in its own config.
+  // Fail closed: Groq is limited to allowlisted Free-plan model IDs and requires explicit operator confirmation. OmniRoute also requires strict-free confirmation.
   if (!isFreeModel(provider, config.model, process.env)) return null;
   if (hasImage && provider === 'cloudflare') return null;
 
