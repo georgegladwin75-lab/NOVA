@@ -54,13 +54,13 @@ Configure these environment variables on the self-hosted NOVA server:
 - `MATRIX_ALLOWED_ROOMS`: comma-separated exact room IDs
 - `MATRIX_ALLOWED_SENDERS`: comma-separated exact Matrix user IDs allowed to control NOVA
 - `MATRIX_COMMAND_PREFIX=!nova` (optional)
-- `MATRIX_E2EE_ENABLED=true` to enable Matrix end-to-end encryption
+- `MATRIX_E2EE_ENABLED=false` (required; `true` is rejected at startup until bot cross-signing and device verification are implemented)
 - `MATRIX_STORAGE_DIR`: persistent directory for Matrix sync and crypto state (defaults under `STORAGE_DIR`)
 - `MATRIX_NOVA_API_URL`: optional internal NOVA API URL (defaults to loopback)
 
 Invite the bot account to a private room, then add that room ID and your Matrix user ID to the allowlists. Use a dedicated bot account, not your personal account. Back up the Matrix storage directory together with the bot access token; losing or changing the crypto store can make old encrypted room history unreadable. The bot necessarily decrypts messages in memory to process them.
 
-**E2EE status: experimental, not fully cross-signed.** The current Matrix bot SDK crypto provider encrypts/decrypts room events and persists crypto state, but this bridge does not bootstrap Matrix cross-signing. Some strict clients may refuse to share room keys with an unverified bot device. Keep `MATRIX_E2EE_ENABLED=false` until cross-signing support is completed and verified with Element; use an invite-only private room in the meantime.
+**E2EE status: unavailable until cross-signing is implemented.** The current Matrix bot SDK crypto provider can encrypt/decrypt room events, but this bridge cannot bootstrap and verify the bot's cross-signing identity. Setting `MATRIX_E2EE_ENABLED=true` is therefore rejected at startup rather than presenting an incomplete setup as secure. Keep it `false`; use an invite-only private room and do not send sensitive content through the bridge until end-to-end encryption and device verification have been implemented and tested.
 
 Matrix commands are prefixed (for example, `!nova research this topic`). Send `!nova stop` to request cancellation of the active task. Approval-required actions (phone actions, Windows file creation/app launches and message drafts) are blocked from Matrix; review and approve those inside the NOVA app. High-risk NOVA tools remain blocked by NOVA's central tool policy.
 
