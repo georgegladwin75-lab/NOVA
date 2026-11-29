@@ -29,6 +29,20 @@ try
         throw new Exception("Allowed create extension was rejected.");
     if (PathPolicy.IsSafeCreateExtension("script.js") || PathPolicy.IsSafeCreateExtension("source.cs"))
         throw new Exception("Code file creation was accepted.");
+    // A symbolic-link/junction used as an approved root must not bypass path checks.
+    var linkedRoot = Path.Combine(temp, "linked-root");
+    try
+    {
+        Directory.CreateSymbolicLink(linkedRoot, allowed);
+        if (Directory.Exists(linkedRoot) &&
+            PathPolicy.TryResolveAllowedPath(Path.Combine(linkedRoot, "notes.txt"), new[] { linkedRoot }, out _, out _))
+            throw new Exception("A linked approved root was accepted.");
+    }
+    catch (Exception error) when (error is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException)
+    {
+        // Some Windows configurations disable creating symbolic links for non-elevated test processes.
+    }
+
     var newTextFile = Path.Combine(allowed, "new-note.md");
     if (!PathPolicy.TryResolveAllowedPath(newTextFile, new[] { allowed }, out _, out _))
         throw new Exception("A new file inside an allowed root was rejected.");
