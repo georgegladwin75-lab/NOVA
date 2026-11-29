@@ -1541,5 +1541,5 @@ const LISTEN_PORT = Number(process.env.PORT) || 3001
 const LISTEN_HOST = getListenHost()
 app.listen(LISTEN_PORT, LISTEN_HOST, () => {
   console.log(`NOVA backend listening on ${LISTEN_HOST}:${LISTEN_PORT}`)
-  startNetworkDiscovery()
+  startNetworkDiscovery({ enabled: !['127.0.0.1', '::1', 'localhost'].includes(LISTEN_HOST) })
 })

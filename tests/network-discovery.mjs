@@ -14,6 +14,8 @@ assert.equal(isPrivateIPv4('192.168.1.20'), true);
 assert.equal(isPrivateIPv4('10.0.0.5'), true);
 assert.equal(isPrivateIPv4('172.20.0.4'), true);
 assert.equal(isPrivateIPv4('169.254.1.4'), true);
+assert.equal(isPrivateIPv4('100.64.1.2'), true, 'shared-address local networks are supported');
+assert.equal(isPrivateIPv4('100.128.1.2'), false);
 assert.equal(isPrivateIPv4('8.8.8.8'), false);
 assert.equal(isPrivateIPv4('127.0.0.1'), false);
 assert.equal(isPrivateIPv4('::1'), false);

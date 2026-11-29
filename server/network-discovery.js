@@ -15,7 +15,8 @@ export function isPrivateIPv4(address) {
   return a === 10 ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 169 && b === 254);
+    (a === 169 && b === 254) ||
+    (a === 100 && b >= 64 && b <= 127);
 }
 
 export function buildDiscoveryResponse(nonce, { name = 'NOVA server', httpsPort } = {}) {
@@ -42,8 +43,10 @@ export function buildDiscoveryResponse(nonce, { name = 'NOVA server', httpsPort 
 
 export function startNetworkDiscovery({
   httpsPort = process.env.NOVA_DISCOVERY_HTTPS_PORT,
-  name = process.env.NOVA_DEVICE_NAME || 'NOVA server'
+  name = process.env.NOVA_DEVICE_NAME || 'NOVA server',
+  enabled = true
 } = {}) {
+  if (!enabled) return () => {};
   const port = Number(httpsPort);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     console.log('[NOVA] Wi-Fi discovery disabled; configure NOVA_DISCOVERY_HTTPS_PORT behind a trusted HTTPS proxy.');
