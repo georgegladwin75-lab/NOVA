@@ -8,6 +8,7 @@ import { checkToolRate, guardToolOutput, auditToolCall, maskTo } from './jarvis/
 import { authorizeTool } from './jarvis/tool-policy.js';
 import { auditLog } from './jarvis/audit-log.js';
 import { assertApprovalOwner } from './jarvis/approval-ownership.js';
+import { isGodModeActive } from './jarvis/god-mode.js';
 import { getOmniRouteKey } from './omniroute-secret.js';
 import { getProviderOrder, isFreeModel, getPreferredModel } from './ai-policy.js';
 
@@ -658,10 +659,14 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
 
         try {
           args = JSON.parse(tc.function.arguments || '{}');
-          const capability = authorizeTool(name, { godModeActive: false, source });
-          if (!capability.allowed) {
-            out = { error: capability.reason };
-            auditLog('CAPABILITY_BLOCKED', name, { risk: capability.risk, source, reason: capability.reason });
+          const godModeActive = source === 'app' && isGodModeActive(approvalOwnerId);
+          const capability = authorizeTool(name, { godModeActive, source });
+          if (!capability.allowed || capability.risk === 'god-mode') {
+            const reason = capability.risk === 'god-mode'
+              ? 'God Mode is active, but this high-risk capability is still locked until NOVA can request and verify a separate approval for this exact action.'
+              : capability.reason;
+            out = { error: reason };
+            auditLog('CAPABILITY_BLOCKED', name, { risk: capability.risk, source, reason, godModeActive });
           } else {
           const rate = checkToolRate(name);
           if (!rate.allowed) {
