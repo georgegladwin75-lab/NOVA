@@ -39,6 +39,8 @@ import {
 import { setOmniRouteKey, hasOmniRouteKey } from './server/omniroute-secret.js'
 import { receiveUploads, resolveUploads, getUploadOwner } from './server/file-intelligence.js'
 import { getListenHost } from './server/network-config.js'
+import { isFreeModel } from './server/ai-policy.js'
+import { containsSensitiveMemoryContent, sanitizeMemoryActions } from './server/memory-policy.js'
 
 dotenv.config()
 
@@ -663,7 +665,7 @@ Do not claim that text lyrics are an audio recording.`
 
 app.post('/api/memory/extract', async (req, res) => {
   try {
-    const { messages, existingMemories = [] } = req.body
+    const { messages, existingMemories = [] } = req.body || {}
 
     if (
       !Array.isArray(messages) ||
@@ -682,84 +684,85 @@ app.post('/api/memory/extract', async (req, res) => {
       return res.status(400).json({ actions: [] })
     }
 
-    if (!process.env.GROQ_API_KEY) {
+    // Memory extraction is optional and only runs after the user enables it.
+    // It must use a model that NOVA can verify as explicitly free.
+    const memoryModel = process.env.OPENROUTER_MEMORY_MODEL || 'nvidia/nemotron-3.5-lightning:free'
+    if (
+      !process.env.OPENROUTER_API_KEY ||
+      !isFreeModel('openrouter', memoryModel, process.env)
+    ) {
       return res.status(503).json({ actions: [] })
     }
 
-    const blocked = /(password|passcode|api[_ -]?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|address|phone.?number|email.?address|precise.?location|aadhaar|passport)/i
-
-    const safeMessages = messages.filter(message => !blocked.test(message))
-
-    const safeExisting = existingMemories.filter(m =>
-      m.content.trim() && !blocked.test(m.content)
+    const safeMessages = messages.filter(message => !containsSensitiveMemoryContent(message))
+    const safeExisting = existingMemories.filter(memory =>
+      memory.content.trim() && !containsSensitiveMemoryContent(memory.content)
     )
 
-    const response = await fetch(
-      'https://api.groq.com/openai/v1/chat/completions',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + process.env.GROQ_API_KEY,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: 'openai/gpt-oss-120b',
-          messages: [
-            {
-              role: 'system',
-              content: `You manage long-term assistant memories.
+    if (!safeMessages.length) return res.json({ actions: [] })
+
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://nova-assistant.app',
+        'X-OpenRouter-Title': 'NOVA Assistant'
+      },
+      body: JSON.stringify({
+        model: memoryModel,
+        messages: [
+          {
+            role: 'system',
+            content: `You manage long-term assistant memories.
 
 Identify useful, explicitly stated long-term information.
 Prioritize ongoing projects, stable preferences, recurring goals and important decisions.
 
-Never infer facts.
-Never store passwords, API keys, secrets, health details, financial details, contact details or precise location.
-Ignore temporary conversations.
+Never infer facts. Never store passwords, API keys, secrets, health details,
+financial details, contact details or precise location. Ignore temporary conversations.
 
-Compare new information with existing memories.
+Compare new information with existing memories. Return UPDATE only when the user
+clearly corrects or changes an existing fact, using its exact ID. Return ADD only
+for genuinely new information. Never delete memories.
 
-Return an UPDATE only when the user clearly corrects or changes an existing fact.
-Use the exact existing memory ID.
-Never update an unrelated memory.
-Return ADD for genuinely new information.
-Do not return duplicate information.
-Never delete memories.
+Return only JSON: {"actions":[{"type":"add","content":"Short memory"},
+{"type":"update","id":"existing-id","content":"Updated memory"}]}.
+Return at most 3 actions. Each content must be under 200 characters.
+If nothing qualifies, return {"actions":[]}. `
+          },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              messages: safeMessages,
+              existingMemories: safeExisting
+            })
+          }
+        ],
+        temperature: 0.1,
+        max_tokens: 300
+      }),
+      signal: AbortSignal.timeout(25000)
+    })
 
-Return ONLY this JSON structure:
-{
-  "actions": [
-    {"type": "add", "content": "Short memory"},
-    {"type": "update", "id": "existing-id", "content": "Updated memory"}
-  ]
-}
-
-Return at most 3 actions.
-Each content must be under 200 characters.
-If nothing qualifies, return {"actions": []}.`
-            },
-            {
-              role: 'user',
-              content: JSON.stringify({
-                messages: safeMessages,
-                existingMemories: safeExisting
-              })
-            }
-          ],
-          temperature: 0.1,
-          max_tokens: 300
-        })
-      }
-    )
-
-    if (!response.ok) {
-      return res.json({ actions: [] })
-    }
+    if (!response.ok) return res.json({ actions: [] })
 
     const data = await response.json()
     const raw = data.choices?.[0]?.message?.content || ''
-    const parsed = JSON.parse(
-      raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
-    )
+    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
+    const first = cleaned.indexOf('{')
+    const last = cleaned.lastIndexOf('}')
+    if (first < 0 || last <= first) return res.json({ actions: [] })
+
+    const parsed = JSON.parse(cleaned.slice(first, last + 1))
+    return res.json({
+      actions: sanitizeMemoryActions(parsed, safeExisting)
+    })
+  } catch (error) {
+    console.error('Memory extraction error:', String(error?.message || error).slice(0, 180))
+    return res.json({ actions: [] })
+  }
+})
 
 
     const validIds = new Set(safeExisting.map(m => m.id))
