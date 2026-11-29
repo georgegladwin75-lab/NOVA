@@ -18,6 +18,7 @@ import pptxgenjs from 'pptxgenjs';
 import { fileURLToPath } from 'node:url';
 import { listDevices } from './jarvis/access.js';
 import { isWindowsDeviceOnline, requestWindowsTask } from './windows-companion.js';
+import { registerWindowsActionRequest } from './windows-action-requests.js';
 
 export { FILES_DIR };
 const env = process.env;
@@ -718,8 +719,13 @@ function proposeWindowsAction(ctx, a) {
   } else {
     return { error: 'Unknown Windows action.' };
   }
+  try {
+    registerWindowsActionRequest({ id, ownerId: ctx.approvalOwnerId, kind, params });
+  } catch (error) {
+    return { error: error.message || 'Could not create a secure approval request.' };
+  }
   ctx.actions.push({ id, kind, params, summary });
-  return { ok: true, status: 'PROPOSED ONLY. Nothing has been done. The user must review and approve this Windows action in NOVA.' };
+  return { ok: true, status: 'PROPOSED ONLY. Nothing has been done. The user must review and approve this exact Windows action in NOVA within 10 minutes.' };
 }
 
 function proposeAction(ctx, a) {
