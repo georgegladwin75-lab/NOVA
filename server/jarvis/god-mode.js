@@ -16,10 +16,8 @@ function hash(value) {
   return crypto.createHash('sha256').update(String(value)).digest();
 }
 
-function sameSecret(left, right) {
-  const a = hash(left);
-  const b = hash(right);
-  return crypto.timingSafeEqual(a, b);
+function matchesDigest(value, expectedDigest) {
+  return typeof value === 'string' && crypto.timingSafeEqual(hash(value), expectedDigest);
 }
 
 function requireOwner(ownerId) {
@@ -40,7 +38,7 @@ export function activateGodMode({ ownerId, challenge, confirmation, now = Date.n
   const pending = challenges.get(ownerId);
   challenges.delete(ownerId); // one attempt only, including incorrect confirmation attempts
   if (!pending || pending.expiresAt <= now) throw fail('The activation challenge expired. Request a new one.', 410);
-  if (typeof challenge !== 'string' || !sameSecret(challenge, pending.digest.toString('hex'))) {
+  if (typeof challenge !== 'string' || !matchesDigest(challenge, pending.digest)) {
     throw fail('The activation challenge is invalid.', 403);
   }
   if (confirmation !== CONFIRMATION) throw fail('Type the exact confirmation phrase to activate God Mode.', 400);
