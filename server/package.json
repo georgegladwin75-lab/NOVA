@@ -14,7 +14,8 @@
     "pdfjs-dist": "^6.5.438",
     "pdfkit": "latest",
     "pptxgenjs": "latest",
-    "yauzl": "^3.4.0"
+    "yauzl": "^3.4.0",
+    "matrix-bot-sdk": "0.8.0"
   },
   "optionalDependencies": {
     "sharp": "latest"

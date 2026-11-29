@@ -43,6 +43,7 @@ import { isFreeModel } from './server/ai-policy.js'
 import { containsSensitiveMemoryContent, sanitizeMemoryActions } from './server/memory-policy.js'
 import { startNetworkDiscovery } from './server/network-discovery.js'
 import { takeWindowsTask, completeWindowsTask } from './server/windows-companion.js'
+import { startMatrixBridge } from './server/matrix-bridge.js'
 
 dotenv.config()
 
@@ -1561,4 +1562,7 @@ const LISTEN_HOST = getListenHost()
 app.listen(LISTEN_PORT, LISTEN_HOST, () => {
   console.log(`NOVA backend listening on ${LISTEN_HOST}:${LISTEN_PORT}`)
   startNetworkDiscovery({ enabled: !['127.0.0.1', '::1', 'localhost'].includes(LISTEN_HOST) })
+  void startMatrixBridge().catch(error => {
+    console.error('[NOVA Matrix] Bridge failed to start:', error.message)
+  })
 })

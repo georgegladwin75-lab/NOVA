@@ -40,3 +40,24 @@ Never commit API keys, OAuth tokens, signing keys or personal data. Online AI is
 The Android app can discover NOVA servers using a small UDP broadcast on port `45872`. The discovery response contains only the server name, HTTPS port and a one-time request nonce; it never includes an API token. Discovery is disabled until `NOVA_DISCOVERY_HTTPS_PORT` is set to the port used by the server's trusted HTTPS reverse proxy.
 
 The Android app only fills the discovered HTTPS address into Settings. It does not automatically connect or bypass certificate checks. The TLS certificate must be trusted by Android and valid for the address selected in the app. UDP broadcast may be blocked by guest Wi-Fi or access-point isolation; in that case, enter the HTTPS address manually.
+
+
+## Matrix Protocol bridge
+
+NOVA can connect to a Matrix homeserver as a dedicated bot account. The bot makes an outbound connection, so it does not require a public inbound port. It only accepts `!nova` commands from explicitly allowlisted Matrix room IDs and sender IDs.
+
+Configure these environment variables on the self-hosted NOVA server:
+
+- `MATRIX_ENABLED=true`
+- `MATRIX_HOMESERVER_URL=https://matrix.org` (or your own HTTPS homeserver)
+- `MATRIX_ACCESS_TOKEN`: access token for a dedicated NOVA bot account
+- `MATRIX_ALLOWED_ROOMS`: comma-separated exact room IDs
+- `MATRIX_ALLOWED_SENDERS`: comma-separated exact Matrix user IDs allowed to control NOVA
+- `MATRIX_COMMAND_PREFIX=!nova` (optional)
+- `MATRIX_E2EE_ENABLED=true` to enable Matrix end-to-end encryption
+- `MATRIX_STORAGE_DIR`: persistent directory for Matrix sync and crypto state (defaults under `STORAGE_DIR`)
+- `MATRIX_NOVA_API_URL`: optional internal NOVA API URL (defaults to loopback)
+
+Invite the bot account to a private room, then add that room ID and your Matrix user ID to the allowlists. Use a dedicated bot account, not your personal account. Back up the Matrix storage directory together with the bot access token; losing or changing the crypto store can make old encrypted room history unreadable. The bot necessarily decrypts messages in memory to process them.
+
+Matrix commands are prefixed (for example, `!nova research this topic`). Send `!nova stop` to request cancellation of the active task. High-risk NOVA tools remain blocked by NOVA's central tool policy.
