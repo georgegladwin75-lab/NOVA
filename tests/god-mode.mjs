@@ -18,10 +18,12 @@ assert.throws(() => activateGodMode({ ownerId: owner, challenge: challenge.chall
 assert.throws(() => activateGodMode({ ownerId: owner, challenge: challenge.challenge, confirmation: 'ACTIVATE GOD MODE', now }), error => error.status === 410, 'challenge is one-use even after wrong confirmation');
 
 const next = createGodModeChallenge({ ownerId: owner, now });
+assert.throws(() => activateGodMode({ ownerId: 'another-paired-device', challenge: next.challenge, confirmation: 'ACTIVATE GOD MODE', now }), error => error.status === 410, 'a different device cannot consume this device challenge');
 const activated = activateGodMode({ ownerId: owner, challenge: next.challenge, confirmation: 'ACTIVATE GOD MODE', now });
 assert.equal(activated.active, true);
 assert.equal(activated.expiresAt, now + GOD_MODE_SESSION_TTL_MS);
 assert.equal(isGodModeActive(owner, now + 1), true);
+assert.equal(isGodModeActive('another-paired-device', now + 1), false, 'sessions are bound to one paired device');
 assert.equal(getGodModeStatus(owner, now + GOD_MODE_SESSION_TTL_MS).active, false, 'session expires automatically');
 
 const third = createGodModeChallenge({ ownerId: owner, now });
