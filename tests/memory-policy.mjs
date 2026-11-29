@@ -34,7 +34,16 @@ for (const unsafe of [
   'My medical diagnosis is private',
   'My bank account number is 123456',
   'My home address is 10 Example Street',
-  'My API key is secret-value'
+  'My API key is secret-value',
+  'My religion is private',
+  'My political affiliation is private',
+  'My sexual orientation is private',
+  'My race and ethnicity are private',
+  'My trade union membership is private',
+  'My criminal history is private',
+  'My disability status is private',
+  'My immigration status is private',
+  'My gender identity is private'
 ]) assert.equal(memory.isSafeMemoryContent(unsafe), false, 'sensitive memory rejected: ' + unsafe);
 
 assert.throws(() => memory.saveMemory('My medical diagnosis is private'), /Invalid memory content/);
@@ -51,6 +60,9 @@ assert.equal(memory.getMemories().length, 0);
 import { containsSensitiveMemoryContent, sanitizeMemoryActions } from '../server/memory-policy.js';
 
 assert.equal(containsSensitiveMemoryContent('My API key is private'), true);
+for (const unsafe of ['My religion is private', 'My political affiliation is private', 'My sexual orientation is private', 'My race and ethnicity are private', 'My trade union membership is private', 'My criminal history is private', 'My disability status is private', 'My immigration status is private', 'My gender identity is private']) {
+  assert.equal(containsSensitiveMemoryContent(unsafe), true, 'server blocks sensitive memory: ' + unsafe);
+}
 assert.equal(containsSensitiveMemoryContent('I prefer concise explanations'), false);
 const filtered = sanitizeMemoryActions({ actions: [
   { type: 'add', content: 'I prefer concise answers.' },
