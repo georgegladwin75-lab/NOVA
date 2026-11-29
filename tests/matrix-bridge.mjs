@@ -35,6 +35,11 @@ assert.equal(parseMatrixCommand({
 }).reason, 'not_a_command');
 assert.equal(parseMatrixCommand({
   roomId: '!room:example.org', sender: '@owner:example.org',
+  body: '!novax run something', botUserId: '@nova:example.org',
+  allowedRooms: rooms, allowedSenders: senders
+}).reason, 'not_a_command', 'command prefix must end at a whitespace boundary');
+assert.equal(parseMatrixCommand({
+  roomId: '!room:example.org', sender: '@owner:example.org',
   body: '!nova ' + 'x'.repeat(2100), botUserId: '@nova:example.org',
   allowedRooms: rooms, allowedSenders: senders
 }).reason, 'invalid_message');
