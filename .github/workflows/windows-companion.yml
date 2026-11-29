@@ -1,0 +1,33 @@
+name: Build NOVA Windows Companion
+
+on:
+  push:
+    paths:
+      - 'windows-companion/**'
+      - 'windows-companion-tests/**'
+      - '.github/workflows/windows-companion.yml'
+  pull_request:
+    paths:
+      - 'windows-companion/**'
+      - 'windows-companion-tests/**'
+      - '.github/workflows/windows-companion.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build companion
+        run: dotnet build windows-companion/NOVA.WindowsCompanion.csproj --configuration Release
+      - name: Run path security tests
+        run: dotnet run --project windows-companion-tests/NOVA.WindowsCompanion.Tests.csproj --configuration Release
+      - name: Publish Windows executable
+        run: dotnet publish windows-companion/NOVA.WindowsCompanion.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/windows-companion
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-Windows-Companion
+          path: artifacts/windows-companion/
+          if-no-files-found: error
