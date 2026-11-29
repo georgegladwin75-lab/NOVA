@@ -12,6 +12,8 @@ for (const name of ['draft_message', 'propose_phone_action', 'propose_windows_ac
 for (const name of ['shell_command', 'execute_code', 'browser_automation', 'send_message', 'delete_user_data', 'install_software']) {
   assert.equal(authorizeTool(name).allowed, false, name + ' is locked in normal mode');
   assert.equal(authorizeTool(name, { godModeActive: true }).allowed, true, name + ' requires explicit God Mode state');
+  assert.equal(authorizeTool(name, { godModeActive: true, source: 'matrix' }).allowed, false, name + ' cannot be enabled from Matrix even if a caller passes God Mode state');
+  assert.equal(authorizeTool(name, { godModeActive: true, source: 'windows' }).allowed, false, name + ' cannot be enabled from a companion device');
 }
 assert.equal(authorizeTool('unregistered_capability').allowed, false, 'unknown tools fail closed');
 assert.equal(listAvailableTools().some(x => x.risk === 'god-mode'), false, 'high-risk tools are not listed in normal mode');
