@@ -162,7 +162,10 @@ internal static class Program
             {
                 using var response = await client.GetAsync("api/windows/next", cancellationToken);
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                    throw new InvalidOperationException("This Windows device was revoked or is not paired as a Windows Companion.");
+                {
+                    Console.Error.WriteLine("This Windows device was revoked or is no longer paired. Stop the Companion and pair it again if needed.");
+                    return;
+                }
                 response.EnsureSuccessStatusCode();
 
                 var envelope = await response.Content.ReadFromJsonAsync<NextResponse>(JsonOptions, cancellationToken);
