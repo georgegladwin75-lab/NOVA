@@ -26,7 +26,8 @@ export function sanitizeMemoryActions(parsed, existingMemories = []) {
   const updated = new Set();
   const actions = [];
 
-  for (const action of parsed.actions.slice(0, 3)) {
+  for (const action of parsed.actions.slice(0, 30)) {
+    if (actions.length >= 3) break;
     if (!action || !safeMemoryText(action.content)) continue;
     const content = action.content.trim();
     const key = normalize(content);
