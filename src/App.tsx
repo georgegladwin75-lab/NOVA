@@ -2,7 +2,7 @@ import { createId } from './core/createId'
 import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl } from './services/api'
 import { discoverLocalServers } from './services/networkDiscovery'
 import { chatOfflineAI, getOfflineAIStatus, importOfflineModel, loadOfflineModel, unloadOfflineModel, type NativeOfflineStatus, type OfflineMessage } from './services/offlineAI'
-import { resolveAIMode, type AIMode } from './core/aiRouting'
+import { resolveVYRAPlan, shouldFallbackToOffline, type AIMode } from './core/vyraRouter'
 import { saveOmniRouteSecret, activateOmniRoute } from './services/secureStorage'
 import {
   type AgentAction,
@@ -588,7 +588,7 @@ export default function App() {
     const content = text.trim()
     const imageToSend = imageOverride ?? selectedImage
     const filesToSend = [...selectedFiles]
-    let selectedAIMode = resolveAIMode(aiMode, backendStatus)
+    let vyraPlan = resolveVYRAPlan({ mode: aiMode, backendStatus, hasAttachments: Boolean(imageToSend || filesToSend.length) })
     if (!content && !imageToSend && !filesToSend.length) return
     dismissReply()
     void stopWakeWord()
@@ -619,17 +619,15 @@ window.speechSynthesis?.cancel?.()
           const statusPayload = statusResponse.ok ? await statusResponse.json() : null
           const resolvedStatus = statusPayload?.online ? 'online' : 'offline'
           setBackendStatus(resolvedStatus)
-          selectedAIMode = resolveAIMode('auto', resolvedStatus)
+          vyraPlan = resolveVYRAPlan({ mode: 'auto', backendStatus: resolvedStatus, hasAttachments: Boolean(imageToSend || filesToSend.length) })
         } catch {
           setBackendStatus('offline')
-          selectedAIMode = 'offline'
+          vyraPlan = resolveVYRAPlan({ mode: 'auto', backendStatus: 'offline', hasAttachments: Boolean(imageToSend || filesToSend.length) })
         }
       }
 
-      if (selectedAIMode === 'offline') {
-        if (imageToSend || filesToSend.length) {
-          throw new Error('Dhīr offline mode currently supports text chat only. Switch to Auto or Online for image and file analysis.')
-        }
+      if (vyraPlan.engine === 'blocked') throw new Error(vyraPlan.reason)
+      if (vyraPlan.engine === 'offline') {
         const localResult = await generateOfflineResponse(nextMessages, controller.signal)
         if (currentRequest !== requestId.current) return
         await publishOfflineResponse(localResult)
@@ -908,10 +906,13 @@ window.speechSynthesis?.cancel?.()
 
       let message = error instanceof Error ? error.message : 'Something went wrong.'
       const errorCode = (error as Error & { code?: string }).code
-      const recoverableOnlineFailure = errorCode === 'provider_unavailable' || /failed to fetch|network request failed|load failed|backend unavailable|timeout|no ai provider|provider.*unavailable|quota|rate.?limit|502|503|504/i.test(message)
-      const authenticationFailure = /unauthori[sz]ed|forbidden|invalid token|authentication/i.test(message)
-      if (aiMode === 'auto' && recoverableOnlineFailure && !authenticationFailure &&
-          !imageToSend && !filesToSend.length && !controller.signal.aborted) {
+      const canFallback = shouldFallbackToOffline({
+        mode: aiMode,
+        hasAttachments: Boolean(imageToSend || filesToSend.length),
+        errorCode,
+        errorMessage: message
+      })
+      if (canFallback && !controller.signal.aborted) {
         try {
           const localResult = await generateOfflineResponse(nextMessages, controller.signal)
           if (currentRequest !== requestId.current) return
