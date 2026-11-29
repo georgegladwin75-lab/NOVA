@@ -180,6 +180,10 @@ export default function App() {
   const [discoveryMessage, setDiscoveryMessage] = useState('')
   const [omniRouteKeyInput, setOmniRouteKeyInput] = useState('')
   const [omniRouteMessage, setOmniRouteMessage] = useState('')
+  const [godModeStatus, setGodModeStatus] = useState<{ active: boolean; expiresAt: number | null; remainingMs: number } | null>(null)
+  const [godModeChallenge, setGodModeChallenge] = useState('')
+  const [godModeConfirmation, setGodModeConfirmation] = useState('')
+  const [godModeMessage, setGodModeMessage] = useState('')
 
   const confirmingRef = useRef(false)
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({})
@@ -1249,6 +1253,65 @@ window.speechSynthesis?.cancel?.()
     }
   }
 
+  async function refreshGodMode() {
+    try {
+      const response = await apiFetch('/api/security/god-mode')
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'God Mode status is unavailable.')
+      setGodModeStatus(payload)
+      setGodModeMessage('')
+    } catch (error) {
+      setGodModeStatus(null)
+      setGodModeMessage(error instanceof Error ? error.message : 'Use a paired Android device token to access God Mode.')
+    }
+  }
+
+  async function prepareGodModeActivation() {
+    try {
+      const response = await apiFetch('/api/security/god-mode/challenge', { method: 'POST' })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'Could not prepare God Mode activation.')
+      setGodModeChallenge(payload.challenge || '')
+      setGodModeConfirmation('')
+      setGodModeMessage('Challenge ready. Type the exact phrase below to continue.')
+    } catch (error) {
+      setGodModeMessage(error instanceof Error ? error.message : 'Could not prepare God Mode activation.')
+    }
+  }
+
+  async function activateGodModeSession() {
+    if (!godModeChallenge || godModeConfirmation !== 'ACTIVATE GOD MODE') return
+    try {
+      const response = await apiFetch('/api/security/god-mode/activate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challenge: godModeChallenge, confirmation: godModeConfirmation })
+      })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'God Mode activation failed.')
+      setGodModeChallenge('')
+      setGodModeConfirmation('')
+      setGodModeStatus({ active: true, expiresAt: payload.expiresAt, remainingMs: payload.sessionDurationMs || 0 })
+      setGodModeMessage(payload.notice || 'God Mode activated.')
+    } catch (error) {
+      setGodModeChallenge('')
+      setGodModeMessage(error instanceof Error ? error.message : 'God Mode activation failed. Prepare a new challenge.')
+    }
+  }
+
+  async function deactivateGodModeSession() {
+    try {
+      const response = await apiFetch('/api/security/god-mode/deactivate', { method: 'POST' })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'Could not deactivate God Mode.')
+      setGodModeStatus({ active: false, expiresAt: null, remainingMs: 0 })
+      setGodModeChallenge('')
+      setGodModeConfirmation('')
+      setGodModeMessage('God Mode is locked.')
+    } catch (error) {
+      setGodModeMessage(error instanceof Error ? error.message : 'Could not deactivate God Mode.')
+    }
+  }
+
   async function connectGoogle() {
     try {
       const response = await apiFetch('/api/google/connect')
@@ -1272,7 +1335,10 @@ window.speechSynthesis?.cancel?.()
   }
 
   useEffect(() => {
-    if (showSettings) void refreshGoogle()
+    if (showSettings) {
+      void refreshGoogle()
+      void refreshGodMode()
+    }
   }, [showSettings])
 
   useEffect(() => {
@@ -1585,6 +1651,27 @@ window.speechSynthesis?.cancel?.()
             )}
             <button type="button" onClick={() => void refreshGoogle()}>Refresh</button>
             {googleMessage && <p>{googleMessage}</p>}
+          </div>
+          <div className="settings-mode">
+            <strong>God Mode · Restricted execution</strong>
+            <p>{godModeStatus?.active
+              ? `Active until ${godModeStatus.expiresAt ? new Date(godModeStatus.expiresAt).toLocaleTimeString() : 'expiry'}. The session expires automatically after five minutes.`
+              : 'Locked. Only a paired NOVA Android device can activate this mode.'}</p>
+            <p>Activation requires a one-time server challenge and the exact phrase ACTIVATE GOD MODE. High-risk tools remain blocked until individual action approval is implemented.</p>
+            {godModeStatus?.active ? (
+              <button type="button" onClick={() => void deactivateGodModeSession()}>Deactivate God Mode</button>
+            ) : (
+              <>
+                <button type="button" onClick={() => void prepareGodModeActivation()}>Prepare activation</button>
+                {godModeChallenge && <>
+                  <label htmlFor="nova-god-mode-confirmation">Type ACTIVATE GOD MODE</label>
+                  <input id="nova-god-mode-confirmation" autoComplete="off" value={godModeConfirmation} onChange={event => setGodModeConfirmation(event.target.value)} />
+                  <button type="button" disabled={godModeConfirmation !== 'ACTIVATE GOD MODE'} onClick={() => void activateGodModeSession()}>Activate for five minutes</button>
+                </>}
+              </>
+            )}
+            <button type="button" onClick={() => void refreshGodMode()}>Refresh God Mode status</button>
+            {godModeMessage && <p role="status">{godModeMessage}</p>}
           </div>
           <div className="settings-mode">
             <label htmlFor="nova-ai-mode">AI mode</label>
