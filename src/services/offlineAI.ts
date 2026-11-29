@@ -93,6 +93,10 @@ export async function chatOfflineAI(
     void NativeOfflineAI.cancelGeneration().catch(() => {})
   }
   signal?.addEventListener('abort', cancel, { once: true })
+  if (signal?.aborted) {
+    cancel()
+    throw new DOMException('Request cancelled.', 'AbortError')
+  }
 
   try {
     const result = await NativeOfflineAI.generate(messages, 256)

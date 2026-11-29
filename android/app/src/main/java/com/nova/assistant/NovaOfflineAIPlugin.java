@@ -20,6 +20,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
+import java.util.Arrays;
 import java.io.InputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,6 +36,8 @@ public class NovaOfflineAIPlugin extends Plugin {
 
     private static final String PREFS = "nova_offline_ai";
     private static final String MODEL_KEY = "model_path";
+    private static final long MAX_MODEL_BYTES = 4L * 1024L * 1024L * 1024L;
+    private static final long MIN_FREE_BYTES = 64L * 1024L * 1024L;
 
     @PluginMethod
     public void pickModel(PluginCall call) {
@@ -56,6 +60,11 @@ public class NovaOfflineAIPlugin extends Plugin {
 
         Uri uri = result.getData().getData();
 
+        if (NovaLlamaNative.isLoaded() && NovaLlamaNative.nativeIsModelLoaded()) {
+            call.reject("Unload the current Dhīr model before importing a replacement.");
+            return;
+        }
+
         executor.execute(() -> {
             File temporary = null;
             try {
@@ -73,7 +82,9 @@ public class NovaOfflineAIPlugin extends Plugin {
                 }
 
                 File destination = new File(directory, "dhir-model.gguf");
+                File backup = new File(directory, "dhir-model.gguf.bak");
                 temporary = new File(directory, "dhir-model.gguf.tmp");
+                if (!destination.exists() && backup.exists()) backup.renameTo(destination);
                 long copied = 0;
 
                 try (
@@ -87,15 +98,37 @@ public class NovaOfflineAIPlugin extends Plugin {
                     while ((count = input.read(buffer)) != -1) {
                         output.write(buffer, 0, count);
                         copied += count;
+                        if (copied > MAX_MODEL_BYTES) {
+                            throw new Exception("GGUF model exceeds the 4 GB import limit.");
+                        }
+                        if (directory.getUsableSpace() < MIN_FREE_BYTES) {
+                            throw new Exception("Not enough free storage to finish importing this model.");
+                        }
                     }
                     output.flush();
                     output.getFD().sync();
                 }
 
-                if (copied == 0) throw new Exception("Selected model is empty.");
+                if (copied < 4) throw new Exception("Selected model is empty or invalid.");
+                try (FileInputStream check = new FileInputStream(temporary)) {
+                    byte[] magic = new byte[4];
+                    if (check.read(magic) != 4 || !Arrays.equals(magic, new byte[] {'G', 'G', 'U', 'F'})) {
+                        throw new Exception("The selected file does not have a valid GGUF header.");
+                    }
+                }
+
+                if (backup.exists() && !backup.delete()) {
+                    throw new Exception("Could not clear the previous model backup.");
+                }
+                boolean hadPrevious = destination.exists();
+                if (hadPrevious && !destination.renameTo(backup)) {
+                    throw new Exception("Could not safely back up the previous model.");
+                }
                 if (!temporary.renameTo(destination)) {
+                    if (hadPrevious) backup.renameTo(destination);
                     throw new Exception("Could not safely replace the model file.");
                 }
+                if (backup.exists()) backup.delete();
 
                 getContext()
                     .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
