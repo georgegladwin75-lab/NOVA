@@ -95,7 +95,7 @@ export async function startMatrixBridge(env = process.env) {
     throw new Error('Matrix bridge requires MATRIX_HOMESERVER_URL, MATRIX_ACCESS_TOKEN, NOVA_TOKEN, MATRIX_ALLOWED_ROOMS and MATRIX_ALLOWED_SENDERS.');
   }
   const homeserverUrl = new URL(homeserver);
-  if (homeserverUrl.protocol !== 'https:' && homeserverUrl.hostname !== 'localhost' && homeserverUrl.hostname !== '127.0.0.1') {
+  if (homeserverUrl.protocol !== 'https:' && !['localhost', '127.0.0.1', '::1'].includes(homeserverUrl.hostname)) {
     throw new Error('Matrix homeserver must use HTTPS unless it is localhost.');
   }
   if (!prefix || prefix.length > 32) throw new Error('MATRIX_COMMAND_PREFIX must be 1–32 characters.');
@@ -110,11 +110,15 @@ export async function startMatrixBridge(env = process.env) {
   const client = new MatrixClient(homeserverUrl.toString(), accessToken, syncStore, cryptoStore);
   const botUserId = await client.getUserId();
   const apiBase = new URL(env.MATRIX_NOVA_API_URL || `http://127.0.0.1:${env.PORT || 3001}`);
+  if (apiBase.protocol !== 'https:' && !['localhost', '127.0.0.1', '::1'].includes(apiBase.hostname)) {
+    throw new Error('MATRIX_NOVA_API_URL must use HTTPS or loopback HTTP so the NOVA master token is never sent over an untrusted connection.');
+  }
   const histories = new Map();
   const activeTasks = new Map();
   const lastCommandAt = new Map();
 
   client.on('room.message', async (roomId, event) => {
+    if (event?.content?.msgtype !== 'm.text') return;
     const body = event?.content?.body;
     const sender = event?.sender;
     const parsed = parseMatrixCommand({ roomId, sender, body, botUserId, allowedRooms, allowedSenders, prefix });
