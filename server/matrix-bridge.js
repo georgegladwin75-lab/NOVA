@@ -83,8 +83,15 @@ function formatResult(result) {
   return reply.slice(0, MAX_REPLY_CHARS);
 }
 
+export function assertMatrixE2EESupported(env = process.env) {
+  if (env.MATRIX_E2EE_ENABLED === 'true') {
+    throw new Error('Matrix E2EE cannot be enabled safely yet: this bridge does not support bot cross-signing and device verification. Keep MATRIX_E2EE_ENABLED=false until a verified implementation is available.');
+  }
+}
+
 export async function startMatrixBridge(env = process.env) {
   if (env.MATRIX_ENABLED !== 'true') return null;
+  assertMatrixE2EESupported(env);
 
   const homeserver = String(env.MATRIX_HOMESERVER_URL || '').trim();
   const accessToken = String(env.MATRIX_ACCESS_TOKEN || '').trim();
