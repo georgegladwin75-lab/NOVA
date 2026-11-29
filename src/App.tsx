@@ -1030,7 +1030,7 @@ window.speechSynthesis?.cancel?.()
         const response = await apiFetch('/api/windows/approve-action', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ approved: true, kind: action.kind, params: action.params }),
+          body: JSON.stringify({ id: action.id }),
         })
         const payload = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(payload.error || 'Windows action was not completed.')
