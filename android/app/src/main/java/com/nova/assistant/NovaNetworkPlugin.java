@@ -30,6 +30,15 @@ public class NovaNetworkPlugin extends Plugin {
     private static final int DISCOVERY_WINDOW_MS = 2500;
     private static final ExecutorService executor = Executors.newSingleThreadExecutor();
 
+    private static boolean isAllowedDiscoveryAddress(InetAddress address) {
+        if (address == null) return false;
+        if (address.isSiteLocalAddress() || address.isLinkLocalAddress()) return true;
+        byte[] bytes = address.getAddress();
+        // Match the backend's RFC 6598 shared-address range (100.64.0.0/10).
+        return bytes.length == 4 && (bytes[0] & 0xff) == 100 &&
+            (bytes[1] & 0xc0) == 0x40;
+    }
+
     @PluginMethod
     public void discoverServers(PluginCall call) {
         executor.execute(() -> {
@@ -80,7 +89,7 @@ public class NovaNetworkPlugin extends Plugin {
                     }
 
                     InetAddress address = packet.getAddress();
-                    if (!address.isSiteLocalAddress() && !address.isLinkLocalAddress()) continue;
+                    if (!isAllowedDiscoveryAddress(address)) continue;
 
                     String raw = new String(packet.getData(), packet.getOffset(), packet.getLength(), StandardCharsets.UTF_8);
                     JSONObject data;
