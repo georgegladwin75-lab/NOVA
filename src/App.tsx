@@ -1,6 +1,8 @@
 import { createId } from './core/createId'
 import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl } from './services/api'
 import { discoverLocalServers } from './services/networkDiscovery'
+import { chatOfflineAI, getOfflineAIStatus, importOfflineModel, loadOfflineModel, unloadOfflineModel, type NativeOfflineStatus, type OfflineMessage } from './services/offlineAI'
+import { resolveAIMode, type AIMode } from './core/aiRouting'
 import { saveOmniRouteSecret, activateOmniRoute } from './services/secureStorage'
 import {
   type AgentAction,
@@ -197,6 +199,15 @@ export default function App() {
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [aiMode, setAiMode] = useState<AIMode>(() => {
+    try {
+      const saved = localStorage.getItem('nova-ai-mode')
+      return saved === 'online' || saved === 'offline' ? saved : 'auto'
+    } catch { return 'auto' }
+  })
+  const [offlineStatus, setOfflineStatus] = useState<NativeOfflineStatus | null>(null)
+  const [offlineBusy, setOfflineBusy] = useState(false)
+  const [offlineMessage, setOfflineMessage] = useState('')
   const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
   const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
     microphone: 'prompt',
@@ -577,6 +588,7 @@ export default function App() {
     const content = text.trim()
     const imageToSend = imageOverride ?? selectedImage
     const filesToSend = [...selectedFiles]
+    const selectedAIMode = resolveAIMode(aiMode, backendStatus)
     if (!content && !imageToSend && !filesToSend.length) return
     dismissReply()
     void stopWakeWord()
@@ -601,7 +613,62 @@ window.speechSynthesis?.cancel?.()
     refreshActivity()
 
     try {
-            let webResults: any[] = []
+      if (selectedAIMode === 'offline') {
+        if (imageToSend || filesToSend.length) {
+          throw new Error('Dhīr offline mode currently supports text chat only. Switch to Auto or Online for image and file analysis.')
+        }
+
+        const localStatus = await getOfflineAIStatus()
+        setOfflineStatus(localStatus)
+        if (!localStatus.nativeLibraryLoaded) {
+          throw new Error('The native Dhīr engine is not available. Use the NOVA Android APK.')
+        }
+        if (!localStatus.modelLoaded) {
+          throw new Error('Dhīr is not loaded. Open Settings, import your GGUF model, then tap Load Dhīr.')
+        }
+
+        setAgentProgress('Dhīr is thinking locally on this phone...')
+        const savedMemories = getMemories().slice(-8).map(memory => memory.content).join('\\n')
+        const localMessages: OfflineMessage[] = [
+          {
+            role: 'system',
+            content: `You are NOVA, a helpful assistant running fully offline on the user's Android phone. Answer in the user's language, including Malayalam or Manglish when appropriate. Be honest about limits: you cannot browse the web, access live information, inspect images or files, or execute remote tasks in offline mode. Do not invent current facts. Keep answers clear and concise.${savedMemories ? `\\n\\nRelevant saved memories:\\n${savedMemories}` : ''}`
+          },
+          ...nextMessages.slice(-8).map(message => ({
+            role: message.role,
+            content: message.content.slice(0, 1500)
+          }))
+        ]
+
+        const localResult = await chatOfflineAI(localMessages, controller.signal)
+        if (currentRequest !== requestId.current) return
+
+        setLastModel(localResult.model)
+        const assistantMessage: Message = {
+          id: createId(),
+          role: 'assistant',
+          content: localResult.reply
+        }
+        setMessages(current => [...current, assistantMessage].slice(-40))
+        showReply(assistantMessage)
+        logActivity('NOVA replied offline', `Model: ${localResult.model} | ${localResult.reply.slice(0, 80)}`)
+        refreshActivity()
+
+        if (!mutedRef.current) {
+          setSpeaking(true)
+          try {
+            await speakText(cleanSpeechText(localResult.reply))
+          } catch (speechError) {
+            console.warn('Offline voice output unavailable:', speechError)
+          } finally {
+            setSpeaking(false)
+          }
+        }
+        scheduleReplyExpiry()
+        return
+      }
+
+      let webResults: any[] = []
       let webSearchStatus = "not_requested"
 
       if (LEGACY_PRESEARCH && needsWeather(content)) {
@@ -1017,6 +1084,62 @@ window.speechSynthesis?.cancel?.()
     }
   }
 
+  function updateAIMode(mode: AIMode) {
+    setAiMode(mode)
+    try { localStorage.setItem('nova-ai-mode', mode) } catch {}
+  }
+
+  async function refreshOfflineStatus() {
+    try {
+      const status = await getOfflineAIStatus()
+      setOfflineStatus(status)
+      return status
+    } catch (error) {
+      setOfflineMessage(error instanceof Error ? error.message : 'Could not read offline engine status.')
+      return null
+    }
+  }
+
+  async function importDhīrModel() {
+    setOfflineBusy(true)
+    setOfflineMessage('Choose a GGUF model file.')
+    try {
+      const result = await importOfflineModel()
+      setOfflineMessage(`Imported ${result.name} (${(result.sizeBytes / 1024 / 1024 / 1024).toFixed(2)} GB). Tap Load Dhīr when ready.`)
+      await refreshOfflineStatus()
+    } catch (error) {
+      setOfflineMessage(error instanceof Error ? error.message : 'Model import failed.')
+    } finally {
+      setOfflineBusy(false)
+    }
+  }
+
+  async function loadDhīrModel() {
+    setOfflineBusy(true)
+    try {
+      const result = await loadOfflineModel()
+      setOfflineMessage(result.message || 'Dhīr model loaded.')
+      await refreshOfflineStatus()
+    } catch (error) {
+      setOfflineMessage(error instanceof Error ? error.message : 'Dhīr model could not load.')
+    } finally {
+      setOfflineBusy(false)
+    }
+  }
+
+  async function unloadDhīrModel() {
+    setOfflineBusy(true)
+    try {
+      await unloadOfflineModel()
+      setOfflineMessage('Dhīr model unloaded.')
+      await refreshOfflineStatus()
+    } catch (error) {
+      setOfflineMessage(error instanceof Error ? error.message : 'Dhīr model could not unload.')
+    } finally {
+      setOfflineBusy(false)
+    }
+  }
+
   async function saveAndActivateOmniRoute() {
     const value = omniRouteKeyInput.trim()
     if (!value) {
@@ -1086,6 +1209,10 @@ window.speechSynthesis?.cancel?.()
 
   useEffect(() => {
     if (showSettings) void refreshGoogle()
+  }, [showSettings])
+
+  useEffect(() => {
+    if (showSettings) void refreshOfflineStatus()
   }, [showSettings])
 
   function toggleMute() {
@@ -1396,10 +1523,32 @@ window.speechSynthesis?.cancel?.()
             {googleMessage && <p>{googleMessage}</p>}
           </div>
           <div className="settings-mode">
-            <div className="mode-option mode-active">
-              <strong>Online · Free-only AI routing</strong>
-              <span>Uses verified free model routes only. Paid providers are blocked. Free quotas may run out; NOVA will not silently switch to a paid model.</span>
-            </div>
+            <label htmlFor="nova-ai-mode">AI mode</label>
+            <select id="nova-ai-mode" value={aiMode} onChange={event => updateAIMode(event.target.value as AIMode)}>
+              <option value="auto">Automatic · Online when available, Dhīr when offline</option>
+              <option value="online">Online only · Free-only routing</option>
+              <option value="offline">Offline only · Dhīr on this phone</option>
+            </select>
+            <p>Automatic mode uses NOVA's online free-only engine when the server is reachable. If it is offline, NOVA uses the loaded local Dhīr model. Paid-model fallback is never enabled.</p>
+          </div>
+          <div className="settings-mode">
+            <strong>Offline AI · Dhīr native engine</strong>
+            <p>{offlineStatus
+              ? offlineStatus.modelLoaded
+                ? `Engine ready · Dhīr loaded · ${(offlineStatus.modelSizeBytes / 1024 / 1024 / 1024).toFixed(2)} GB`
+                : offlineStatus.modelImported
+                  ? `Engine ready · Model imported · ${(offlineStatus.modelSizeBytes / 1024 / 1024 / 1024).toFixed(2)} GB · Not loaded`
+                  : offlineStatus.nativeLibraryLoaded
+                    ? 'Engine ready · Import a GGUF model'
+                    : offlineStatus.buildInfo
+              : 'Checking native offline engine...'}
+            </p>
+            {offlineStatus?.buildInfo && <small>{offlineStatus.buildInfo}</small>}
+            <button type="button" disabled={offlineBusy || !offlineStatus?.nativeLibraryLoaded} onClick={() => void importDhīrModel()}>Import GGUF model</button>
+            <button type="button" disabled={offlineBusy || !offlineStatus?.modelImported || offlineStatus.modelLoaded} onClick={() => void loadDhīrModel()}>Load Dhīr</button>
+            <button type="button" disabled={offlineBusy || !offlineStatus?.modelLoaded} onClick={() => void unloadDhīrModel()}>Unload Dhīr</button>
+            <button type="button" disabled={offlineBusy} onClick={() => void refreshOfflineStatus()}>Refresh offline status</button>
+            {offlineMessage && <p role="status">{offlineMessage}</p>}
           </div>
 
         </section>
