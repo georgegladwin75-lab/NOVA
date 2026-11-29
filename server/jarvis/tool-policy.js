@@ -40,6 +40,9 @@ export function authorizeTool(name, { godModeActive = false, source = 'app' } = 
   if (risk === 'approval' && source === 'matrix') {
     return { allowed: false, risk, reason: 'This action needs review and approval in the NOVA app. It cannot be approved from Matrix.' };
   }
+  if (risk === 'god-mode' && source !== 'app') {
+    return { allowed: false, risk, reason: 'God Mode capabilities can only be considered from an explicitly activated NOVA app session.' };
+  }
   if (risk === 'god-mode' && godModeActive !== true) {
     return { allowed: false, risk, reason: 'This capability is locked. Explicit God Mode activation is required.' };
   }
