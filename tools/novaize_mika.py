@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply NOVA product and safety changes to the pinned Mika source."""
 from pathlib import Path
+import re
 import sys
 
 root = Path(sys.argv[1]).resolve()
