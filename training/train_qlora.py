@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small, resumable QLoRA baseline for NOVA's 7B instruction model."""
+"""Resumable QLoRA baseline for NOVA, including structured tool-call targets."""
 import argparse
 import json
 from pathlib import Path
@@ -26,10 +26,55 @@ def read_examples(path: Path):
             item = json.loads(raw)
             if not isinstance(item, dict) or not isinstance(item.get("messages"), list):
                 raise ValueError(f"Invalid messages format on line {line_number}")
-            rows.append(item["messages"])
+            rows.append({"messages": item["messages"], "tools": item.get("tools") or None})
     if not rows:
         raise ValueError("Training dataset is empty")
     return rows
+
+
+def build_features(examples, tokenizer, max_length):
+    """Create one assistant-only target per assistant turn, including tool calls."""
+    features = []
+    for example in examples:
+        messages, tools = example["messages"], example["tools"]
+        for target_index, target in enumerate(messages):
+            if target.get("role") != "assistant":
+                continue
+            context = messages[:target_index]
+            if not any(message.get("role") == "user" for message in context):
+                continue
+
+            prompt_ids = tokenizer.apply_chat_template(
+                context,
+                tools=tools,
+                tokenize=True,
+                add_generation_prompt=True,
+            )
+            full_ids = tokenizer.apply_chat_template(
+                messages[:target_index + 1],
+                tools=tools,
+                tokenize=True,
+                add_generation_prompt=False,
+            )
+            # The target begins immediately after the generation prompt.
+            target_ids = full_ids[len(prompt_ids):]
+            if not target_ids:
+                continue
+            if len(target_ids) >= max_length:
+                target_ids = target_ids[:max_length]
+                prompt_ids = []
+            else:
+                prompt_ids = prompt_ids[-(max_length - len(target_ids)):]
+            input_ids = prompt_ids + target_ids
+            features.append({
+                "input_ids": input_ids,
+                "attention_mask": [1] * len(input_ids),
+                "labels": ([-100] * len(prompt_ids)) + target_ids,
+            })
+
+    if not features:
+        raise ValueError("No assistant targets could be tokenized; check chat template and dataset")
+    return features
 
 
 def main():
@@ -54,33 +99,7 @@ def main():
     tokenizer.padding_side = "right"
 
     examples = read_examples(Path(args.data))
-    features = []
-    for messages in examples:
-        if not messages or messages[-1].get("role") != "assistant":
-            raise ValueError("Each training example must end with an assistant response")
-        prompt_messages = messages[:-1]
-        prompt_ids = tokenizer.apply_chat_template(
-            prompt_messages,
-            tokenize=True,
-            add_generation_prompt=True,
-        )
-        answer_text = messages[-1]["content"]
-        answer_ids = tokenizer(
-            answer_text + (tokenizer.eos_token or ""),
-            add_special_tokens=False,
-        )["input_ids"]
-        if len(answer_ids) >= args.max_length:
-            answer_ids = answer_ids[:args.max_length]
-            prompt_ids = []
-        else:
-            prompt_ids = prompt_ids[-(args.max_length - len(answer_ids)):]
-        input_ids = prompt_ids + answer_ids
-        features.append({
-            "input_ids": input_ids,
-            "attention_mask": [1] * len(input_ids),
-            "labels": ([-100] * len(prompt_ids)) + answer_ids,
-        })
-
+    features = build_features(examples, tokenizer, args.max_length)
     tokenized = Dataset.from_list(features)
 
     use_bf16 = torch.cuda.is_bf16_supported()
