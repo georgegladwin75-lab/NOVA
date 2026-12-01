@@ -43,7 +43,7 @@ def validate(path: Path) -> int:
             for tool in tools:
                 fn = tool.get("function", {}) if isinstance(tool, dict) else {}
                 name = fn.get("name") if isinstance(fn, dict) else None
-                if tool.get("type") != "function" or not isinstance(name, str) or not name:
+                if not isinstance(tool, dict) or tool.get("type") != "function" or not isinstance(name, str) or not name:
                     fail(errors, line_number, "tool schemas must use OpenAI function format")
                     continue
                 if name in declared:
