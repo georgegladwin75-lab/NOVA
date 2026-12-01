@@ -211,6 +211,9 @@ for p in resource_root.rglob("*.md"):
         p.write_text(updated, encoding="utf-8")
         changed.append(str(p.relative_to(root)) + " (NOVA resource branding)")
 
+replace_once("core/src/main/kotlin/com/wangzan101/mika/core/prompt/PersonaPrompt.kt",
+             'const val DEFAULT_NICKNAME = "Mika"', 'const val DEFAULT_NICKNAME = "NOVA"')
+
 # Kotlin branding changes are applied by the explicit, verified edits below.
 
 replace_once("core/src/main/resources/prompts/system/principles.md",
