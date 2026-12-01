@@ -12,6 +12,7 @@ import {
   type Verdict,
 } from './services/agentActions'
 import { runPhoneAction } from './services/deviceActions'
+import { getPhoneServerStatus, startPhoneServer, stopPhoneServer } from './services/phoneServer'
 import MessageExtras from './components/MessageExtras'
 import CameraPanel from './components/CameraPanel'
 import NovaRing, { type RingState } from './components/NovaRing'
@@ -174,6 +175,8 @@ export default function App() {
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [phoneServerRunning, setPhoneServerRunning] = useState(false)
+  const [phoneServerMessage, setPhoneServerMessage] = useState('')
   const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
   const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
     microphone: 'prompt',
@@ -935,7 +938,16 @@ window.speechSynthesis?.cancel?.()
   }
 
   useEffect(() => {
-    if (showSettings) void refreshGoogle()
+    if (showSettings) {
+      void refreshGoogle()
+      void getPhoneServerStatus().then(status => {
+        setPhoneServerRunning(status.running)
+        setPhoneServerMessage(status.listenerEnabled ? 'LAN API listener is active.' : 'Service foundation only; network API is not active yet.')
+      }).catch(error => {
+        setPhoneServerRunning(false)
+        setPhoneServerMessage(error instanceof Error ? error.message : 'Phone-server status unavailable.')
+      })
+    }
   }, [showSettings])
 
   function toggleMute() {
@@ -1184,6 +1196,22 @@ window.speechSynthesis?.cancel?.()
               <strong>Online · Groq</strong>
               <span>Cloud AI, search and image understanding</span>
             </div>
+          </div>
+          <div className="settings-token">
+            <label>Phone server · Android</label>
+            <p>{phoneServerRunning ? 'Foreground service is running.' : 'Foreground service is stopped.'}</p>
+            <p>{phoneServerMessage || 'The first milestone keeps a visible service notification; the secure network listener is not implemented yet.'}</p>
+            {phoneServerRunning ? (
+              <button type="button" onClick={() => void stopPhoneServer().then(() => {
+                setPhoneServerRunning(false)
+                setPhoneServerMessage('Phone-server service stopped.')
+              }).catch(error => setPhoneServerMessage(error instanceof Error ? error.message : 'Could not stop phone-server service.'))}>Stop phone server</button>
+            ) : (
+              <button type="button" onClick={() => void startPhoneServer().then(result => {
+                setPhoneServerRunning(result.started)
+                setPhoneServerMessage('Service started. Network API is not active yet.')
+              }).catch(error => setPhoneServerMessage(error instanceof Error ? error.message : 'Could not start phone-server service.'))}>Start phone server</button>
+            )}
           </div>
 
         </section>
