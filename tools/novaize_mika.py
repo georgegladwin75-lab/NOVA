@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Apply NOVA product and safety changes to the pinned Mika source."""
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1]).resolve()
+if not (root / "app/build.gradle.kts").is_file() or not (root / "core/src/main/kotlin/com/wangzan101/mika/core/action/Approval.kt").is_file():
+    raise SystemExit("Not a Mika 0.1.52 source tree")
+changed = []
+
+def replace_once(rel, old, new):
+    p = root / rel
+    s = p.read_text(encoding="utf-8")
+    n = s.count(old)
+    if n != 1:
+        raise SystemExit(f"Expected one match in {rel}, found {n}: {old[:90]!r}")
+    p.write_text(s.replace(old, new, 1), encoding="utf-8")
+    changed.append(rel)
+
+gradle = "app/build.gradle.kts"
+replace_once(gradle, 'applicationId = "com.wangzan101.mika"', 'applicationId = "com.nova.assistant"')
+replace_once(gradle, 'versionCode = 53', 'versionCode = providers.gradleProperty("novaVersionCode").orNull?.toIntOrNull() ?: 1000000')
+replace_once(gradle, 'versionName = "0.1.52"', 'versionName = "1.0.0"')
+replace_once(gradle, 'android {', '''android {
+    signingConfigs {
+        create("novaRelease") {
+            val keyPath = System.getenv("NOVA_KEYSTORE_PATH")
+            if (!keyPath.isNullOrBlank()) {
+                storeFile = file(keyPath)
+                storePassword = System.getenv("NOVA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NOVA_KEY_ALIAS")
+                keyPassword = System.getenv("NOVA_KEY_PASSWORD")
+            }
+        }
+    }
+''')
+replace_once(gradle, '    buildTypes {', '''    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("novaRelease")
+        }
+''')
+
+presets = "app/src/main/java/com/wangzan101/mika/settings/ProviderPresets.kt"
+replace_once(presets, '        ProviderPreset("Ollama", ProviderConfig.Kind.OpenAiCompat, "http://127.0.0.1:11434/v1", caps(), selfHosted = true),\n', '')
+replace_once(presets, '        ProviderPreset("LM Studio", ProviderConfig.Kind.OpenAiCompat, "http://127.0.0.1:1234/v1", caps(), selfHosted = true),\n', '')
+
+approval = "core/src/main/kotlin/com/wangzan101/mika/core/action/Approval.kt"
+replace_once(approval, '''object ApprovalPolicy {
+    fun decide(risk: Risk, run: RunProvenance = RunProvenance()): Approval = when {
+        // 无人值守/不在手机上:付款、工具声明要问的、不可逆的都不做;只读、界面改动、对外但可撤销的照做
+        (run.attendance == Attendance.Unattended || run.origin != RunOrigin.Ui) &&
+            (risk.payment || risk.ask != null || risk.level == ActionRisk.Irreversible) -> Approval.Deny
+        !risk.payment && risk.ask == null -> Approval.Allow
+        else -> Approval.Ask
+    }
+}''', '''object ApprovalPolicy {
+    fun decide(risk: Risk, run: RunProvenance = RunProvenance()): Approval {
+        val requiresApproval = risk.payment || risk.ask != null || risk.level.outward
+        val cannotAskUser = run.attendance == Attendance.Unattended || run.origin != RunOrigin.Ui
+        return when {
+            cannotAskUser && requiresApproval -> Approval.Deny
+            !requiresApproval -> Approval.Allow
+            else -> Approval.Ask
+        }
+    }
+}''')
+
+replace_once("core/src/main/kotlin/com/wangzan101/mika/core/prompt/PersonaPrompt.kt",
+             'const val DEFAULT_NICKNAME = "Mika"', 'const val DEFAULT_NICKNAME = "NOVA"')
+replace_once("core/src/main/resources/prompts/persona/renamed.md", "Mika is the name of the app", "NOVA is the name of the app")
+replace_once("core/src/main/resources/prompts/roles/front_desk_phone.md", "You are Mika, on a phone call", "You are NOVA, on a phone call")
+replace_once("core/src/main/resources/prompts/system/principles.md",
+'''Carry out authorized steps directly when the tools can do them: sending, posting, deleting and changing settings included. Only a step that spends money may wait for the user's approval.''',
+'''Carry out read-only work and reversible preparation directly. Before sending or publishing content, submitting forms, changing account or device settings, deleting or overwriting data, granting broad permissions, or spending money, stop and ask the user for explicit approval. Approval applies only to the exact action described.''')
+
+res_root = root / "app/src/main/res"
+for p in res_root.rglob("*.xml"):
+    s = p.read_text(encoding="utf-8")
+    if "Mika" in s:
+        p.write_text(s.replace("Mika", "NOVA"), encoding="utf-8")
+        changed.append(str(p.relative_to(root)))
+
+manifest = root / "app/src/main/AndroidManifest.xml"
+s = manifest.read_text(encoding="utf-8")
+if "com.wangzan101.mika.SCHEDULE" in s:
+    manifest.write_text(s.replace("com.wangzan101.mika.SCHEDULE", "com.nova.assistant.SCHEDULE"), encoding="utf-8")
+    changed.append("app/src/main/AndroidManifest.xml")
+
+for rel in [
+    "core/src/test/kotlin/com/wangzan101/mika/core/prompt/PersonaPromptTest.kt",
+    "core/src/test/kotlin/com/wangzan101/mika/core/frontdesk/DeskPromptTest.kt",
+    "core/src/test/kotlin/com/wangzan101/mika/core/frontdesk/OneMikaWordingTest.kt",
+]:
+    p = root / rel
+    s = p.read_text(encoding="utf-8")
+    if "Mika" in s:
+        p.write_text(s.replace("Mika", "NOVA"), encoding="utf-8")
+        changed.append(rel)
+
+old_test = root / "core/src/test/kotlin/com/wangzan101/mika/core/action/PaymentOnlyAskTest.kt"
+if old_test.exists():
+    old_test.unlink()
+    changed.append("removed obsolete PaymentOnlyAskTest.kt")
+new_test = root / "core/src/test/kotlin/com/wangzan101/mika/core/action/NOVAActionApprovalTest.kt"
+new_test.write_text('''package com.wangzan101.mika.core.action
+
+import com.wangzan101.mika.core.run.Attendance
+import com.wangzan101.mika.core.run.RunOrigin
+import com.wangzan101.mika.core.run.RunProvenance
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class NOVAActionApprovalTest {
+    @Test fun readOnlyAndReversibleChangesDoNotNeedApproval() {
+        assertEquals(Approval.Allow, ApprovalPolicy.decide(Risk(ActionRisk.Read)))
+        assertEquals(Approval.Allow, ApprovalPolicy.decide(Risk(ActionRisk.Change)))
+    }
+
+    @Test fun externalIrreversibleAndUnknownActionsNeedOneTimeApproval() {
+        for (risk in listOf(ActionRisk.External, ActionRisk.Irreversible, ActionRisk.Unknown)) {
+            assertEquals("$risk", Approval.Ask, ApprovalPolicy.decide(Risk(risk)))
+        }
+        assertEquals(Approval.Ask, ApprovalPolicy.decide(Risk(ActionRisk.Read, payment = true)))
+    }
+
+    @Test fun consequentialActionsAreDeniedWithoutTheUserPresent() {
+        for (origin in RunOrigin.entries) for (attendance in Attendance.entries) {
+            val cannotAsk = origin != RunOrigin.Ui || attendance == Attendance.Unattended
+            for (risk in listOf(ActionRisk.External, ActionRisk.Irreversible, ActionRisk.Unknown)) {
+                val expected = if (cannotAsk) Approval.Deny else Approval.Ask
+                assertEquals("$origin $attendance $risk", expected,
+                    ApprovalPolicy.decide(Risk(risk), RunProvenance(origin, attendance)))
+            }
+        }
+    }
+
+    @Test fun explicitlyDeclaredConsequentialToolsAlsoNeedApproval() {
+        val request = com.wangzan101.mika.core.safety.gate.ConfirmationRequest("delete", "file", "report.pdf")
+        assertEquals(Approval.Ask, ApprovalPolicy.decide(Risk(ActionRisk.Change, ask = request)))
+    }
+}
+''', encoding="utf-8")
+changed.append("added NOVAActionApprovalTest.kt")
+
+(root / "NOVA_ORIGIN.md").write_text('''# NOVA Android foundation
+
+This build is based on Mika 0.1.52 from wangzan101, pinned to commit
+f7056491cd4aab979fd0e3837710d3d11613b444.
+
+Mika is licensed under Apache License 2.0. Its upstream LICENSE and NOTICE
+files are retained in the source checkout used for the build. NOVA-specific
+changes include the Android application ID and branding, online-only provider
+presets, and stricter approval enforcement for outward, irreversible, and
+unknown-risk actions.
+
+The internal Kotlin package remains com.wangzan101.mika to avoid a risky
+mass refactor. The installed Android application ID is com.nova.assistant.
+''', encoding="utf-8")
+changed.append("NOVA_ORIGIN.md")
+print("NOVA source transformation complete.")
+for item in changed:
+    print(" -", item)
