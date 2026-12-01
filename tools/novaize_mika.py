@@ -73,6 +73,36 @@ replace_once("core/src/main/resources/prompts/system/principles.md",
 '''Carry out authorized steps directly when the tools can do them: sending, posting, deleting and changing settings included. Only a step that spends money may wait for the user's approval.''',
 '''Carry out read-only work and reversible preparation directly. Before sending or publishing content, submitting forms, changing account or device settings, deleting or overwriting data, granting broad permissions, or spending money, stop and ask the user for explicit approval. Approval applies only to the exact action described.''')
 
+# Replace the upstream launcher mark with a lightweight NOVA vector icon.
+replace_once("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+'''<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/black" />
+    <foreground android:drawable="@drawable/mika_launcher_art" />
+</adaptive-icon>''',
+'''<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/black" />
+    <foreground android:drawable="@drawable/nova_launcher_art" />
+</adaptive-icon>''')
+(root / "app/src/main/res/drawable/nova_launcher_art.xml").write_text('''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#168BFF"
+        android:pathData="M54,8 A46,46 0,1 1,53.9 8 Z" />
+    <path android:fillColor="#07111F"
+        android:pathData="M54,14 A40,40 0,1 0,54.1 14 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M27,80 L27,28 L41,28 L67,61 L67,28 L81,28 L81,80 L67,80 L41,47 L41,80 Z" />
+    <path android:fillColor="#42C7FF"
+        android:pathData="M27,84 L81,84 L81,89 L27,89 Z" />
+</vector>
+''', encoding="utf-8")
+changed.append("added NOVA launcher vector icon")
+
 res_root = root / "app/src/main/res"
 for p in res_root.rglob("*.xml"):
     s = p.read_text(encoding="utf-8")
