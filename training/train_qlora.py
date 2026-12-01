@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Small, resumable QLoRA baseline for NOVA's 7B instruction model."""
+import argparse
+import json
+from pathlib import Path
+
+import torch
+from datasets import Dataset
+from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    BitsAndBytesConfig,
+    DataCollatorForLanguageModeling,
+    Trainer,
+    TrainingArguments,
+)
+
+
+def read_examples(path: Path):
+    rows = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line_number, raw in enumerate(handle, start=1):
+            if not raw.strip():
+                continue
+            item = json.loads(raw)
+            if not isinstance(item, dict) or not isinstance(item.get("messages"), list):
+                raise ValueError(f"Invalid messages format on line {line_number}")
+            rows.append(item["messages"])
+    if not rows:
+        raise ValueError("Training dataset is empty")
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data", default="training/data/starter.jsonl")
+    parser.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
+    parser.add_argument("--output", default="./nova-7b-adapter")
+    parser.add_argument("--max-length", type=int, default=1024)
+    parser.add_argument("--epochs", type=float, default=1.0)
+    parser.add_argument("--resume-from-checkpoint", default=None)
+    args = parser.parse_args()
+
+    if not torch.cuda.is_available():
+        raise SystemExit(
+            "A CUDA GPU is required for this 7B QLoRA baseline. "
+            "Use a GPU notebook runtime; CPU training is not practical."
+        )
+
+    tokenizer = AutoTokenizer.from_pretrained(args.model, use_fast=True)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "right"
+
+    examples = read_examples(Path(args.data))
+    rendered = []
+    for messages in examples:
+        rendered.append(tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=False,
+        ))
+
+    dataset = Dataset.from_dict({"text": rendered})
+
+    def tokenize(batch):
+        return tokenizer(
+            batch["text"],
+            truncation=True,
+            max_length=args.max_length,
+            padding=False,
+        )
+
+    tokenized = dataset.map(tokenize, batched=True, remove_columns=["text"])
+
+    use_bf16 = torch.cuda.is_bf16_supported()
+    compute_dtype = torch.bfloat16 if use_bf16 else torch.float16
+    quantization = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=compute_dtype,
+        bnb_4bit_use_double_quant=True,
+    )
+
+    model = AutoModelForCausalLM.from_pretrained(
+        args.model,
+        quantization_config=quantization,
+        device_map="auto",
+        torch_dtype=compute_dtype,
+    )
+    model.config.use_cache = False
+    model = prepare_model_for_kbit_training(
+        model,
+        use_gradient_checkpointing=True,
+    )
+    lora = LoraConfig(
+        r=16,
+        lora_alpha=32,
+        lora_dropout=0.05,
+        bias="none",
+        task_type="CAUSAL_LM",
+        target_modules=[
+            "q_proj", "k_proj", "v_proj", "o_proj",
+            "gate_proj", "up_proj", "down_proj",
+        ],
+    )
+    model = get_peft_model(model, lora)
+    model.print_trainable_parameters()
+
+    output = Path(args.output)
+    output.mkdir(parents=True, exist_ok=True)
+    training = TrainingArguments(
+        output_dir=str(output),
+        num_train_epochs=args.epochs,
+        per_device_train_batch_size=1,
+        gradient_accumulation_steps=8,
+        learning_rate=2e-4,
+        logging_steps=1,
+        save_strategy="steps",
+        save_steps=25,
+        save_total_limit=2,
+        optim="paged_adamw_8bit",
+        fp16=not use_bf16,
+        bf16=use_bf16,
+        gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
+        report_to="none",
+        remove_unused_columns=False,
+        dataloader_pin_memory=True,
+    )
+    trainer = Trainer(
+        model=model,
+        args=training,
+        train_dataset=tokenized,
+        data_collator=DataCollatorForLanguageModeling(
+            tokenizer=tokenizer,
+            mlm=False,
+        ),
+        tokenizer=tokenizer,
+    )
+    trainer.train(resume_from_checkpoint=args.resume_from_checkpoint)
+    trainer.model.save_pretrained(output / "adapter")
+    tokenizer.save_pretrained(output / "adapter")
+    print(f"Adapter saved to: {output / 'adapter'}")
+    print("This is a training artifact, not a deployed NOVA model endpoint.")
+
+
+if __name__ == "__main__":
+    main()
