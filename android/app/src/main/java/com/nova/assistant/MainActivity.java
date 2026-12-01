@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NovaWakeWordPlugin.class);
         registerPlugin(NovaDevicePlugin.class);
+        registerPlugin(NovaPhoneServerPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
