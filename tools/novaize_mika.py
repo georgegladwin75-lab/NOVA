@@ -36,7 +36,9 @@ replace_once(gradle, 'android {', '''android {
 ''')
 replace_once(gradle, '    buildTypes {', '''    buildTypes {
         getByName("release") {
-            signingConfig = signingConfigs.getByName("novaRelease")
+            signingConfig = if (!System.getenv("NOVA_KEYSTORE_PATH").isNullOrBlank())
+                signingConfigs.getByName("novaRelease")
+            else signingConfigs.getByName("debug")
         }
 ''')
 
