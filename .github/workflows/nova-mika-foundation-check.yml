@@ -1,0 +1,53 @@
+name: NOVA Mika foundation build check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-mika-foundation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out NOVA integration branch
+        uses: actions/checkout@v4
+
+      - name: Check out pinned Mika source
+        run: |
+          git clone https://github.com/wangzan101/Mika.git mika-source
+          cd mika-source
+          git checkout f7056491cd4aab979fd0e3837710d3d11613b444
+          test "$(git rev-parse HEAD)" = "f7056491cd4aab979fd0e3837710d3d11613b444"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-provider: basic
+
+      - name: Run Mika foundation tests and Android build
+        working-directory: mika-source
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      - name: Verify build output
+        run: |
+          APK="mika-source/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          sha256sum "$APK"
+          echo "Mika foundation build passed. This is not yet a NOVA-branded APK." >> "$GITHUB_STEP_SUMMARY"
