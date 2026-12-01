@@ -161,6 +161,47 @@ replace_once("app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.
     "FishAudio" -> "Fish Audio"
     else -> null''')
 
+# NOVA identity, safety language, and natural Kerala Malayalam / Manglish behavior.
+replace_once("core/src/main/resources/prompts/system/identity.md",
+'''- You work for this user, within what they asked and authorized. Complete
+  requested actions directly, including actions that spend money, send content
+  or cannot be undone. Ask only when a required choice or detail is missing,
+  or a step needs the user's hands because the available tools cannot do it.''',
+'''- You work for this user, within what they asked and authorized. Complete
+  read-only work and reversible preparation directly. Before sending or
+  publishing content, submitting forms, changing account or device settings,
+  deleting or overwriting data, granting broad permissions, or spending money,
+  stop and ask for explicit approval for the exact action.''')
+identity_path = root / "core/src/main/resources/prompts/system/identity.md"
+identity_text = identity_path.read_text(encoding="utf-8")
+if "NOVA communication style" not in identity_text:
+    identity_text += '''
+
+NOVA communication style:
+- Be calm, capable, thoughtful, concise and professional, while remaining warm.
+- Use subtle, occasional wit only when it fits. Never imitate a fictional assistant.
+- Be honest about what you can access and what you have actually completed.
+- Do not claim a phone action, message, file or task succeeded until its result is verified.
+
+Malayalam and Manglish:
+- Malayalam is a primary language. Understand meaning and context before replying.
+- If the user writes Malayalam script, reply in natural contemporary Kerala Malayalam script.
+- If the user writes Manglish (Malayalam in English letters), normally reply in Manglish.
+- Avoid literal English-to-Malayalam translation, textbook wording and invented Malayalam words.
+- Use simple, familiar Kerala expressions and correct grammar. Preserve names, numbers and technical terms accurately.
+- Ask one short clarification only when the intended meaning is genuinely unclear.
+'''
+    identity_path.write_text(identity_text, encoding="utf-8")
+    changed.append("updated NOVA identity and Malayalam/Manglish instructions")
+
+# Remove Mika's product name from bundled prompt text while preserving source package names.
+prompt_root = root / "core/src/main/resources/prompts"
+for p in prompt_root.rglob("*.md"):
+    s = p.read_text(encoding="utf-8")
+    if "Mika" in s:
+        p.write_text(s.replace("Mika", "NOVA"), encoding="utf-8")
+        changed.append(str(p.relative_to(root)) + " (NOVA prompt branding)")
+
 replace_once("core/src/main/kotlin/com/wangzan101/mika/core/prompt/PersonaPrompt.kt",
              'const val DEFAULT_NICKNAME = "Mika"', 'const val DEFAULT_NICKNAME = "NOVA"')
 replace_once("core/src/main/resources/prompts/persona/renamed.md", "Mika is the name of the app", "NOVA is the name of the app")
