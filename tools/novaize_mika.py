@@ -543,14 +543,16 @@ replace_once("app/src/main/java/com/wangzan101/mika/about/MikaLinks.kt",
     const val REPO_LABEL = "github.com/wangzan101/Mika"
     const val README = "$REPO#readme"
     const val RELEASES = "$REPO/releases"
-    const val NEW_ISSUE = "$REPO/issues/new"
-    const val LATEST_RELEASE_API = "https://api.github.com/repos/wangzan101/Mika/releases/latest"''',
+    const val NEW_ISSUE = "$REPO/issues/new"''',
 '''    const val REPO = "https://github.com/georgegladwin75-lab/NOVA"
     const val REPO_LABEL = "github.com/georgegladwin75-lab/NOVA"
     const val README = "$REPO#readme"
     const val RELEASES = "$REPO/actions"
-    const val NEW_ISSUE = "$REPO/issues/new"
-    const val LATEST_RELEASE_API = "https://api.github.com/repos/georgegladwin75-lab/NOVA/releases/latest"''')
+    const val NEW_ISSUE = "$REPO/issues/new"''')
+replace_once("app/src/main/java/com/wangzan101/mika/about/MikaLinks.kt",
+'''    const val LATEST_RELEASE_API = "https://api.github.com/repos/wangzan101/Mika/releases/latest"''',
+'''    const val LATEST_RELEASE_API = "https://api.github.com/repos/georgegladwin75-lab/NOVA/releases/latest"''')
+
 replace_once("app/src/main/java/com/wangzan101/mika/about/UpdateChecker.kt",
 '''    fun autoCheckInBackground() = scope.launch { autoCheck() }''',
 '''    fun autoCheckInBackground() = scope.launch {
