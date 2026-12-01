@@ -211,27 +211,8 @@ for p in resource_root.rglob("*.md"):
         p.write_text(updated, encoding="utf-8")
         changed.append(str(p.relative_to(root)) + " (NOVA resource branding)")
 
-# Replace Mika only inside Kotlin string literals; keep upstream source URLs intact.
-string_literal = re.compile(r'"(?:\\.|[^"\\])*"')
-for source_root in ("app/src/main/java", "app/src/test/java", "app/src/androidTest/java",
-                    "core/src/main/kotlin", "core/src/test/kotlin"):
-    base = root / source_root
-    if not base.exists():
-        continue
-    for p in base.rglob("*.kt"):
-        s = p.read_text(encoding="utf-8")
-        def rename_literal(match):
-            literal = match.group(0)
-            if "http://" in literal or "https://" in literal:
-                return literal
-            return literal.replace("Mika", "NOVA")
-        updated = string_literal.sub(rename_literal, s)
-        if updated != s:
-            p.write_text(updated, encoding="utf-8")
-            changed.append(str(p.relative_to(root)) + " (NOVA string branding)")
+# Kotlin branding changes are applied by the explicit, verified edits below.
 
-
-# DEFAULT_NICKNAME is already rebranded by the Kotlin string-literal pass above.
 replace_once("core/src/main/resources/prompts/system/principles.md",
 '''- Act within the user's requested outcome: preparing an order stops before
   payment, while buying includes payment; drafting a message stops before
