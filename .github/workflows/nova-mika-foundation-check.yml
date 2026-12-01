@@ -34,7 +34,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-provider: basic
+          cache-disabled: false
 
       - name: Fetch pinned Mika source
         run: |
@@ -51,18 +51,26 @@ jobs:
         run: ./gradlew updateReadme
 
       - name: Prepare NOVA signing key
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.NOVA_KEYSTORE_BASE64 }}
         run: |
-          test -n "$KEYSTORE_BASE64" || { echo "NOVA signing key is not configured"; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 --decode > mika-source/app/nova-release.jks
-          chmod 600 mika-source/app/nova-release.jks
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > mika-source/app/nova-release.jks
+            chmod 600 mika-source/app/nova-release.jks
+            echo "keystore_path=${{ github.workspace }}/mika-source/app/nova-release.jks" >> "$GITHUB_OUTPUT"
+            echo "mode=permanent" >> "$GITHUB_OUTPUT"
+          else
+            echo "No permanent NOVA keystore secret found; this build will use temporary Android debug signing."
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Test and build signed NOVA ARM64 APK
         working-directory: mika-source
         env:
           UPDATE_GOLDEN: "1"
-          NOVA_KEYSTORE_PATH: ${{ github.workspace }}/mika-source/app/nova-release.jks
+          NOVA_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           NOVA_KEYSTORE_PASSWORD: ${{ secrets.NOVA_KEYSTORE_PASSWORD }}
           NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
           NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
@@ -79,6 +87,12 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose --print-certs dist/NOVA-1.0.0-arm64-v8a.apk
           sha256sum dist/NOVA-1.0.0-arm64-v8a.apk
+          echo "Signing mode: ${{ steps.signing.outputs.mode }}" > dist/SIGNING-MODE.txt
+          if [ "${{ steps.signing.outputs.mode }}" = "debug" ]; then
+            echo "This APK uses temporary Android debug signing. Uninstall any existing NOVA app before installing it. Future updates need a permanent keystore." >> dist/SIGNING-MODE.txt
+          else
+            echo "This APK uses the configured permanent NOVA keystore." >> dist/SIGNING-MODE.txt
+          fi
 
       - name: Remove signing key
         if: always()
@@ -88,6 +102,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NOVA-1.0.0-ARM64
-          path: dist/NOVA-1.0.0-arm64-v8a.apk
+          path: dist/
           if-no-files-found: error
           retention-days: 14
