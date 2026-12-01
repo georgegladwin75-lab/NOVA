@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout NOVA integration branch
         uses: actions/checkout@v4
@@ -46,6 +46,20 @@ jobs:
       - name: Apply NOVA branding and safety integration
         run: python3 tools/novaize_mika.py mika-source
 
+      - name: Configure bounded Gradle and Kotlin memory
+        working-directory: mika-source
+        run: |
+          touch gradle.properties
+          cat >> gradle.properties <<'EOF'
+          # Keep compilation within the memory budget of GitHub-hosted runners.
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8
+          org.gradle.workers.max=2
+          org.gradle.parallel=false
+          kotlin.compiler.execution.strategy=in-process
+          kotlin.incremental=true
+          EOF
+          cat gradle.properties
+
       - name: Prepare NOVA signing key
         id: signing
         env:
@@ -73,7 +87,7 @@ jobs:
           # The pinned upstream suites assert Mika's original prompt/resource copy.
           # NOVA intentionally changes that copy and its approval policy. Compile
           # test sources to catch API/type errors without running incompatible snapshots.
-          ./gradlew :core:compileTestKotlin :app:compileDebugUnitTestKotlin :app:assembleRelease \
+          ./gradlew --no-daemon --max-workers=2 :core:compileTestKotlin :app:compileDebugUnitTestKotlin :app:assembleRelease \
             -PnovaVersionCode=$((1000000 + GITHUB_RUN_NUMBER)) --stacktrace
 
       - name: Verify signed ARM64 APK
