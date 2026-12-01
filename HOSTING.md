@@ -20,6 +20,21 @@ Put HTTPS in front (Caddy or the host's built-in https). The `nova-data` volume 
 Hosts with persistent disks (Fly.io volumes, a VPS, Render paid disks) work. Hosts that erase the disk on restart will
 lose generated files and the Google connection. Check each host's current pricing and free-tier terms.
 
+## Optional: NOVA's own fine-tuned model endpoint
+
+The agent can use a custom OpenAI-compatible chat-completions endpoint for a fine-tuned NOVA model. Configure these on the **server only** after you have trained and deployed an adapter/model:
+
+```env
+NOVA_MODEL_API_URL=https://YOUR-MODEL-HOST/v1/chat/completions
+NOVA_MODEL_API_KEY=your-server-side-provider-key
+NOVA_MODEL_ID=your-deployed-model-id
+NOVA_PROVIDER_ORDER=nova,groq,gemini,openrouter
+```
+
+The custom endpoint must use HTTPS and the OpenAI chat-completions request/response format, including tool calling if you want the model to operate NOVA's agent tools. The custom model is skipped for image requests; configured vision-capable providers remain available as fallbacks. Keep the key in the server's secret environment, never in the Android app, GitHub source, training dataset, or chat.
+
+Do not set these values until the model host is deployed and tested. The training scaffold in `training/` currently produces a QLoRA adapter; it does not host a model by itself.
+
 ## Settings that matter
 - `NOVA_TOKEN` must be set on the server and entered in the app (Settings > Access token).
 - `STORAGE_DIR` is where files and data live (Docker image sets /data).
