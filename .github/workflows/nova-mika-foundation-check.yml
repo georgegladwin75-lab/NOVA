@@ -46,10 +46,6 @@ jobs:
       - name: Apply NOVA branding and safety integration
         run: python3 tools/novaize_mika.py mika-source
 
-      - name: Regenerate Mika documentation for NOVA
-        working-directory: mika-source
-        run: ./gradlew updateReadme
-
       - name: Prepare NOVA signing key
         id: signing
         env:
