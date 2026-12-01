@@ -504,6 +504,30 @@ if 'name="report_share_pdf"' not in resource_text:
     resource.write_text(resource_text, encoding="utf-8")
     changed.append("added PDF export label")
 
+# Remove the non-functional autonomous toggle; show the enforced safety state instead.
+replace_once("app/src/main/java/com/wangzan101/mika/settings/ui/DuringWorkScreen.kt",
+'''            ListRow(
+                null, AutonomyCopy.TITLE, note = AutonomyCopy.SUBTITLE, first = true,
+                onClick = { onAutonomous(!autonomous) },
+                modifier = Modifier.focusHighlightTarget(SettingsFocusKey.AUTONOMOUS),
+            ) {
+                MikaSwitch(autonomous, onAutonomous, Modifier.testTag("work-autonomous"))
+            }''',
+'''            ListRow(null, AutonomyCopy.TITLE, note = AutonomyCopy.SUBTITLE, first = true)''')
+
+default_strings = root / "app/src/main/res/values/strings_developer.xml"
+default_text = default_strings.read_text(encoding="utf-8")
+default_text = default_text.replace('<string name="dev_group">How NOVA works</string>', '<string name="dev_group">Safety</string>')
+default_text = default_text.replace('<string name="dev_autonomy">Autonomous mode</string>', '<string name="dev_autonomy">Autonomous mode disabled</string>')
+default_text = default_text.replace('<string name="dev_autonomy_sub">When on, NOVA doesn’t ask even before paying and just finishes; when off, it asks only before paying</string>', '<string name="dev_autonomy_sub">NOVA keeps autonomous execution off. Sensitive actions always require your approval.</string>')
+default_strings.write_text(default_text, encoding="utf-8")
+for p in res_root.glob("values-*/strings_developer.xml"):
+    t = p.read_text(encoding="utf-8")
+    for name in ("dev_group", "dev_autonomy", "dev_autonomy_sub"):
+        t = re.sub(r'^\s*<string name="' + name + r'">.*?</string>\s*\n', "", t, flags=re.M)
+    p.write_text(t, encoding="utf-8")
+changed.append("disabled autonomous-mode UI and localized safety copy")
+
 (root / "NOVA_ORIGIN.md").write_text('''# NOVA Android foundation
 
 This build is based on Mika 0.1.52 from wangzan101, pinned to commit
