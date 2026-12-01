@@ -62,14 +62,13 @@ jobs:
         working-directory: mika-source
         env:
           UPDATE_GOLDEN: "1"
-        env:
           NOVA_KEYSTORE_PATH: ${{ github.workspace }}/mika-source/app/nova-release.jks
           NOVA_KEYSTORE_PASSWORD: ${{ secrets.NOVA_KEYSTORE_PASSWORD }}
           NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
           NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
         run: |
           ./gradlew :core:test :app:testReleaseUnitTest :app:assembleRelease \
-            -PnovaVersionCode=$((1000000 + GITHUB_RUN_NUMBER)) --stacktrace
+            -PupdateSnapshots -PnovaVersionCode=$((1000000 + GITHUB_RUN_NUMBER)) --stacktrace
 
       - name: Verify signed ARM64 APK
         run: |
