@@ -157,6 +157,162 @@ The internal Kotlin package remains com.wangzan101.mika to avoid a risky
 mass refactor. The installed Android application ID is com.nova.assistant.
 ''', encoding="utf-8")
 changed.append("NOVA_ORIGIN.md")
+
+# Never permit autonomous execution to bypass the one-time approval policy.
+replace_once("app/src/main/java/com/wangzan101/mika/settings/ApprovalControl.kt",
+'''class RunApproval(startAutonomous: Boolean) : ApprovalSettings {
+    /** 开工时就是自主:这个任务没有确认关卡,也不给 request_confirmation;中途关掉自主留给下一个任务。 */
+    val startedAutonomous: Boolean = startAutonomous
+    @Volatile private var auto = startAutonomous
+
+    override fun autonomous(): Boolean = auto
+
+    fun set(autonomous: Boolean) {
+        auto = autonomous
+    }
+
+    /** 这个任务(和它的子任务)用的付款确认关卡:开工时是询问才有,每次一份新的。 */
+    fun gate(): ConfirmationGate? = if (startedAutonomous) null else ConfirmationGate()
+}''',
+'''class RunApproval(@Suppress("UNUSED_PARAMETER") startAutonomous: Boolean) : ApprovalSettings {
+    val startedAutonomous: Boolean = false
+    override fun autonomous(): Boolean = false
+    fun set(@Suppress("UNUSED_PARAMETER") autonomous: Boolean) = Unit
+    fun gate(): ConfirmationGate = ConfirmationGate()
+}''')
+replace_once("app/src/main/java/com/wangzan101/mika/settings/ApprovalControl.kt",
+'''    private val runs = mutableSetOf<RunApproval>()''',
+'''    private val runs = mutableSetOf<RunApproval>()
+
+    init {
+        // Clear any autonomous setting persisted by an earlier Mika installation.
+        store.setAutonomous(false)
+    }''')
+replace_once("app/src/main/java/com/wangzan101/mika/settings/ApprovalControl.kt",
+'''    @Synchronized fun start(alwaysAsk: Boolean = false): RunApproval =
+        if (alwaysAsk) RunApproval(false) else RunApproval(store.autonomous.value).also { runs += it }''',
+'''    @Synchronized fun start(@Suppress("UNUSED_PARAMETER") alwaysAsk: Boolean = false): RunApproval =
+        RunApproval(false).also { runs += it }''')
+replace_once("app/src/main/java/com/wangzan101/mika/settings/ApprovalControl.kt",
+'''    @Synchronized fun setAutonomous(on: Boolean) {
+        store.setAutonomous(on)
+        runs.forEach { it.set(on) }
+    }''',
+'''    @Synchronized fun setAutonomous(@Suppress("UNUSED_PARAMETER") on: Boolean) {
+        store.setAutonomous(false)
+        runs.forEach { it.set(false) }
+    }''')
+
+replace_once("app/src/main/java/com/wangzan101/mika/settings/ApprovalStore.kt",
+'''        val o = runCatching { Json.parseToJsonElement(file.readText()) as? JsonObject }.getOrNull()
+        _autonomous = MutableStateFlow((o?.get("autonomous") as? JsonPrimitive)?.booleanOrNull ?: false)''',
+'''        // NOVA never restores or enables autonomous execution, including legacy Mika settings.
+        _autonomous = MutableStateFlow(false)''')
+replace_once("app/src/main/java/com/wangzan101/mika/settings/ApprovalStore.kt",
+'''    @Synchronized fun setAutonomous(on: Boolean) {
+        _autonomous.value = on
+        save()
+    }''',
+'''    @Synchronized fun setAutonomous(@Suppress("UNUSED_PARAMETER") on: Boolean) {
+        _autonomous.value = false
+        save()
+    }''')
+
+# Update policy unit tests for NOVA's stricter outward-action approval.
+(root / "core/src/test/kotlin/com/wangzan101/mika/core/action/ApprovalPolicyTest.kt").write_text('''package com.wangzan101.mika.core.action
+
+import com.wangzan101.mika.core.run.Attendance
+import com.wangzan101.mika.core.run.RunOrigin
+import com.wangzan101.mika.core.run.RunProvenance
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ApprovalPolicyTest {
+    @Test fun readAndChangeAreAllowed() {
+        assertEquals(Approval.Allow, ApprovalPolicy.decide(Risk(ActionRisk.Read)))
+        assertEquals(Approval.Allow, ApprovalPolicy.decide(Risk(ActionRisk.Change)))
+    }
+
+    @Test fun outwardIrreversibleUnknownAndPaymentActionsAsk() {
+        for (risk in listOf(ActionRisk.External, ActionRisk.Irreversible, ActionRisk.Unknown)) {
+            assertEquals("$risk", Approval.Ask, ApprovalPolicy.decide(Risk(risk)))
+        }
+        assertEquals(Approval.Ask, ApprovalPolicy.decide(Risk(ActionRisk.Read, payment = true)))
+    }
+
+    @Test fun consequentialActionsAreDeniedForRemoteOrUnattendedRuns() {
+        for (origin in RunOrigin.entries) for (attendance in Attendance.entries) {
+            val cannotAsk = origin != RunOrigin.Ui || attendance == Attendance.Unattended
+            for (risk in listOf(ActionRisk.External, ActionRisk.Irreversible, ActionRisk.Unknown)) {
+                val expected = if (cannotAsk) Approval.Deny else Approval.Ask
+                assertEquals("$origin $attendance $risk", expected,
+                    ApprovalPolicy.decide(Risk(risk), RunProvenance(origin, attendance)))
+            }
+        }
+    }
+}
+''', encoding="utf-8")
+
+# Replace Mika's old autonomous-mode tests with NOVA's fail-closed expectations.
+(root / "app/src/test/java/com/wangzan101/mika/settings/ApprovalStoreTest.kt").write_text('''package com.wangzan101.mika.settings
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ApprovalStoreTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun unreadableFileFallsBackToAsking() {
+        val f = tmp.root.resolve("a.json").apply { writeText("{not json") }
+        assertFalse(ApprovalStore(f).autonomous.value)
+    }
+
+    @Test fun legacyAutonomousSettingIsIgnored() {
+        val f = tmp.root.resolve("a.json").apply {
+            writeText("""{"mode":"AUTO","autonomous":true,"grants":[{"action":"send"}]}""")
+        }
+        assertFalse(ApprovalStore(f).autonomous.value)
+        ApprovalControl(ApprovalStore(f))
+        assertFalse(ApprovalStore(f).autonomous.value)
+        assertFalse("mode" in f.readText() || "grants" in f.readText())
+    }
+
+    @Test fun autonomousModeCannotBeEnabled() {
+        val f = tmp.root.resolve("a.json")
+        val store = ApprovalStore(f)
+        store.setAutonomous(true)
+        assertFalse(store.autonomous.value)
+        assertFalse(ApprovalStore(f).autonomous.value)
+    }
+
+    @Test fun everyTaskKeepsItsConfirmationGate() {
+        val c = ApprovalControl(ApprovalStore(tmp.root.resolve("a.json")))
+        val first = c.start()
+        assertFalse(first.startedAutonomous)
+        assertFalse(first.autonomous())
+        assertNotNull(first.gate())
+        c.setAutonomous(true)
+        val second = c.start()
+        assertFalse(second.startedAutonomous)
+        assertFalse(second.autonomous())
+        assertNotNull(second.gate())
+        assertFalse(first.autonomous())
+    }
+
+    @Test fun remoteRunsAlsoKeepTheirConfirmationGate() {
+        val c = ApprovalControl(ApprovalStore(tmp.root.resolve("a.json")))
+        c.setAutonomous(true)
+        val remote = c.start(alwaysAsk = true)
+        assertFalse(remote.startedAutonomous)
+        assertFalse(remote.autonomous())
+        assertNotNull(remote.gate())
+    }
+}
+''', encoding="utf-8")
+
 print("NOVA source transformation complete.")
 for item in changed:
     print(" -", item)
