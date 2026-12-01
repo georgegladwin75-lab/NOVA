@@ -1,0 +1,31 @@
+name: NOVA training data validation
+
+on:
+  push:
+    branches:
+      - integration/mika-android-foundation
+    paths:
+      - "training/**"
+      - ".github/workflows/nova-training-data-check.yml"
+  pull_request:
+    paths:
+      - "training/**"
+      - ".github/workflows/nova-training-data-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-training-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile training scripts
+        run: python -m py_compile training/validate_dataset.py training/train_qlora.py
+      - name: Validate seed dataset
+        run: python training/validate_dataset.py training/data/starter.jsonl
