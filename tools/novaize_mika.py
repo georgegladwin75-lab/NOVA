@@ -261,9 +261,75 @@ for p in res_root.rglob("*.xml"):
 
 manifest = root / "app/src/main/AndroidManifest.xml"
 s = manifest.read_text(encoding="utf-8")
-if "com.wangzan101.mika.SCHEDULE" in s:
-    manifest.write_text(s.replace("com.wangzan101.mika.SCHEDULE", "com.nova.assistant.SCHEDULE"), encoding="utf-8")
-    changed.append("app/src/main/AndroidManifest.xml")
+s = s.replace("com.wangzan101.mika.SCHEDULE", "com.nova.assistant.SCHEDULE")
+s = s.replace("@style/Theme.Mika", "@style/Theme.NOVA")
+
+# Minimize sensitive Android permissions. File access uses the system picker;
+# Calendar and Contacts are read-only; message sending still requires approval.
+restricted_permissions = [
+    "android.permission.RECEIVE_SMS",
+    "android.permission.READ_CALL_LOG",
+    "android.permission.WRITE_CALL_LOG",
+    "android.permission.WRITE_CONTACTS",
+    "android.permission.ACCESS_BACKGROUND_LOCATION",
+    "android.permission.READ_MEDIA_VIDEO",
+    "android.permission.READ_MEDIA_AUDIO",
+    "android.permission.MANAGE_EXTERNAL_STORAGE",
+    "android.permission.PACKAGE_USAGE_STATS",
+    "android.permission.health.READ_STEPS",
+    "android.permission.health.READ_DISTANCE",
+    "android.permission.health.READ_TOTAL_CALORIES_BURNED",
+    "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+    "android.permission.health.READ_FLOORS_CLIMBED",
+    "android.permission.health.READ_ELEVATION_GAINED",
+    "android.permission.health.READ_EXERCISE",
+    "android.permission.health.READ_SLEEP",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
+    "android.permission.POST_PROMOTED_NOTIFICATIONS",
+    "android.permission.CALL_PHONE",
+    "android.permission.READ_PHONE_STATE",
+    "android.permission.CALL_COMPANION_APP",
+    "android.permission.MANAGE_ONGOING_CALLS",
+    "android.permission.WRITE_CALENDAR",
+    "android.permission.READ_MEDIA_IMAGES",
+    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+    "android.permission.READ_EXTERNAL_STORAGE",
+]
+removed_permissions = []
+for permission in restricted_permissions:
+    pattern = re.compile(r'\s*<uses-permission\b(?=[^>]*android:name="' + re.escape(permission) + r'")[^>]*/>\s*', re.S)
+    s, count = pattern.subn("\n", s)
+    if count:
+        removed_permissions.append(permission)
+if removed_permissions:
+    changed.append("removed sensitive permissions: " + ", ".join(removed_permissions))
+
+if 'android:usesCleartextTraffic=' in s:
+    s = re.sub(r'android:usesCleartextTraffic="[^"]+"', 'android:usesCleartextTraffic="false"', s, count=1)
+else:
+    s = s.replace("<application", '<application android:usesCleartextTraffic="false"', 1)
+if 'android:allowBackup=' in s:
+    s = re.sub(r'android:allowBackup="[^"]+"', 'android:allowBackup="false"', s, count=1)
+else:
+    s = s.replace("<application", '<application android:allowBackup="false"', 1)
+manifest.write_text(s, encoding="utf-8")
+changed.append("hardened Android manifest and corrected NOVA theme references")
+
+# HTTPS only, except the app's own loopback bridge; trust system CAs only.
+(root / "app/src/main/res/xml/network_security_config.xml").write_text('''<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>
+''', encoding="utf-8")
+changed.append("restricted cleartext networking to localhost and 127.0.0.1")
 
 for rel in [
     "core/src/test/kotlin/com/wangzan101/mika/core/prompt/PersonaPromptTest.kt",
