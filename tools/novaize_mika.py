@@ -231,8 +231,7 @@ for source_root in ("app/src/main/java", "app/src/test/java", "app/src/androidTe
             changed.append(str(p.relative_to(root)) + " (NOVA string branding)")
 
 
-replace_once("core/src/main/kotlin/com/wangzan101/mika/core/prompt/PersonaPrompt.kt",
-             'const val DEFAULT_NICKNAME = "Mika"', 'const val DEFAULT_NICKNAME = "NOVA"')
+# DEFAULT_NICKNAME is already rebranded by the Kotlin string-literal pass above.
 replace_once("core/src/main/resources/prompts/system/principles.md",
 '''- Act within the user's requested outcome: preparing an order stops before
   payment, while buying includes payment; drafting a message stops before
