@@ -528,6 +528,121 @@ for p in res_root.glob("values-*/strings_developer.xml"):
     p.write_text(t, encoding="utf-8")
 changed.append("disabled autonomous-mode UI and localized safety copy")
 
+# Point About and project links to NOVA; disable upstream Mika update checks.
+replace_once("app/src/main/java/com/wangzan101/mika/about/MikaLinks.kt",
+'''    const val REPO = "https://github.com/wangzan101/Mika"
+    const val REPO_LABEL = "github.com/wangzan101/Mika"
+    const val README = "$REPO#readme"
+    const val RELEASES = "$REPO/releases"
+    const val NEW_ISSUE = "$REPO/issues/new"
+    const val LATEST_RELEASE_API = "https://api.github.com/repos/wangzan101/Mika/releases/latest"''',
+'''    const val REPO = "https://github.com/georgegladwin75-lab/NOVA"
+    const val REPO_LABEL = "github.com/georgegladwin75-lab/NOVA"
+    const val README = "$REPO#readme"
+    const val RELEASES = "$REPO/actions"
+    const val NEW_ISSUE = "$REPO/issues/new"
+    const val LATEST_RELEASE_API = "https://api.github.com/repos/georgegladwin75-lab/NOVA/releases/latest"''')
+replace_once("app/src/main/java/com/wangzan101/mika/about/UpdateChecker.kt",
+'''    fun autoCheckInBackground() = scope.launch { autoCheck() }''',
+'''    fun autoCheckInBackground() = scope.launch {
+        // NOVA builds are distributed through the private GitHub Actions page.
+        // Never contact the upstream Mika release service in the background.
+    }''')
+replace_once("app/src/main/java/com/wangzan101/mika/about/ui/AboutScreen.kt",
+'''        GroupCard {
+            val v = AboutCopy.checkValue(update)
+            ListRow(
+                MikaIcons.Refresh, AboutCopy.CHECK, if (update.hasUpdate) AboutCopy.CHECK_SUB_NEW else AboutCopy.CHECK_SUB, first = true,
+                onClick = {
+                    if (update.hasUpdate) sheet = AboutSheet.Update
+                    else if (update.status != CheckStatus.Checking) {
+                        waitingRound = update.manualRounds
+                        onCheck()
+                    }
+                },
+            ) {
+                TrailingValue(v)
+                RowChevron()
+            }
+            ListRow(
+                MikaIcons.Refresh,
+                stringResource(R.string.about_auto_update),
+                note = stringResource(R.string.about_auto_update_detail),
+            ) {
+                MikaSwitch(autoUpdate, onAutoUpdate, Modifier.testTag("auto-update-switch"))
+            }
+            ListRow(
+                MikaIcons.Link,
+                stringResource(R.string.about_mirror_download),
+                note = stringResource(R.string.about_mirror_download_detail),
+            ) {
+                MikaSwitch(mirrorEnabled, onMirrorEnabled, Modifier.testTag("mirror-download-switch"))
+            }
+            ListRow(
+                MikaIcons.Shield,
+                stringResource(R.string.about_mirror_sources),
+                onClick = onOpenMirrors,
+            ) {
+                RowValue(stringResource(R.string.about_mirrors_count, mirrorCount))
+                RowChevron()
+            }
+            ListRow(MikaIcons.Lines, AboutCopy.CHANGELOG, onClick = { sheet = AboutSheet.Changelog }) { RowChevron() }
+        }
+        GroupCard {
+            ListRow(MikaIcons.Chats, AboutCopy.GROUP, first = true, onClick = { sheet = AboutSheet.Group }) { RowChevron() }
+            ListRow(MikaIcons.XMark, AboutCopy.FOLLOW, onClick = { onOpenUrl(MikaLinks.X) }) { RowChevron() }
+            ListRow(MikaIcons.Bug, AboutCopy.FEEDBACK, onClick = { sheet = AboutSheet.Feedback }) { RowChevron() }
+        }
+        GroupCard {
+            ListRow(MikaIcons.Code, AboutCopy.REPO, first = true, onClick = { onOpenUrl(MikaLinks.REPO) }) { RowChevron() }
+            ListRow(MikaIcons.Book, AboutCopy.GUIDE, onClick = { onOpenUrl(MikaLinks.README) }) { RowChevron() }
+        }''',
+'''        GroupCard {
+            ListRow(MikaIcons.Code, AboutCopy.CHECK, AboutCopy.CHECK_SUB, first = true,
+                onClick = { onOpenUrl(MikaLinks.RELEASES) }) { RowChevron() }
+            ListRow(MikaIcons.Lines, AboutCopy.CHANGELOG,
+                onClick = { onOpenUrl(MikaLinks.RELEASES) }) { RowChevron() }
+        }
+        GroupCard {
+            ListRow(MikaIcons.Bug, AboutCopy.FEEDBACK, first = true,
+                onClick = { sheet = AboutSheet.Feedback }) { RowChevron() }
+        }
+        GroupCard {
+            ListRow(MikaIcons.Code, AboutCopy.REPO, first = true,
+                onClick = { onOpenUrl(MikaLinks.REPO) }) { RowChevron() }
+            ListRow(MikaIcons.Book, AboutCopy.GUIDE,
+                onClick = { onOpenUrl(MikaLinks.README) }) { RowChevron() }
+        }''')
+replace_once("app/src/main/java/com/wangzan101/mika/about/ui/AboutScreen.kt",
+'''            painterResource(R.drawable.mika_launcher_art), contentDescription = null,''',
+'''            painterResource(R.drawable.nova_launcher_art), contentDescription = null,''')
+replace_once("app/src/main/java/com/wangzan101/mika/about/ui/AboutScreen.kt",
+'''        Text("Mika", Modifier.padding(top = 12.dp), style = MikaType.Title, fontWeight = FontWeight.Bold, color = c.ink)''',
+'''        Text("NOVA", Modifier.padding(top = 12.dp), style = MikaType.Title, fontWeight = FontWeight.Bold, color = c.ink)''')
+
+about_strings = root / "app/src/main/res/values/strings_about.xml"
+about_text = about_strings.read_text(encoding="utf-8")
+updates = {
+    '<string name="about_check">Check for updates</string>': '<string name="about_check">Get NOVA APK</string>',
+    '<string name="about_check_sub">Get new versions from GitHub Releases</string>': '<string name="about_check_sub">Open your private NOVA GitHub Actions page to download the latest APK.</string>',
+    '<string name="about_changelog">Release notes</string>': '<string name="about_changelog">Build history</string>',
+    '<string name="about_changelog_empty">No release notes yet. Go online and tap “Check for updates”.</string>': '<string name="about_changelog_empty">NOVA build history is available in GitHub Actions.</string>',
+    '<string name="about_feedback">Send feedback</string>': '<string name="about_feedback">Report an issue</string>',
+    '<string name="about_feedback_sheet_sub">Found a problem or have an idea? Tell the author wherever suits you.</string>': '<string name="about_feedback_sheet_sub">Found a problem or have an idea? Tell the NOVA maintainer.</string>',
+    '<string name="about_repo">Source code</string>': '<string name="about_repo">NOVA source code</string>',
+    '<string name="about_repo_sub">%1$s · stars welcome</string>': '<string name="about_repo_sub">%1$s · private project</string>',
+    '<string name="about_guide">Guide &amp; how to contribute</string>': '<string name="about_guide">Setup guide</string>',
+    '<string name="about_guide_sub">Getting started; add app knowledge even without coding</string>': '<string name="about_guide_sub">Getting started and using NOVA features</string>',
+    '<string name="about_data_note">What you send NOVA — messages, screen content and screenshots — goes only to the model provider you set up. NOVA has no servers of its own and collects none of your data; update checks contact GitHub or your enabled mirrors.</string>': '<string name="about_data_note">NOVA has no hosted backend or analytics. Messages, selected files, screen content and voice text may be sent to the online AI, voice, search or other providers you configure. Those providers handle data under their own policies. Phone permissions are granted by you.</string>',
+    '<string name="about_author">Made by Wang Zan · © 2026</string>': '<string name="about_author">NOVA is based on Mika 0.1.52 (Apache-2.0), with NOVA-specific changes.</string>',
+}
+for old, new in updates.items():
+    if old not in about_text:
+        raise SystemExit("About resource text not found: " + old[:80])
+    about_text = about_text.replace(old, new, 1)
+about_strings.write_text(about_text, encoding="utf-8")
+changed.append("rebranded About page, disabled upstream update checks, and clarified privacy")
+
 (root / "NOVA_ORIGIN.md").write_text('''# NOVA Android foundation
 
 This build is based on Mika 0.1.52 from wangzan101, pinned to commit
