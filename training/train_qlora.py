@@ -11,7 +11,7 @@ from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
     BitsAndBytesConfig,
-    DataCollatorForLanguageModeling,
+    DataCollatorForSeq2Seq,
     Trainer,
     TrainingArguments,
 )
@@ -54,25 +54,34 @@ def main():
     tokenizer.padding_side = "right"
 
     examples = read_examples(Path(args.data))
-    rendered = []
+    features = []
     for messages in examples:
-        rendered.append(tokenizer.apply_chat_template(
-            messages,
-            tokenize=False,
-            add_generation_prompt=False,
-        ))
-
-    dataset = Dataset.from_dict({"text": rendered})
-
-    def tokenize(batch):
-        return tokenizer(
-            batch["text"],
-            truncation=True,
-            max_length=args.max_length,
-            padding=False,
+        if not messages or messages[-1].get("role") != "assistant":
+            raise ValueError("Each training example must end with an assistant response")
+        prompt_messages = messages[:-1]
+        prompt_ids = tokenizer.apply_chat_template(
+            prompt_messages,
+            tokenize=True,
+            add_generation_prompt=True,
         )
+        answer_text = messages[-1]["content"]
+        answer_ids = tokenizer(
+            answer_text + (tokenizer.eos_token or ""),
+            add_special_tokens=False,
+        )["input_ids"]
+        if len(answer_ids) >= args.max_length:
+            answer_ids = answer_ids[:args.max_length]
+            prompt_ids = []
+        else:
+            prompt_ids = prompt_ids[-(args.max_length - len(answer_ids)):]
+        input_ids = prompt_ids + answer_ids
+        features.append({
+            "input_ids": input_ids,
+            "attention_mask": [1] * len(input_ids),
+            "labels": ([-100] * len(prompt_ids)) + answer_ids,
+        })
 
-    tokenized = dataset.map(tokenize, batched=True, remove_columns=["text"])
+    tokenized = Dataset.from_list(features)
 
     use_bf16 = torch.cuda.is_bf16_supported()
     compute_dtype = torch.bfloat16 if use_bf16 else torch.float16
@@ -133,9 +142,10 @@ def main():
         model=model,
         args=training,
         train_dataset=tokenized,
-        data_collator=DataCollatorForLanguageModeling(
+        data_collator=DataCollatorForSeq2Seq(
             tokenizer=tokenizer,
-            mlm=False,
+            padding=True,
+            label_pad_token_id=-100,
         ),
         tokenizer=tokenizer,
     )
