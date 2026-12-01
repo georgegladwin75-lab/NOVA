@@ -75,7 +75,7 @@ jobs:
           NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
           NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
         run: |
-          ./gradlew :core:test :app:testReleaseUnitTest :app:assembleRelease \
+          ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease \
             -PupdateSnapshots -PnovaVersionCode=$((1000000 + GITHUB_RUN_NUMBER)) --stacktrace
 
       - name: Verify signed ARM64 APK
