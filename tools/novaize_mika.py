@@ -893,7 +893,6 @@ if "fishAudioReferenceVoiceCanBeChanged" not in voice_test_text:
 
 # Keep scheduled-task broadcast actions aligned with NOVA's application ID.
 for relative in (
-    "app/src/main/java/com/wangzan101/mika/task/FeatureFlags.kt",
     "app/src/main/java/com/wangzan101/mika/task/ExternalSchedule.kt",
 ):
     p = root / relative
