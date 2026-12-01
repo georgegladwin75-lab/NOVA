@@ -65,6 +65,102 @@ replace_once(approval, '''object ApprovalPolicy {
     }
 }''')
 
+# Restore NOVA's Fish Audio voice provider as a native encrypted-key TTS vendor.
+replace_once("app/src/main/java/com/wangzan101/mika/voice/model/VoiceCatalog.kt",
+'''    /** iFlytek online synthesis WebSocket (signed URL). */
+    XfyunSynthesis,
+}''',
+'''    /** iFlytek online synthesis WebSocket (signed URL). */
+    XfyunSynthesis,
+    /** Fish Audio hosted speech synthesis, returning MP3. */
+    FishAudio,
+}''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/model/VoiceVendors.kt",
+'''    private val groq = keyOnly("groq", "Groq", VendorModelLists.groq(GROQ_BASE)) { s ->
+        val voices = listOf("autumn", "diana", "hannah", "austin", "daniel", "troy")
+        listOf("whisper-large-v3-turbo", "whisper-large-v3").map {
+            stt(s, it, it, SttBinding(SttProtocol.AudioTranscriptions, endpoint = GROQ_BASE))
+        } + tts(s, "canopylabs/orpheus-v1-english", "Orpheus English",
+            TtsBinding(TtsProtocol.OpenAiSpeech, GROQ_BASE, voice = voices.first(), voices = voices))
+    }
+''',
+'''    private val groq = keyOnly("groq", "Groq", VendorModelLists.groq(GROQ_BASE)) { s ->
+        val voices = listOf("autumn", "diana", "hannah", "austin", "daniel", "troy")
+        listOf("whisper-large-v3-turbo", "whisper-large-v3").map {
+            stt(s, it, it, SttBinding(SttProtocol.AudioTranscriptions, endpoint = GROQ_BASE))
+        } + tts(s, "canopylabs/orpheus-v1-english", "Orpheus English",
+            TtsBinding(TtsProtocol.OpenAiSpeech, GROQ_BASE, voice = voices.first(), voices = voices))
+    }
+
+    private val fishAudio = keyOnly("fishaudio", "Fish Audio") { s ->
+        listOf(tts(s, "s2.1-pro-free", "Fish Audio S2.1 Pro Free",
+            TtsBinding(TtsProtocol.FishAudio)))
+    }
+''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/model/VoiceVendors.kt",
+'''        bailian, volc, miniMax, siliconFlow, zhipu, tencent, xfyun,
+        openAi, gemini, azure, elevenLabs, deepgram, groq,
+''',
+'''        bailian, volc, miniMax, siliconFlow, zhipu, tencent, xfyun,
+        openAi, gemini, azure, elevenLabs, deepgram, groq, fishAudio,
+''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/vendors/VendorTts.kt",
+'''    // ---- Volcano Engine speech synthesis (HTTP, chunked JSON lines) ----''',
+'''    // ---- Fish Audio hosted TTS (MP3) ----
+
+    fun fishAudio(model: String, apiKey: String, defaultVoice: String, caps: TtsCapabilities): TtsModel =
+        object : TtsModel {
+            override val name: String = model
+            override val capabilities: TtsCapabilities = caps.copy(maxChars = 1200, formats = setOf("mp3"))
+
+            override suspend fun synthesize(request: TtsRequest): TtsResponse {
+                val text = request.text.trim()
+                if (text.isEmpty()) throw TtsError.Unsupported("text is empty")
+                val voice = request.voice?.takeIf { it.isNotBlank() } ?: defaultVoice
+                val output = ByteArrayOutputStream()
+                for (part in pieces(text, 1200)) {
+                    val body = buildJsonObject {
+                        put("text", part)
+                        put("format", "mp3")
+                        if (voice.isNotBlank()) put("reference_id", voice)
+                    }.toString()
+                    val call = Request.Builder()
+                        .url("https://api.fish.audio/v1/tts")
+                        .header("Authorization", "Bearer $apiKey")
+                        .header("Content-Type", "application/json")
+                        .header("model", model)
+                        .post(body.toRequestBody(JSON))
+                        .build()
+                    val audio = VendorHttp.bytes(call)
+                    if (audio.isEmpty()) throw TtsError.BadAudio("Fish Audio returned empty audio")
+                    output.write(audio)
+                }
+                return TtsResponse(output.toByteArray(), "audio/mpeg")
+            }
+        }
+
+    // ---- Volcano Engine speech synthesis (HTTP, chunked JSON lines) ----''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/model/adapters/VendorAdapters.kt",
+'''        val (pieceChars, synth) = when (protocol) {
+            TtsProtocol.VolcSpeech -> {''',
+'''        if (protocol == TtsProtocol.FishAudio) {
+            return categorized(VendorTts.fishAudio(id, c.need { apiKey }, binding.voice, capabilities))
+        }
+        val (pieceChars, synth) = when (protocol) {
+            TtsProtocol.VolcSpeech -> {''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/model/adapters/VendorAdapters.kt",
+'''            TtsProtocol.XfyunSynthesis,
+        )''',
+'''            TtsProtocol.XfyunSynthesis,
+            TtsProtocol.FishAudio,
+        )''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.kt",
+'''    "MiniMaxT2a" -> "MiniMax T2A"
+    else -> null''',
+'''    "MiniMaxT2a" -> "MiniMax T2A"
+    "FishAudio" -> "Fish Audio"
+    else -> null''')
+
 replace_once("core/src/main/kotlin/com/wangzan101/mika/core/prompt/PersonaPrompt.kt",
              'const val DEFAULT_NICKNAME = "Mika"', 'const val DEFAULT_NICKNAME = "NOVA"')
 replace_once("core/src/main/resources/prompts/persona/renamed.md", "Mika is the name of the app", "NOVA is the name of the app")
