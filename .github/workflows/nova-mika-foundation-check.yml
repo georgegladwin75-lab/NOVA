@@ -65,14 +65,15 @@ jobs:
       - name: Test and build signed NOVA ARM64 APK
         working-directory: mika-source
         env:
-          UPDATE_GOLDEN: "1"
           NOVA_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           NOVA_KEYSTORE_PASSWORD: ${{ secrets.NOVA_KEYSTORE_PASSWORD }}
           NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
           NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
         run: |
+          # Upstream repoTest validates Mika-branded README files, which are
+          # intentionally transformed to NOVA. Keep product unit tests and APK build.
           ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease \
-            -PupdateSnapshots -PnovaVersionCode=$((1000000 + GITHUB_RUN_NUMBER)) --stacktrace
+            -x :core:repoTest -PnovaVersionCode=$((1000000 + GITHUB_RUN_NUMBER)) --stacktrace
 
       - name: Verify signed ARM64 APK
         run: |
