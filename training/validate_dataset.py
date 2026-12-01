@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 SECRET_PATTERN = re.compile(
-    r"(api[_ -]?key\\s*[:=]|password\\s*[:=]|bearer\\s+[a-z0-9._-]{12,}|"
+    r"(api[_ -]?key\s*[:=]|password\s*[:=]|bearer\s+[a-z0-9._-]{12,}|"
     r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)",
     re.IGNORECASE,
 )
@@ -113,7 +113,7 @@ def validate(path: Path) -> int:
     if count == 0:
         errors.append("dataset is empty")
     if errors:
-        print("\\n".join(errors), file=sys.stderr)
+        print("\n".join(errors), file=sys.stderr)
         return 1
     print(f"Validated {count} NOVA training examples in {path}")
     return 0
