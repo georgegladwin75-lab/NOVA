@@ -408,7 +408,8 @@ replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExportMenu
     val pdf = rememberLauncherForActivityResult(CreateDocument(TaskReportExport.Format.Pdf.mime)) { save(it, TaskReportExport.Format.Pdf) }''')
 p = root / "app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExportMenu.kt"
 s = p.read_text(encoding="utf-8")
-p.write_text(s.replace("Mika-$runId", "NOVA-$runId"), encoding="utf-8")
+s = s.replace("Mika-$runId", "NOVA-$runId").replace("Mika-${runId}", "NOVA-${runId}")
+p.write_text(s, encoding="utf-8")
 changed.append("renamed task report export files to NOVA")
 replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExportMenu.kt",
 '''            listOf("Markdown (.md)", "Word (.docx)", "TXT (.txt)").forEachIndexed { index, label ->''',
