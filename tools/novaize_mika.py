@@ -198,12 +198,38 @@ Malayalam and Manglish:
     changed.append("updated NOVA identity and Malayalam/Manglish instructions")
 
 # Remove Mika's product name from bundled prompt text while preserving source package names.
-prompt_root = root / "core/src/main/resources/prompts"
-for p in prompt_root.rglob("*.md"):
+resource_root = root / "core/src/main/resources"
+for p in resource_root.rglob("*.md"):
     s = p.read_text(encoding="utf-8")
-    if "Mika" in s:
-        p.write_text(s.replace("Mika", "NOVA"), encoding="utf-8")
-        changed.append(str(p.relative_to(root)) + " (NOVA prompt branding)")
+    lines = []
+    for line in s.splitlines(keepends=True):
+        if "github.com/wangzan101/Mika" not in line:
+            line = line.replace("Mika", "NOVA")
+        lines.append(line)
+    updated = "".join(lines)
+    if updated != s:
+        p.write_text(updated, encoding="utf-8")
+        changed.append(str(p.relative_to(root)) + " (NOVA resource branding)")
+
+# Replace Mika only inside Kotlin string literals; keep upstream source URLs intact.
+string_literal = re.compile(r'"(?:\\\\.|[^"\\\\])*"')
+for source_root in ("app/src/main/java", "app/src/test/java", "app/src/androidTest/java",
+                    "core/src/main/kotlin", "core/src/test/kotlin"):
+    base = root / source_root
+    if not base.exists():
+        continue
+    for p in base.rglob("*.kt"):
+        s = p.read_text(encoding="utf-8")
+        def rename_literal(match):
+            literal = match.group(0)
+            if "http://" in literal or "https://" in literal:
+                return literal
+            return literal.replace("Mika", "NOVA")
+        updated = string_literal.sub(rename_literal, s)
+        if updated != s:
+            p.write_text(updated, encoding="utf-8")
+            changed.append(str(p.relative_to(root)) + " (NOVA string branding)")
+
 
 replace_once("core/src/main/kotlin/com/wangzan101/mika/core/prompt/PersonaPrompt.kt",
              'const val DEFAULT_NICKNAME = "Mika"', 'const val DEFAULT_NICKNAME = "NOVA"')
@@ -642,6 +668,28 @@ for old, new in updates.items():
     about_text = about_text.replace(old, new, 1)
 about_strings.write_text(about_text, encoding="utf-8")
 changed.append("rebranded About page, disabled upstream update checks, and clarified privacy")
+
+# Non-English resources fall back to the corrected, accurate NOVA privacy/About copy.
+about_fallback_keys = [
+    "about_check", "about_check_sub", "about_changelog", "about_changelog_empty",
+    "about_feedback", "about_feedback_sheet_sub", "about_repo", "about_repo_sub",
+    "about_guide", "about_guide_sub", "about_data_note", "about_author",
+]
+for p in res_root.glob("values-*/strings_about.xml"):
+    t = p.read_text(encoding="utf-8")
+    for name in about_fallback_keys:
+        t = re.sub(r'^\s*<string name="' + name + r'">.*?</string>\s*\n', "", t, flags=re.M)
+    p.write_text(t, encoding="utf-8")
+
+# Rebrand the top-level project headings; generated README sections are refreshed in CI.
+for relative in ("README.md", "docs/readme/README.zh-CN.md"):
+    p = root / relative
+    if p.exists():
+        t = p.read_text(encoding="utf-8")
+        t = re.sub(r'(?m)^# Mika\b', '# NOVA', t, count=1)
+        p.write_text(t, encoding="utf-8")
+
+
 
 (root / "NOVA_ORIGIN.md").write_text('''# NOVA Android foundation
 
