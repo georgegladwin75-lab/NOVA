@@ -823,6 +823,74 @@ class AboutScreenTest {
 ''', encoding="utf-8")
 changed.append("updated About and safety instrumentation tests")
 
+# Allow a Fish Audio reference voice ID to be configured and retained in the voice catalog.
+replace_once("app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.kt",
+'''    var ttsEndpoint by mutableStateOf("")
+    var realtimeOn by mutableStateOf(false)''',
+'''    var ttsEndpoint by mutableStateOf("")
+    var ttsVoice by mutableStateOf("")
+    var realtimeOn by mutableStateOf(false)''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.kt",
+'''                ttsEndpoint = model.tts?.endpoint.orEmpty()
+                realtimeOn = model.realtime != null''',
+'''                ttsEndpoint = model.tts?.endpoint.orEmpty()
+                ttsVoice = model.tts?.voice.orEmpty()
+                realtimeOn = model.realtime != null''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.kt",
+'''                if (form.ttsProtocol != TtsProtocol.AndroidSystem) {
+                    SheetField(stringResource(R.string.voice_catalog_endpoint), form.ttsEndpoint, { form.ttsEndpoint = it }, tag = "voice-catalog-tts-endpoint")
+                }
+            }''',
+'''                if (form.ttsProtocol != TtsProtocol.AndroidSystem) {
+                    SheetField(stringResource(R.string.voice_catalog_endpoint), form.ttsEndpoint, { form.ttsEndpoint = it }, tag = "voice-catalog-tts-endpoint")
+                }
+                if (form.ttsProtocol == TtsProtocol.FishAudio) {
+                    SheetField(
+                        stringResource(R.string.voice_catalog_fish_audio_voice_id),
+                        form.ttsVoice, { form.ttsVoice = it },
+                        tag = "voice-catalog-fish-audio-voice-id",
+                        hint = stringResource(R.string.voice_catalog_fish_audio_voice_id_hint),
+                    )
+                }
+            }''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.kt",
+'''internal fun editedTtsBinding(saved: TtsBinding?, protocol: TtsProtocol, endpoint: String): TtsBinding =
+    if (saved?.protocol == protocol) saved.copy(endpoint = endpoint) else TtsBinding(protocol, endpoint = endpoint)''',
+'''internal fun editedTtsBinding(
+    saved: TtsBinding?, protocol: TtsProtocol, endpoint: String, voice: String = saved?.voice.orEmpty(),
+): TtsBinding = if (saved?.protocol == protocol) {
+    saved.copy(endpoint = endpoint, voice = voice)
+} else {
+    TtsBinding(protocol, endpoint = endpoint, voice = voice)
+}''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.kt",
+'''        tts = if (form.ttsOn) editedTtsBinding(editing?.tts, form.ttsProtocol, form.ttsEndpoint.trim()) else null,''',
+'''        tts = if (form.ttsOn) editedTtsBinding(editing?.tts, form.ttsProtocol, form.ttsEndpoint.trim(), form.ttsVoice.trim()) else null,''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.kt",
+'''    secret: Boolean = false,
+) {''',
+'''    secret: Boolean = false,
+    hint: String? = null,
+) {''')
+replace_once("app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.kt",
+'''            decorationBox = { inner ->
+                if (value.isEmpty()) Text(stringResource(R.string.voice_catalog_model_id_hint), style = MikaType.Body, color = c.ink3)
+                inner()
+            },''',
+'''            decorationBox = { inner ->
+                if (value.isEmpty()) Text(hint ?: stringResource(R.string.voice_catalog_model_id_hint), style = MikaType.Body, color = c.ink3)
+                inner()
+            },''')
+
+voice_strings = root / "app/src/main/res/values/strings_voice_catalog.xml"
+voice_text = voice_strings.read_text(encoding="utf-8")
+if 'name="voice_catalog_fish_audio_voice_id"' not in voice_text:
+    voice_text = voice_text.replace("</resources>", '''    <string name="voice_catalog_fish_audio_voice_id">Fish Audio reference voice ID (optional)</string>
+    <string name="voice_catalog_fish_audio_voice_id_hint">Paste the reference_id from your Fish Audio voice</string>
+</resources>''')
+    voice_strings.write_text(voice_text, encoding="utf-8")
+    changed.append("added Fish Audio reference voice ID field")
+
 (root / "NOVA_ORIGIN.md").write_text('''# NOVA Android foundation
 
 This build is based on Mika 0.1.52 from wangzan101, pinned to commit
