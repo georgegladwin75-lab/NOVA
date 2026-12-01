@@ -279,7 +279,7 @@ function progressNote(name, args, out) {
 
 
 const PROVIDER_ORDER = (process.env.NOVA_PROVIDER_ORDER ||
-  'groq,gemini,openrouter').split(',').map(x => x.trim().toLowerCase());
+  'nova,groq,gemini,openrouter').split(',').map(x => x.trim().toLowerCase());
 
 const MAX_AGENT_ROUNDS = Math.max(
   6,
@@ -288,6 +288,11 @@ const MAX_AGENT_ROUNDS = Math.max(
 
 function providerConfig(provider, hasImage) {
   const configs = {
+    nova: {
+      key: process.env.NOVA_MODEL_API_KEY,
+      url: process.env.NOVA_MODEL_API_URL,
+      model: process.env.NOVA_MODEL_ID
+    },
     groq: {
       key: process.env.GROQ_API_KEY,
       url: 'https://api.groq.com/openai/v1/chat/completions',
@@ -316,6 +321,15 @@ function providerConfig(provider, hasImage) {
 
   const config = configs[provider];
   if (!config?.key) return null;
+  if (provider === 'nova') {
+    if (!config.url || !config.model || hasImage) return null;
+    try {
+      const endpoint = new URL(config.url);
+      if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password) return null;
+    } catch {
+      return null;
+    }
+  }
   if (provider === 'cloudflare' &&
       process.env.NOVA_ENABLE_CLOUDFLARE !== 'true') return null;
   if (provider === 'openrouter' && !config.model.endsWith(':free')) return null;
