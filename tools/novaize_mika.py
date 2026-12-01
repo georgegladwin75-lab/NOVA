@@ -1073,6 +1073,129 @@ class ApprovalStoreTest {
 }
 ''', encoding="utf-8")
 
+
+# Native Android phone-host service foundation. The upstream Mika app is a
+# native Kotlin/Compose app (not Capacitor); inject the service into the exact
+# source tree used by this reproducible build.
+phone_host_dir = root / "app/src/main/java/com/wangzan101/mika/phonehost"
+phone_host_dir.mkdir(parents=True, exist_ok=True)
+(phone_host_dir / "NovaPhoneHostService.kt").write_text('''package com.wangzan101.mika.phonehost
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+
+/**
+ * User-controlled service foundation. It deliberately opens no socket and
+ * executes no agent tools until authentication and pairing are implemented.
+ */
+class NovaPhoneHostService : Service() {
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID, "NOVA phone server", NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Visible status while NOVA phone-server mode is enabled." }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        val stopIntent = Intent(this, NovaPhoneHostService::class.java).apply { action = ACTION_STOP }
+        val stopPending = PendingIntent.getService(
+            this, 7402, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION") Notification.Builder(this)
+        }.setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("NOVA phone server")
+            .setContentText("Service active. Network API is not enabled yet.")
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stopPending)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                NOTIFICATION_ID, notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        // Do not silently restart after process death; user must explicitly start it again.
+        return START_NOT_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        private const val CHANNEL_ID = "nova_phone_host"
+        private const val NOTIFICATION_ID = 7401
+        const val ACTION_START = "com.nova.assistant.phonehost.START"
+        const val ACTION_STOP = "com.nova.assistant.phonehost.STOP"
+
+        fun start(context: Context) {
+            val intent = Intent(context, NovaPhoneHostService::class.java).setAction(ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+            else context.startService(intent)
+        }
+
+        fun stop(context: Context) {
+            context.startService(
+                Intent(context, NovaPhoneHostService::class.java).setAction(ACTION_STOP)
+            )
+        }
+    }
+}
+''', encoding="utf-8")
+changed.append("added native NOVA phone-host foreground service")
+
+manifest_path = root / "app/src/main/AndroidManifest.xml"
+manifest_text = manifest_path.read_text(encoding="utf-8")
+if 'android.permission.FOREGROUND_SERVICE_SPECIAL_USE' not in manifest_text:
+    marker = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />'
+    if manifest_text.count(marker) != 1:
+        raise SystemExit("Could not safely locate foreground-service permission in manifest")
+    manifest_text = manifest_text.replace(
+        marker,
+        marker + '\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />',
+        1,
+    )
+if 'android:name=".phonehost.NovaPhoneHostService"' not in manifest_text:
+    marker = '    <application\n'
+    if manifest_text.count(marker) != 1:
+        raise SystemExit("Could not safely locate application element in manifest")
+    service_decl = '''    <service
+        android:name=".phonehost.NovaPhoneHostService"
+        android:exported="false"
+        android:stopWithTask="false"
+        android:foregroundServiceType="specialUse">
+        <property
+            android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+            android:value="User-enabled NOVA phone-host service; no network listener is exposed in this milestone." />
+    </service>
+
+'''
+    manifest_text = manifest_text.replace(marker, service_decl + marker, 1)
+manifest_path.write_text(manifest_text, encoding="utf-8")
+changed.append("declared native phone-host service and special-use foreground-service permission")
+
 print("NOVA source transformation complete.")
 for item in changed:
     print(" -", item)
