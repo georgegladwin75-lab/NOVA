@@ -29,3 +29,8 @@ jobs:
         run: python -m py_compile training/validate_dataset.py training/train_qlora.py
       - name: Validate seed dataset
         run: python training/validate_dataset.py training/data/starter.jsonl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check NOVA agent provider syntax
+        run: node --check server/agent.js
