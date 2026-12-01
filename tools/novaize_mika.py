@@ -906,6 +906,18 @@ if "fishAudioReferenceVoiceCanBeChanged" not in voice_test_text:
     voice_test.write_text(voice_test_text, encoding="utf-8")
     changed.append("added Fish Audio voice ID persistence test")
 
+# Keep scheduled-task broadcast actions aligned with NOVA's application ID.
+for relative in (
+    "app/src/main/java/com/wangzan101/mika/task/FeatureFlags.kt",
+    "app/src/main/java/com/wangzan101/mika/task/ExternalSchedule.kt",
+):
+    p = root / relative
+    t = p.read_text(encoding="utf-8")
+    t2 = t.replace("com.wangzan101.mika.SCHEDULE", "com.nova.assistant.SCHEDULE")
+    if t2 != t:
+        p.write_text(t2, encoding="utf-8")
+        changed.append(relative + " (NOVA package action)")
+
 (root / "NOVA_ORIGIN.md").write_text('''# NOVA Android foundation
 
 This build is based on Mika 0.1.52 from wangzan101, pinned to commit
