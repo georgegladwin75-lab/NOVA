@@ -691,6 +691,138 @@ for relative in ("README.md", "docs/readme/README.zh-CN.md"):
 
 
 
+# Keep instrumentation tests aligned with the NOVA safety and About UI.
+replace_once("app/src/androidTest/java/com/wangzan101/mika/settings/ui/SettingsScreenTest.kt",
+'''    /** 「自主模式」在任务运行最前面,默认关;点开关或整行都切换。 */
+    @Test
+    fun autonomousSwitchComesFirstAndToggles() {
+        val toggled = mutableListOf<Boolean>()
+        var on by mutableStateOf(false)
+        compose.setContent {
+            DuringWorkScreen(
+                keepScreenOn = true, onKeepScreenOn = {}, muteTarget = true, onMuteTarget = {},
+                parallel = seats, onParallelMax = {}, onBack = {}, autonomous = on, onAutonomous = { toggled += it; on = it },
+            )
+        }
+        compose.onNodeWithText(AutonomyCopy.GROUP).assertIsDisplayed()
+        compose.onNodeWithText(AutonomyCopy.TITLE).assertIsDisplayed()
+        compose.onNodeWithTag("work-autonomous").assertIsOff().performClick()
+        compose.onNodeWithTag("work-autonomous").assertIsOn()
+        compose.onNodeWithText(AutonomyCopy.TITLE).performClick()
+        compose.onNodeWithTag("work-autonomous").assertIsOff()
+        assertEquals(listOf(true, false), toggled)
+    }''',
+'''    /** NOVA keeps autonomous execution disabled; sensitive actions always require approval. */
+    @Test
+    fun autonomousModeIsVisibleButCannotBeEnabled() {
+        val toggled = mutableListOf<Boolean>()
+        compose.setContent {
+            DuringWorkScreen(
+                keepScreenOn = true, onKeepScreenOn = {}, muteTarget = true, onMuteTarget = {},
+                parallel = seats, onParallelMax = {}, onBack = {}, autonomous = true,
+                onAutonomous = { toggled += it },
+            )
+        }
+        compose.onNodeWithText(AutonomyCopy.GROUP).assertIsDisplayed()
+        compose.onNodeWithText(AutonomyCopy.TITLE).assertIsDisplayed()
+        compose.onNodeWithText(AutonomyCopy.SUBTITLE).assertIsDisplayed()
+        compose.onNodeWithTag("work-autonomous").assertDoesNotExist()
+        assertTrue(toggled.isEmpty())
+    }''')
+
+(root / "app/src/androidTest/java/com/wangzan101/mika/about/ui/AboutScreenTest.kt").write_text('''package com.wangzan101.mika.about.ui
+
+import com.wangzan101.mika.ChineseUi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wangzan101.mika.about.MikaLinks
+import com.wangzan101.mika.about.UpdateState
+import com.wangzan101.mika.ui.theme.MikaTheme
+import com.wangzan101.mika.ui.awaitOne
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AboutScreenTest {
+    @get:Rule(order = Int.MIN_VALUE) val chinese = ChineseUi()
+    @get:Rule val compose = createComposeRule()
+
+    private class Calls {
+        val urls = mutableListOf<String>()
+        var licenses = 0
+    }
+
+    private fun about(): Calls {
+        val calls = Calls()
+        compose.setContent {
+            MikaTheme {
+                AboutScreen(
+                    versionName = "1.0.0", build = "abc1234", beta = false,
+                    update = UpdateState(), issueUrl = "issue://prefilled",
+                    onCheck = {}, onOpenUrl = { calls.urls += it }, onSaveQr = { false },
+                    onOpenLicense = { calls.licenses++ }, onBack = {}, diagnostics = { "NOVA diagnostics" },
+                )
+            }
+        }
+        return calls
+    }
+
+    private fun scrollTo(text: String) {
+        compose.awaitOne(text).performScrollTo()
+        compose.waitForIdle()
+    }
+
+    @Test fun showsNOVAIdentityPrivacyAndBuildLinks() {
+        about()
+        compose.onNodeWithText("NOVA").assertIsDisplayed()
+        compose.onNodeWithText(AboutCopy.TAGLINE).assertIsDisplayed()
+        compose.onNodeWithText(AboutCopy.CHECK).assertIsDisplayed()
+        for (text in listOf(AboutCopy.CHANGELOG, AboutCopy.FEEDBACK, AboutCopy.REPO, AboutCopy.GUIDE,
+            AboutCopy.DATA_NOTE, AboutCopy.AUTHOR)) {
+            scrollTo(text)
+            compose.onNodeWithText(text).assertIsDisplayed()
+        }
+        compose.onAllNodesWithTag("auto-update-switch").assertCountEquals(0)
+        compose.onAllNodesWithTag("mirror-download-switch").assertCountEquals(0)
+    }
+
+    @Test fun buildAndRepositoryRowsOpenNOVARepository() {
+        val calls = about()
+        for (text in listOf(AboutCopy.CHECK, AboutCopy.CHANGELOG, AboutCopy.REPO, AboutCopy.GUIDE)) {
+            scrollTo(text)
+            compose.onNodeWithText(text).performClick()
+        }
+        assertEquals(listOf(MikaLinks.RELEASES, MikaLinks.RELEASES, MikaLinks.REPO, MikaLinks.README), calls.urls)
+    }
+
+    @Test fun feedbackSheetStillOffersIssueAndDiagnostics() {
+        val calls = about()
+        compose.onNodeWithText(AboutCopy.FEEDBACK).performClick()
+        compose.awaitOne(AboutCopy.FEEDBACK_SHEET_SUB)
+        compose.onAllNodesWithTag("feedback-option").assertCountEquals(2)
+        compose.onNodeWithText(AboutCopy.FEEDBACK_GITHUB).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("issue://prefilled"), calls.urls)
+    }
+
+    @Test fun footerOpensLicense() {
+        val calls = about()
+        compose.onNodeWithTag("about-license").performScrollTo().performClick()
+        assertEquals(1, calls.licenses)
+    }
+}
+''', encoding="utf-8")
+changed.append("updated About and safety instrumentation tests")
+
 (root / "NOVA_ORIGIN.md").write_text('''# NOVA Android foundation
 
 This build is based on Mika 0.1.52 from wangzan101, pinned to commit
