@@ -462,7 +462,7 @@ replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExport.kt"
                 canvas.save()
                 canvas.translate(margin.toFloat(), (margin + 12).toFloat())
                 canvas.clipRect(0f, 0f, contentWidth.toFloat(), contentHeight.toFloat())
-                canvas.translate(0f, -(${index * contentHeight}).toFloat())
+                canvas.translate(0f, -(index * contentHeight).toFloat())
                 layout.draw(canvas)
                 canvas.restore()
                 canvas.drawText("NOVA  •  ${index + 1} / ${pageCount}", margin.toFloat(), (pageHeight - 20).toFloat(), footer)
