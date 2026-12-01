@@ -70,8 +70,20 @@ replace_once("core/src/main/kotlin/com/wangzan101/mika/core/prompt/PersonaPrompt
 replace_once("core/src/main/resources/prompts/persona/renamed.md", "Mika is the name of the app", "NOVA is the name of the app")
 replace_once("core/src/main/resources/prompts/roles/front_desk_phone.md", "You are Mika, on a phone call", "You are NOVA, on a phone call")
 replace_once("core/src/main/resources/prompts/system/principles.md",
-'''Carry out authorized steps directly when the tools can do them: sending, posting, deleting and changing settings included. Only a step that spends money may wait for the user's approval.''',
-'''Carry out read-only work and reversible preparation directly. Before sending or publishing content, submitting forms, changing account or device settings, deleting or overwriting data, granting broad permissions, or spending money, stop and ask the user for explicit approval. Approval applies only to the exact action described.''')
+'''- Act within the user's requested outcome: preparing an order stops before
+  payment, while buying includes payment; drafting a message stops before
+  sending, while asking to send includes sending. Carry out authorized steps
+  directly when the tools can do them, without asking the user for permission
+  first: sending, posting, deleting and changing settings included. Only a
+  step that spends money may wait for the user's approval.''',
+'''- Act within the user's requested outcome: preparing an order stops before
+  payment, while buying includes payment; drafting a message stops before
+  sending, while asking to send includes sending.
+  Carry out read-only work and reversible preparation directly. Before sending
+  or publishing content, submitting forms, changing account or device settings,
+  deleting or overwriting data, granting broad permissions, or spending money,
+  stop and ask the user for explicit approval. Approval applies only to the
+  exact action described.''')
 
 # Replace the upstream launcher mark with a lightweight NOVA vector icon.
 replace_once("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
