@@ -212,7 +212,7 @@ for p in resource_root.rglob("*.md"):
         changed.append(str(p.relative_to(root)) + " (NOVA resource branding)")
 
 # Replace Mika only inside Kotlin string literals; keep upstream source URLs intact.
-string_literal = re.compile(r'"(?:\\\\.|[^"\\\\])*"')
+string_literal = re.compile(r'"(?:\\.|[^"\\])*"')
 for source_root in ("app/src/main/java", "app/src/test/java", "app/src/androidTest/java",
                     "core/src/main/kotlin", "core/src/test/kotlin"):
     base = root / source_root
