@@ -891,6 +891,21 @@ if 'name="voice_catalog_fish_audio_voice_id"' not in voice_text:
     voice_strings.write_text(voice_text, encoding="utf-8")
     changed.append("added Fish Audio reference voice ID field")
 
+voice_test = root / "app/src/test/java/com/wangzan101/mika/voice/ui/VoiceCatalogEditBindingTest.kt"
+voice_test_text = voice_test.read_text(encoding="utf-8")
+if "fishAudioReferenceVoiceCanBeChanged" not in voice_test_text:
+    pos = voice_test_text.rfind("\n}")
+    voice_test_text = voice_test_text[:pos] + '''
+
+    @Test fun fishAudioReferenceVoiceCanBeChanged() {
+        val saved = TtsBinding(TtsProtocol.FishAudio, voice = "old-reference")
+        val edited = editedTtsBinding(saved, TtsProtocol.FishAudio, "", "new-reference")
+        assertEquals("new-reference", edited.voice)
+    }
+''' + voice_test_text[pos:]
+    voice_test.write_text(voice_test_text, encoding="utf-8")
+    changed.append("added Fish Audio voice ID persistence test")
+
 (root / "NOVA_ORIGIN.md").write_text('''# NOVA Android foundation
 
 This build is based on Mika 0.1.52 from wangzan101, pinned to commit
