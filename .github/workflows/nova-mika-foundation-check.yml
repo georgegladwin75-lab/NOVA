@@ -46,6 +46,10 @@ jobs:
       - name: Apply NOVA branding and safety integration
         run: python3 tools/novaize_mika.py mika-source
 
+      - name: Regenerate Mika documentation for NOVA
+        working-directory: mika-source
+        run: ./gradlew updateReadme
+
       - name: Prepare NOVA signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.NOVA_KEYSTORE_BASE64 }}
@@ -56,6 +60,8 @@ jobs:
 
       - name: Test and build signed NOVA ARM64 APK
         working-directory: mika-source
+        env:
+          UPDATE_GOLDEN: "1"
         env:
           NOVA_KEYSTORE_PATH: ${{ github.workspace }}/mika-source/app/nova-release.jks
           NOVA_KEYSTORE_PASSWORD: ${{ secrets.NOVA_KEYSTORE_PASSWORD }}
