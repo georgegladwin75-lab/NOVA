@@ -204,8 +204,6 @@ for p in prompt_root.rglob("*.md"):
 
 replace_once("core/src/main/kotlin/com/wangzan101/mika/core/prompt/PersonaPrompt.kt",
              'const val DEFAULT_NICKNAME = "Mika"', 'const val DEFAULT_NICKNAME = "NOVA"')
-replace_once("core/src/main/resources/prompts/persona/renamed.md", "Mika is the name of the app", "NOVA is the name of the app")
-replace_once("core/src/main/resources/prompts/roles/front_desk_phone.md", "You are Mika, on a phone call", "You are NOVA, on a phone call")
 replace_once("core/src/main/resources/prompts/system/principles.md",
 '''- Act within the user's requested outcome: preparing an order stops before
   payment, while buying includes payment; drafting a message stops before
