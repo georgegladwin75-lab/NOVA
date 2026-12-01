@@ -22,23 +22,26 @@ The starter dataset is deliberately tiny. It is only a smoke-test seed, **not en
 
 A free notebook may disconnect, run out of GPU quota, or lack enough VRAM. The script does not promise a completed 7B run on every free session. Save checkpoints and keep the dataset in durable storage.
 
-## Data format
+## Data format currently supported
 
-One JSON object per line:
+One JSON object per line, with a conversation ending in a plain-text assistant response:
 
 ```json
 {"messages":[{"role":"user","content":"...?"},{"role":"assistant","content":"..."}]}
 ```
 
-Use only data you have rights to use. Remove personal information, credentials, API keys, private conversations, and sensitive data. Include examples for tool selection, but never train the model to bypass NOVA's server-side approval checks.
+The current validator and trainer support plain-text `system`, `user`, and `assistant` messages only. OpenAI-style `tool_calls` and `tool` result messages are **not yet supported by this training baseline**. Do not add tool-call records until the tool-aware data pipeline and tests are implemented.
+
+Use only data you have rights to use. Remove personal information, credentials, API keys, private conversations, and sensitive data.
 
 ## Important architecture boundary
 
-Fine-tuning teaches response patterns; it does not grant phone permissions or execute tools. NOVA's existing server tool registry, Android bridge, authentication, and approval gates remain authoritative. The model may propose a tool call; trusted application code must validate and execute it.
+Fine-tuning teaches response patterns; it does not grant phone permissions or execute tools. NOVA's existing server tool registry, Android bridge, authentication, and approval gates remain authoritative. Model-generated tool requests must always be validated and executed by trusted application code; sensitive actions must continue to require user approval.
 
 ## Current limitations
 
-- This is a training scaffold only; it is not yet connected to `server/agent.js` or the Android app.
+- QLoRA training infrastructure exists, but no training run has been completed and no adapter has been evaluated.
+- The custom `nova` provider hook is present in `server/agent.js`, but it is dormant until a compatible HTTPS model endpoint, model ID, and server-side API key are configured.
 - The starter examples are smoke-test material, not a production dataset.
 - No hosted 7B inference endpoint is included. Always-on GPU hosting is generally not sustainably free.
-- Keep the existing Groq integration as the current runtime until a separate provider adapter is implemented, tested, and deployed.
+- Keep the existing provider fallback active until a NOVA adapter has been trained, evaluated, deployed, and tested with the agent's real tool-calling flow.
