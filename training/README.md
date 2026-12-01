@@ -1,47 +1,52 @@
 # NOVA 7B model training (online-first)
 
-This directory is the starting point for NOVA's own fine-tuned model. It does **not** replace the current Android app or its server yet.
+This is the starting point for NOVA's own fine-tuned model. It does not replace the Android app or server yet.
 
-## Model choice
+## Model and method
 
-- Base: `Qwen/Qwen2.5-7B-Instruct` (7B-class instruction model).
+- Base: `Qwen/Qwen2.5-7B-Instruct`.
 - Method: 4-bit QLoRA with PEFT.
-- Output: a small adapter, not a newly pretrained foundation model.
-- License: review the upstream model card and license before redistributing any weights or adapter.
+- Output: a LoRA adapter, not a newly pretrained foundation model.
+- Review the upstream model card and license before redistributing model weights or adapters.
 
-The starter dataset is deliberately tiny. It is only a smoke-test seed, **not enough data to produce a useful production assistant**. Build and review a larger, diverse dataset before treating a trained adapter as NOVA intelligence.
+The starter chat data is only a smoke-test seed, not enough to produce a useful production assistant.
 
-## Free-budget workflow
+## Supported training records
 
-1. Open a free GPU notebook environment such as Google Colab (GPU availability is not guaranteed).
-2. Clone this repository and install `training/requirements.txt`.
-3. Check the dataset: `python training/validate_dataset.py training/data/starter.jsonl`.
-4. Run `python training/train_qlora.py --data training/data/starter.jsonl --output ./nova-7b-adapter`.
-5. Download and preserve the adapter artifact. Do not commit model weights to Git.
-6. Evaluate it on held-out prompts before considering deployment.
+Each JSONL line is an object with a `messages` array. Optional `tools` uses OpenAI function-tool schema format.
 
-A free notebook may disconnect, run out of GPU quota, or lack enough VRAM. The script does not promise a completed 7B run on every free session. Save checkpoints and keep the dataset in durable storage.
-
-## Data format currently supported
-
-One JSON object per line, with a conversation ending in a plain-text assistant response:
-
+Plain chat:
 ```json
 {"messages":[{"role":"user","content":"...?"},{"role":"assistant","content":"..."}]}
 ```
 
-The current validator and trainer support plain-text `system`, `user`, and `assistant` messages only. OpenAI-style `tool_calls` and `tool` result messages are **not yet supported by this training baseline**. Do not add tool-call records until the tool-aware data pipeline and tests are implemented.
+Tool interaction:
+```json
+{"tools":[{"type":"function","function":{"name":"example_tool","description":"...","parameters":{"type":"object","properties":{} }}}],"messages":[{"role":"user","content":"...?"},{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"example_tool","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"...result..."},{"role":"assistant","content":"..."}]}
+```
 
-Use only data you have rights to use. Remove personal information, credentials, API keys, private conversations, and sensitive data.
+The validator checks tool schema names, JSON arguments, matching tool-call IDs, message order, and likely credential leaks. The trainer creates a separate assistant-only target for each assistant turn, so it can learn both the structured tool-call turn and the final response. It uses the tokenizer's chat template with the supplied tool schemas.
 
-## Important architecture boundary
+`training/data/tool-format-smoke.jsonl` uses a deliberately fake `demo_lookup` function to test the data format only. It is not a real NOVA tool and must not be treated as one. Before adding real examples, derive tool names and schemas from the actual server registry and review their arguments and outputs. Never invent tool names or schemas.
 
-Fine-tuning teaches response patterns; it does not grant phone permissions or execute tools. NOVA's existing server tool registry, Android bridge, authentication, and approval gates remain authoritative. Model-generated tool requests must always be validated and executed by trusted application code; sensitive actions must continue to require user approval.
+## Free-budget workflow
+
+1. Use a free GPU notebook if one is available; GPU availability and quota are not guaranteed.
+2. Clone the repository and install `training/requirements.txt`.
+3. Validate: `python training/validate_dataset.py training/data/starter.jsonl`.
+4. Train: `python training/train_qlora.py --data training/data/starter.jsonl --output ./nova-7b-adapter`.
+5. Evaluate on held-out prompts, including tool selection and malformed/unsafe arguments, before deployment.
+6. Keep adapter artifacts outside Git; save checkpoints to durable storage.
+
+A free notebook can disconnect, run out of GPU quota, or lack sufficient VRAM. Always-on GPU inference hosting is generally not sustainably free.
+
+## Safety boundary
+
+Fine-tuning does not grant permissions or execute phone actions. The existing NOVA server tool registry, Android bridge, authentication, rate limits, and approval gates remain authoritative. Model-generated tool requests must be validated by trusted application code. Sensitive actions must continue to require user approval. Do not train on personal information, private conversations, credentials, API keys, or data you lack rights to use.
 
 ## Current limitations
 
-- QLoRA training infrastructure exists, but no training run has been completed and no adapter has been evaluated.
-- The custom `nova` provider hook is present in `server/agent.js`, but it is dormant until a compatible HTTPS model endpoint, model ID, and server-side API key are configured.
-- The starter examples are smoke-test material, not a production dataset.
-- No hosted 7B inference endpoint is included. Always-on GPU hosting is generally not sustainably free.
-- Keep the existing provider fallback active until a NOVA adapter has been trained, evaluated, deployed, and tested with the agent's real tool-calling flow.
+- The QLoRA pipeline now supports structured tool-call training format, but no training run has been completed and no adapter has been evaluated.
+- The fake tool fixture tests only data validation; it does not prove that the model can call NOVA's real tools.
+- The custom `nova` provider hook is dormant until a compatible HTTPS endpoint, model ID, and server-side API key are configured.
+- No hosted 7B inference endpoint is included. Keep the existing provider fallback active until a real adapter has been trained, evaluated, deployed, and tested against NOVA's live tool registry.
