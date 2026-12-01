@@ -1,6 +1,8 @@
 name: NOVA Mika foundation build check
 
 on:
+  push:
+    branches: [integration/mika-android-foundation]
   workflow_dispatch:
 
 permissions:
