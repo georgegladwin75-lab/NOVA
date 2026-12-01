@@ -6,11 +6,11 @@ Realme GT 6, 16GB RAM / 512GB storage. Android remains the primary host. The pho
 
 ## Current repository facts
 
-- The Android client is a Capacitor application with application ID com.nova.assistant.
+- The Android client is a native Kotlin/Jetpack Compose app built from the pinned Mika source, transformed to application ID com.nova.assistant.
 - The current backend is Node.js/Express (server.js and server/agent.js).
 - The Android manifest currently declares internet, camera, and microphone permissions; it does not yet declare a NOVA server foreground service.
 - The current backend requires a server-side NOVA_TOKEN unless the explicitly local-only no-token mode is selected. Do not package provider keys or the master token in the APK.
-- A Capacitor APK does not automatically include a Node.js runtime. The existing Express server cannot be assumed to run inside the app unchanged.
+- The APK does not bundle a Node.js runtime. The existing Express server cannot be assumed to run inside the app unchanged.
 
 ## Target architecture
 
@@ -72,4 +72,4 @@ Realme GT 6, 16GB RAM / 512GB storage. Android remains the primary host. The pho
 
 ## Current status
 
-Planning only. The Android foreground service, listener, pairing flow, and model runtime have not yet been implemented or tested.
+The reproducible build transformation now injects a native Kotlin foreground-service foundation and manifest declaration. It intentionally opens no socket and exposes no API yet. A user-facing Settings toggle, authenticated LAN health endpoint, pairing flow, agent bridge, and model runtime remain unimplemented and untested.
