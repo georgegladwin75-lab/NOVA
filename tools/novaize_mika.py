@@ -323,6 +323,119 @@ class NOVAActionApprovalTest {
 ''', encoding="utf-8")
 changed.append("added NOVAActionApprovalTest.kt")
 
+# Add Unicode-capable PDF export to native task reports (Android system fonts).
+replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExport.kt",
+'''import androidx.compose.ui.text.AnnotatedString''',
+'''import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.compose.ui.text.AnnotatedString''')
+replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExport.kt",
+'''        Markdown("md", "text/markdown"), Word("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"), Text("txt", "text/plain")
+''',
+'''        Markdown("md", "text/markdown"), Word("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"), Text("txt", "text/plain"),
+        Pdf("pdf", "application/pdf")
+''')
+replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExport.kt",
+'''            Format.Word -> writeDocx(MarkdownModel.parse(md), output)
+''',
+'''            Format.Word -> writeDocx(MarkdownModel.parse(md), output)
+            Format.Pdf -> writePdf(report, output)
+''')
+replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExport.kt",
+'''    private fun writeDocx(blocks: List<MdBlock>, output: OutputStream) {''',
+'''    private fun writePdf(report: TaskReport, output: OutputStream) {
+        val body = text(report)
+        val pageWidth = 595
+        val pageHeight = 842
+        val margin = 44
+        val contentWidth = pageWidth - margin * 2
+        val contentHeight = pageHeight - margin * 2 - 24
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(30, 38, 52)
+            textSize = 11f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        val layout = StaticLayout.Builder.obtain(body, 0, body.length, textPaint, contentWidth)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(3f, 1.0f)
+            .setIncludePad(false)
+            .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+            .build()
+        val pageCount = maxOf(1, (layout.height + contentHeight - 1) / contentHeight)
+        val pdf = PdfDocument()
+        try {
+            for (index in 0 until pageCount) {
+                val page = pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create())
+                val canvas = page.canvas
+                val header = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(22, 139, 255)
+                    textSize = 12f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                }
+                val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(105, 115, 130)
+                    textSize = 9f
+                    typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                }
+                canvas.drawText("NOVA", margin.toFloat(), 27f, header)
+                canvas.save()
+                canvas.translate(margin.toFloat(), (margin + 12).toFloat())
+                canvas.clipRect(0f, 0f, contentWidth.toFloat(), contentHeight.toFloat())
+                canvas.translate(0f, -(${index * contentHeight}).toFloat())
+                layout.draw(canvas)
+                canvas.restore()
+                canvas.drawText("NOVA  •  ${index + 1} / ${pageCount}", margin.toFloat(), (pageHeight - 20).toFloat(), footer)
+                pdf.finishPage(page)
+            }
+            pdf.writeTo(output)
+        } finally {
+            pdf.close()
+        }
+    }
+
+    private fun writeDocx(blocks: List<MdBlock>, output: OutputStream) {''')
+replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExportMenu.kt",
+'''    // TXT / Markdown / Word 先写进缓存再以只读 content:// 地址交给分享面板，不受文本长度限制。''',
+'''    // TXT / Markdown / Word / PDF 先写进缓存再以只读 content:// 地址交给分享面板，不受文本长度限制。''')
+replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExportMenu.kt",
+'''    val txt = rememberLauncherForActivityResult(CreateDocument(TaskReportExport.Format.Text.mime)) { save(it, TaskReportExport.Format.Text) }''',
+'''    val txt = rememberLauncherForActivityResult(CreateDocument(TaskReportExport.Format.Text.mime)) { save(it, TaskReportExport.Format.Text) }
+    val pdf = rememberLauncherForActivityResult(CreateDocument(TaskReportExport.Format.Pdf.mime)) { save(it, TaskReportExport.Format.Pdf) }''')
+p = root / "app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExportMenu.kt"
+s = p.read_text(encoding="utf-8")
+p.write_text(s.replace("Mika-$runId", "NOVA-$runId"), encoding="utf-8")
+changed.append("renamed task report export files to NOVA")
+replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExportMenu.kt",
+'''            listOf("Markdown (.md)", "Word (.docx)", "TXT (.txt)").forEachIndexed { index, label ->''',
+'''            listOf("Markdown (.md)", "Word (.docx)", "TXT (.txt)", "PDF (.pdf)").forEachIndexed { index, label ->''')
+replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExportMenu.kt",
+'''                    when (index) { 0 -> md.launch(name); 1 -> word.launch(name); else -> txt.launch(name) }''',
+'''                    when (index) { 0 -> md.launch(name); 1 -> word.launch(name); 2 -> txt.launch(name); else -> pdf.launch(name) }''')
+replace_once("app/src/main/java/com/wangzan101/mika/task/ui/TaskReportExportMenu.kt",
+'''                ShareChoice(R.string.report_share_docx, "report-share-docx") {
+                    choosingShare = false
+                    shareFile(TaskReportExport.Format.Word)
+                }''',
+'''                ShareChoice(R.string.report_share_docx, "report-share-docx") {
+                    choosingShare = false
+                    shareFile(TaskReportExport.Format.Word)
+                }
+                ShareChoice(R.string.report_share_pdf, "report-share-pdf") {
+                    choosingShare = false
+                    shareFile(TaskReportExport.Format.Pdf)
+                }''')
+resource = root / "app/src/main/res/values/strings_report.xml"
+resource_text = resource.read_text(encoding="utf-8")
+if 'name="report_share_pdf"' not in resource_text:
+    resource_text = resource_text.replace("</resources>", '    <string name="report_share_pdf">PDF (.pdf)</string>\n</resources>')
+    resource.write_text(resource_text, encoding="utf-8")
+    changed.append("added PDF export label")
+
 (root / "NOVA_ORIGIN.md").write_text('''# NOVA Android foundation
 
 This build is based on Mika 0.1.52 from wangzan101, pinned to commit
