@@ -314,7 +314,9 @@ class NOVAActionApprovalTest {
     }
 
     @Test fun explicitlyDeclaredConsequentialToolsAlsoNeedApproval() {
-        val request = com.wangzan101.mika.core.safety.gate.ConfirmationRequest("delete", "file", "report.pdf")
+        val request = com.wangzan101.mika.core.safety.gate.ConfirmationRequest(
+            com.wangzan101.mika.core.safety.gate.IrrevAction.delete, "file", "report.pdf", null, "com.example",
+        )
         assertEquals(Approval.Ask, ApprovalPolicy.decide(Risk(ActionRisk.Change, ask = request)))
     }
 }
