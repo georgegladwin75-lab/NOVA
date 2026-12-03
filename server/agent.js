@@ -326,6 +326,7 @@ function providerConfig(provider, hasImage) {
   const config = configs[provider];
   if (!config) return null;
   if (provider === 'ollama') {
+    if (hasImage && !process.env.NOVA_LOCAL_VISION_MODEL) return null;
     try {
       const endpoint = new URL(config.url);
       if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) return null;
