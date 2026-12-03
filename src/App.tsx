@@ -1,6 +1,6 @@
 import { createId } from './core/createId'
 import { apiFetch, getApiToken, setApiToken } from './services/api'
-import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, type NovaStoredModel } from './services/onDeviceModels'
+import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, downloadRecommendedOnDeviceModel, cancelOnDeviceModelDownload, addModelDownloadProgressListener, type NovaStoredModel, type ModelDownloadProgress } from './services/onDeviceModels'
 import {
   type AgentAction,
   type AgentCard,
@@ -186,6 +186,7 @@ export default function App() {
   const [onDeviceModels, setOnDeviceModels] = useState<NovaStoredModel[]>([])
   const [modelStoreMessage, setModelStoreMessage] = useState('')
   const [modelStoreBusy, setModelStoreBusy] = useState(false)
+  const [modelDownloadProgress, setModelDownloadProgress] = useState<ModelDownloadProgress | null>(null)
   const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
   const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
     microphone: 'prompt',
@@ -956,6 +957,43 @@ window.speechSynthesis?.cancel?.()
     }
   }
 
+  async function downloadRecommendedModelFile() {
+    setModelStoreBusy(true)
+    setModelDownloadProgress({ downloadedBytes: 0, totalBytes: 0, percent: 0 })
+    setModelStoreMessage('Connecting to the official Qwen model repository...')
+    let progressListener: Awaited<ReturnType<typeof addModelDownloadProgressListener>> = null
+    try {
+      progressListener = await addModelDownloadProgressListener(progress => {
+        setModelDownloadProgress(progress)
+        const downloaded = (progress.downloadedBytes / (1024 ** 3)).toFixed(2)
+        const total = (progress.totalBytes / (1024 ** 3)).toFixed(2)
+        setModelStoreMessage(`Downloading Qwen model: ${downloaded} / ${total} GB`)
+      })
+      const result = await downloadRecommendedOnDeviceModel()
+      if (result.cancelled) {
+        setModelStoreMessage('Model download cancelled.')
+      } else if (result.model) {
+        setModelStoreMessage(`Downloaded ${result.model.name}. SHA-256 fingerprint calculated; publisher checksum was not verified.`)
+      }
+      await refreshOnDeviceModels()
+    } catch (error) {
+      setModelStoreMessage(error instanceof Error ? error.message : 'Model download failed.')
+    } finally {
+      await progressListener?.remove()
+      setModelDownloadProgress(null)
+      setModelStoreBusy(false)
+    }
+  }
+
+  async function cancelRecommendedModelDownload() {
+    try {
+      await cancelOnDeviceModelDownload()
+      setModelStoreMessage('Cancelling model download...')
+    } catch (error) {
+      setModelStoreMessage(error instanceof Error ? error.message : 'Could not cancel the model download.')
+    }
+  }
+
   async function removeOnDeviceModel(model: NovaStoredModel) {
     if (!window.confirm(`Delete ${model.name} from this phone? This cannot be undone.`)) return
     setModelStoreBusy(true)
@@ -1273,8 +1311,8 @@ window.speechSynthesis?.cancel?.()
           </div>
           <div className="settings-mode">
             <div className="mode-option">
-              <strong>On-device model storage</strong>
-              <span>Import GGUF model files into NOVA's private storage on this phone. Files stay on this device.</span>
+              <strong>Phone model library</strong>
+              <span>Download a recommended open model directly into NOVA's private phone storage. No manual file picker is needed.</span>
               <p>
                 {onDeviceModelStatus === null
                   ? 'Checking phone storage...'
@@ -1287,8 +1325,18 @@ window.speechSynthesis?.cancel?.()
                   ? 'On-device inference runtime is ready.'
                   : 'Inference engine is not installed yet. Imported models are stored only; they cannot generate replies yet.'}
               </p>
+              <button type="button" onClick={() => void downloadRecommendedModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
+                {modelStoreBusy ? 'Working...' : 'Download recommended Qwen model'}
+              </button>
+              {modelDownloadProgress && (
+                <div className="settings-token">
+                  <label>Model download progress</label>
+                  <p>{modelDownloadProgress.totalBytes > 0 ? `${modelDownloadProgress.percent.toFixed(1)}% · ${(modelDownloadProgress.downloadedBytes / (1024 ** 3)).toFixed(2)} / ${(modelDownloadProgress.totalBytes / (1024 ** 3)).toFixed(2)} GB` : 'Preparing secure download...'}</p>
+                  <button type="button" onClick={() => void cancelRecommendedModelDownload()}>Cancel download</button>
+                </div>
+              )}
               <button type="button" onClick={() => void importOnDeviceModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
-                {modelStoreBusy ? 'Please wait...' : 'Import GGUF model'}
+                Import another GGUF file
               </button>
               <button type="button" onClick={() => void refreshOnDeviceModels()} disabled={modelStoreBusy}>Refresh models</button>
               {onDeviceModels.map(model => (
