@@ -54,6 +54,13 @@ assert.equal(unknown.reachable, true);
 assert.equal(unknown.modelsKnown, false);
 assert.equal(unknown.modelAvailable, null);
 
+const unsupportedLists = await probeNOVAOllamaRuntime({
+  fetchImpl: async () => ({ ok: false, status: 404 })
+});
+assert.equal(unsupportedLists.reachable, true, 'an HTTP response proves the server is reachable');
+assert.equal(unsupportedLists.modelsKnown, false);
+assert.equal(unsupportedLists.modelAvailable, null);
+
 const offline = await probeNOVAOllamaRuntime({
   fetchImpl: async () => { throw new Error('private upstream detail'); }
 });
