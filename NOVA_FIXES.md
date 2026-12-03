@@ -8,8 +8,9 @@
 - Rate limit: 30 requests per minute for AI/voice/search routes, 120 for the rest.
 - The old system prompt is unchanged. It moved to a constant (`BASE_SYSTEM_PROMPT`) so chat and agent share it.
 
-**Agent mode (new: server/agent.js, server/tools.js, route `/api/agent`)**
-- NOVA now decides for herself when to search, read pages, check weather, show cards, make files or draft messages.
+**Agent mode (server/agent.js, server/tools.js, route `/api/agent`)**
+- NOVA now defaults to a self-hosted Ollama endpoint (`http://127.0.0.1:11434/v1/chat/completions`) with `qwen2.5:7b-instruct`; this needs no AI-provider API key and does not incur per-token provider billing. Configure `NOVA_LOCAL_MODEL_URL` and `NOVA_LOCAL_MODEL` as needed. Image requests require an explicitly configured vision model (`NOVA_LOCAL_VISION_MODEL`). Cloud providers are opt-in through `NOVA_PROVIDER_ORDER` and their own credentials.
+- NOVA decides for herself when to search, read pages, check weather, show cards, make files or draft messages.
 - Tools: web_search (Tavily, DuckDuckGo fallback), fetch_url (blocks private addresses), get_weather (Open-Meteo),
   show_cards, draft_message, create_text_file, create_pdf, create_docx, create_xlsx, create_pptx, create_chart,
   generate_image (Pollinations, free), create_audio (your Fish Audio voice).
