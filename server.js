@@ -400,8 +400,15 @@ app.post('/api/chat', async (req, res) => {
       return res.status(400).json({ error: 'Invalid messages' })
     }
 
-    if (!process.env.GROQ_API_KEY) {
-      return res.status(503).json({ error: 'Groq API key not configured' })
+    const chatProvider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase()
+    if (!['ollama', 'groq'].includes(chatProvider)) {
+      return res.status(503).json({ error: 'Unsupported NOVA_CHAT_PROVIDER. Use ollama or groq.' })
+    }
+    if (chatProvider === 'groq' && !process.env.GROQ_API_KEY) {
+      return res.status(503).json({ error: 'GROQ_API_KEY is required when NOVA_CHAT_PROVIDER=groq' })
+    }
+    if (chatProvider === 'ollama' && hasImage && !process.env.NOVA_LOCAL_VISION_MODEL) {
+      return res.status(503).json({ error: 'Set NOVA_LOCAL_VISION_MODEL to a vision-capable Ollama model to analyse images.' })
     }
 
     const sensitiveMemoryPattern = /password|passcode|api.?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|phone.?number|email.?address|home.?address|precise.?location|aadhaar|passport/i
@@ -479,11 +486,15 @@ const safeWebResults = Array.isArray(webResults)
           ? 'reasoning'
           : 'chat'
 
-    const selectedModel = taskType === 'image'
-      ? 'qwen/qwen3.8-27b'
-      : taskType === 'reasoning' || taskType === 'creative'
-        ? 'openai/gpt-oss-120b'
-        : 'openai/gpt-oss-20b'
+    const selectedModel = chatProvider === 'groq'
+      ? (taskType === 'image'
+          ? (process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b')
+          : taskType === 'reasoning' || taskType === 'creative'
+            ? (process.env.GROQ_MODEL || 'openai/gpt-oss-120b')
+            : (process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b'))
+      : (taskType === 'image'
+          ? process.env.NOVA_LOCAL_VISION_MODEL
+          : process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct')
 
     const maxTokens = {
       chat: 1400,
@@ -524,7 +535,12 @@ Do not claim that text lyrics are an audio recording.`
       searchStatusInstructions +
       ' The app retrieves search results and supplies them to you. You do not have unrestricted direct browsing. Never claim a search happened unless results were supplied.';
 
-    const groqUrl = 'https://api.groq.com/openai/v1/chat/completions'
+    const chatUrl = chatProvider === 'groq'
+      ? 'https://api.groq.com/openai/v1/chat/completions'
+      : (process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions')
+    const chatApiKey = chatProvider === 'groq'
+      ? process.env.GROQ_API_KEY
+      : process.env.NOVA_LOCAL_MODEL_KEY
 
     const groqMessages = [
       {
@@ -549,12 +565,11 @@ Do not claim that text lyrics are an audio recording.`
     ]
 
     const makeGroqRequest = async (model) => {
-      return fetch(groqUrl, {
+      const headers = { 'Content-Type': 'application/json' }
+      if (chatApiKey) headers.Authorization = `Bearer ${chatApiKey}`
+      return fetch(chatUrl, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-          'Content-Type': 'application/json'
-        },
+        headers,
         body: JSON.stringify({
           model,
           messages: groqMessages,
@@ -582,7 +597,7 @@ Do not claim that text lyrics are an audio recording.`
         response.status === 429 &&
         /rate.limit|too many requests|quota/.test(errorMessage)
 
-      if (!hasImage && (
+      if (chatProvider === 'groq' && !hasImage && (
         modelSpecificFailure ||
         temporaryServerFailure ||
         rateLimitFailure
@@ -600,7 +615,7 @@ Do not claim that text lyrics are an audio recording.`
         response = await makeGroqRequest(activeModel)
       } else {
         console.error(
-          'Groq request failed:',
+          `${chatProvider} request failed:`,
           response.status,
           firstError.error?.message || 'Unknown provider error'
         )
@@ -612,7 +627,7 @@ Do not claim that text lyrics are an audio recording.`
 
     if (!response.ok) {
       console.error(
-        'Groq fallback failed:',
+        `${chatProvider} fallback failed:
         response.status,
         data.error?.message || 'Unknown provider error'
       )
