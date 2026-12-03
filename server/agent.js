@@ -333,7 +333,7 @@ function providerConfig(provider, hasImage, preferredModel = '') {
     if (modelOverride) config.model = modelOverride;
   }
   if (provider === 'ollama') {
-    if (hasImage && !process.env.NOVA_LOCAL_VISION_MODEL) return null;
+    if (hasImage && !process.env.NOVA_LOCAL_VISION_MODEL && !process.env.NOVA_MODEL_VISION) return null;
     try {
       const endpoint = new URL(config.url);
       if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) return null;
