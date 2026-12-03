@@ -12,9 +12,10 @@
     "test:security": "node tests/jarvis-unit.mjs",
     "test:nova-core": "node tests/nova-core.test.mjs",
     "test:nova-intelligence": "node tests/nova-intelligence.test.mjs",
-    "test:nova": "npm run test:nova-core && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-model-adapter",
+    "test:nova": "npm run test:nova-core && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-model-adapter && npm run test:nova-runtime",
     "test:nova-agent-engine": "node tests/nova-agent-engine.test.mjs",
-    "test:nova-model-adapter": "node tests/nova-model-adapter.test.mjs"
+    "test:nova-model-adapter": "node tests/nova-model-adapter.test.mjs",
+    "test:nova-runtime": "node tests/nova-runtime.test.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
