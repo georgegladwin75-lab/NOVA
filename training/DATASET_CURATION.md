@@ -93,3 +93,7 @@ Only run training after the curated dataset has been reviewed and validation pas
 Keep the held-out evaluation set separate: do not copy its prompts or expected
 outputs into the training set. The current structural evaluator is a smoke test,
 not a complete quality or safety benchmark.
+
+## Public-data-only requirement
+
+Do not use the repository owner's personal data, private chats, files, account information, or personal identifiers. Use only material with a verified reuse license for the intended purpose. Read [`PUBLIC_DATA_SOURCES.md`](./PUBLIC_DATA_SOURCES.md) for candidate sources, license caveats, provenance fields, and evidence rules. A public URL alone is not permission to train on its content. Every record needs a stable synthetic record ID, exact source URL, license, retrieval date, evidence URLs, and human review. The provenance validator checks metadata shape only; it cannot certify that a claim is true or that a license interpretation is legally correct.
