@@ -75,13 +75,13 @@ export async function probeNOVAOllamaRuntime({
       return {
         provider: 'ollama',
         local: true,
-        reachable: false,
+        reachable,
         configuredModel: configuredModel || null,
         modelAvailable: null,
         modelsKnown: false,
         availableModels: [],
         capabilities: { toolCalling: 'unknown', vision: 'unknown', contextLength: 'unknown' },
-        error: 'Cannot reach the configured local model endpoint.'
+        ...(reachable ? { discovery: 'endpoint_reachable_model_list_unrecognised' } : { error: 'Cannot reach the configured local model endpoint.' })
       };
     }
     lastStatus = result.status;
@@ -98,7 +98,7 @@ export async function probeNOVAOllamaRuntime({
   const modelIds = models?.map(item => item.id) || [];
   const modelAvailable = !configuredModel || models === null
     ? null
-    : modelIds.some(id => id === configuredModel || id.split(':')[0] === configuredModel.split(':')[0]);
+    : modelIds.includes(configuredModel);
 
   return {
     provider: 'ollama',
