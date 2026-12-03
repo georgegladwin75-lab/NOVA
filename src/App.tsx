@@ -1287,7 +1287,7 @@ window.speechSynthesis?.cancel?.()
                   ? 'On-device inference runtime is ready.'
                   : 'Inference engine is not installed yet. Imported models are stored only; they cannot generate replies yet.'}
               </p>
-              <button type="button" onClick={() => void importOnDeviceModelFile()} disabled={modelStoreBusy}>
+              <button type="button" onClick={() => void importOnDeviceModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
                 {modelStoreBusy ? 'Please wait...' : 'Import GGUF model'}
               </button>
               <button type="button" onClick={() => void refreshOnDeviceModels()} disabled={modelStoreBusy}>Refresh models</button>
