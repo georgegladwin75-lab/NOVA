@@ -20,6 +20,30 @@ Put HTTPS in front (Caddy or the host's built-in https). The `nova-data` volume 
 Hosts with persistent disks (Fly.io volumes, a VPS, Render paid disks) work. Hosts that erase the disk on restart will
 lose generated files and the Google connection. Check each host's current pricing and free-tier terms.
 
+## Zero-paid-token AI inference (self-hosted Ollama)
+
+NOVA can run without an AI-provider API key by using Ollama on the same machine as the NOVA server.
+This avoids per-token provider billing; it does not make compute or electricity free.
+
+1. Install Ollama on the machine that runs NOVA's server: https://ollama.com/download
+2. Pull a tool-capable model, for example: `ollama pull qwen2.5:7b-instruct`.
+3. Confirm Ollama is listening locally on `http://127.0.0.1:11434`.
+4. Set these server environment variables:
+
+```env
+NOVA_PROVIDER_ORDER=ollama
+NOVA_LOCAL_MODEL=qwen2.5:7b-instruct
+NOVA_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions
+```
+
+`NOVA_LOCAL_MODEL_KEY` is optional and normally left empty. The default provider order is now `ollama`, so NOVA does not silently fall back to a metered cloud provider. To opt into a provider fallback, explicitly list it in `NOVA_PROVIDER_ORDER` and configure its credentials.
+
+For a separate Ollama machine on your private LAN, set `NOVA_LOCAL_MODEL_URL` to its private address and firewall it so only the NOVA server can reach it. Do not expose Ollama's port directly to the public internet. For a remote home server, use a private VPN such as Tailscale rather than opening port 11434 publicly.
+
+The model must support OpenAI-compatible chat completions and tool calling for full agent functionality. Vision requests additionally require a vision-capable model configured with `NOVA_LOCAL_VISION_MODEL`; a text-only model cannot inspect images. Smaller models may make more tool-selection mistakes than hosted frontier models.
+
+If NOVA is hosted in a cloud container and Ollama runs on your home PC, the home PC must remain powered on and reachable over the private network. The phone does not need to run the model itself.
+
 ## Settings that matter
 - `NOVA_TOKEN` must be set on the server and entered in the app (Settings > Access token).
 - `STORAGE_DIR` is where files and data live (Docker image sets /data).
