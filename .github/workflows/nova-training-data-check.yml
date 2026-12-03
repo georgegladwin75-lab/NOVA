@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Compile training scripts
-        run: python -m py_compile training/validate_dataset.py training/train_qlora.py training/evaluate_adapter.py
+        run: python -m py_compile training/validate_dataset.py training/validate_public_corpus.py training/train_qlora.py training/evaluate_adapter.py
       - name: Test evaluation parser
         run: python training/evaluate_adapter.py --self-test
       - name: Validate held-out evaluation dataset
