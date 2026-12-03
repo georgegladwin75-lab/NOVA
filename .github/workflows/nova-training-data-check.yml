@@ -27,7 +27,11 @@ jobs:
           python-version: "3.11"
       - name: Compile training scripts
         run: python -m py_compile training/validate_dataset.py training/train_qlora.py training/evaluate_adapter.py
-      - name: Test evaluation parser\n        run: python training/evaluate_adapter.py --self-test\n      - name: Validate held-out evaluation dataset\n        run: python training/evaluate_adapter.py --validate-data\n      - name: Validate seed dataset
+      - name: Test evaluation parser
+        run: python training/evaluate_adapter.py --self-test
+      - name: Validate held-out evaluation dataset
+        run: python training/evaluate_adapter.py --validate-data
+      - name: Validate seed dataset
         run: python training/validate_dataset.py training/data/starter.jsonl
       - name: Validate structured tool-call fixture
         run: python training/validate_dataset.py training/data/tool-format-smoke.jsonl
