@@ -32,6 +32,7 @@ This avoids per-token provider billing; it does not make compute or electricity 
 
 ```env
 NOVA_PROVIDER_ORDER=ollama
+NOVA_CHAT_PROVIDER=ollama
 NOVA_LOCAL_MODEL=qwen2.5:7b-instruct
 NOVA_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions
 ```
