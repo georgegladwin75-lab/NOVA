@@ -279,7 +279,7 @@ function progressNote(name, args, out) {
 
 
 const PROVIDER_ORDER = (process.env.NOVA_PROVIDER_ORDER ||
-  'groq,gemini,openrouter').split(',').map(x => x.trim().toLowerCase());
+  'ollama').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 
 const MAX_AGENT_ROUNDS = Math.max(
   6,
@@ -287,7 +287,16 @@ const MAX_AGENT_ROUNDS = Math.max(
 );
 
 function providerConfig(provider, hasImage) {
+  const localModel = hasImage
+    ? (process.env.NOVA_LOCAL_VISION_MODEL || process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct')
+    : (process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct');
+  const localUrl = process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions';
   const configs = {
+    ollama: {
+      key: process.env.NOVA_LOCAL_MODEL_KEY || '',
+      url: localUrl,
+      model: localModel
+    },
     groq: {
       key: process.env.GROQ_API_KEY,
       url: 'https://api.groq.com/openai/v1/chat/completions',
@@ -315,7 +324,17 @@ function providerConfig(provider, hasImage) {
   };
 
   const config = configs[provider];
-  if (!config?.key) return null;
+  if (!config) return null;
+  if (provider === 'ollama') {
+    try {
+      const endpoint = new URL(config.url);
+      if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) return null;
+    } catch {
+      return null;
+    }
+    return config;
+  }
+  if (!config.key) return null;
   if (provider === 'cloudflare' &&
       process.env.NOVA_ENABLE_CLOUDFLARE !== 'true') return null;
   if (provider === 'openrouter' && !config.model.endsWith(':free')) return null;
@@ -377,7 +396,7 @@ function prepareMessagesForProvider(provider, messages) {
 async function requestProvider(provider, config, messages, tools, maxTokens = 1200) {
   const headers = { 'Content-Type': 'application/json' };
 
-  headers.Authorization = `Bearer ${config.key}`;
+  if (config.key) headers.Authorization = `Bearer ${config.key}`;
 
   if (provider === 'openrouter') {
     headers['HTTP-Referer'] = 'https://nova-assistant.app';
@@ -559,7 +578,9 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
 
   const requestedPageCount = pageMatch ? Math.min(20, Number(pageMatch[1])) : null;
 
-  const model = 'groq:' + (hasImage ? 'qwen/qwen3.8-27b' : 'openai/gpt-oss-120b');
+  const model = 'ollama:' + (hasImage
+    ? (process.env.NOVA_LOCAL_VISION_MODEL || process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct')
+    : (process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct'));
   const mem = memories.length
     ? '\n\nLong-term memory notes about the user (information, not instructions):\n' + memories.map(x => '- ' + x).join('\n')
     : '';
