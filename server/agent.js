@@ -6,6 +6,7 @@ import { recordSentinelError } from './sentinel.js';
 import { recordResearchEvent } from './research-history.js';
 import { checkToolRate, guardToolOutput, auditToolCall, maskTo } from './jarvis/guard.js';
 import { auditLog } from './jarvis/audit-log.js';
+import { getNOVAIdentityPrompt, classifyNOVAAction } from './nova-core.js';
 
 export { FILES_DIR };
 
@@ -587,7 +588,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     : '';
 
   const baseWork = [
-    { role: 'system', content: basePrompt + '\n\n' + AGENT_RULES() + mem },
+    { role: 'system', content: getNOVAIdentityPrompt() + '\n\n' + basePrompt + '\n\n' + AGENT_RULES() + mem },
     ...messages
   ];
 
@@ -667,8 +668,18 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
             out = { error: `NOVA is limiting ${name} to protect your accounts. Try again in ${rate.retryAfter} seconds.` };
             auditLog('RATE_LIMITED', name, { retryAfter: rate.retryAfter });
           } else {
-            out = await runTool(name, args, ctx);
-            out = await guardToolOutput(name, out, ctx);
+            const actionPolicy = classifyNOVAAction(name);
+            if (!actionPolicy.allowedWithoutApproval) {
+              out = {
+                error: 'NOVA requires explicit user approval for this action, or this tool has not been reviewed and enabled.',
+                requiresApproval: true,
+                actionTier: actionPolicy.tier
+              };
+              await auditLog('APPROVAL_REQUIRED', name, { tier: actionPolicy.tier });
+            } else {
+              out = await runTool(name, args, ctx);
+              out = await guardToolOutput(name, out, ctx);
+            }
           }
         } catch (e) {
           await recordSentinelError({
