@@ -85,6 +85,9 @@ def main():
     parser.add_argument("--max-length", type=int, default=1024)
     parser.add_argument("--epochs", type=float, default=1.0)
     parser.add_argument("--resume-from-checkpoint", default=None)
+    parser.add_argument("--min-examples", type=int, default=100)
+    parser.add_argument("--allow-small-dataset", action="store_true",
+                        help="Override the 100-example safety guard for pipeline smoke tests only")
     args = parser.parse_args()
 
     if not torch.cuda.is_available():
@@ -99,6 +102,12 @@ def main():
     tokenizer.padding_side = "right"
 
     examples = read_examples(Path(args.data))
+    if len(examples) < args.min_examples and not args.allow_small_dataset:
+        raise SystemExit(
+            f"Refusing to train on only {len(examples)} examples. "
+            f"Add a reviewed dataset with at least {args.min_examples} examples, "
+            "or pass --allow-small-dataset for a non-production smoke test."
+        )
     features = build_features(examples, tokenizer, args.max_length)
     tokenized = Dataset.from_list(features)
 
