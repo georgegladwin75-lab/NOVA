@@ -9,7 +9,7 @@ This is the starting point for NOVA's own fine-tuned model. It does not replace 
 - Output: a LoRA adapter, not a newly pretrained foundation model.
 - Review the upstream model card and license before redistributing model weights or adapters.
 
-The starter chat data is only a smoke-test seed, not enough to produce a useful production assistant.
+The starter chat data and tool-call seed are only smoke-test material, not enough to produce a useful production assistant. The trainer requires at least 100 reviewed examples by default to prevent accidental training on a tiny dataset. `--allow-small-dataset` exists only for explicit pipeline smoke tests and must not be used for a release model.
 
 ## Supported training records
 
@@ -34,9 +34,9 @@ The validator checks tool schema names, JSON arguments, matching tool-call IDs, 
 1. Use a free GPU notebook if one is available; GPU availability and quota are not guaranteed.
 2. Clone the repository and install `training/requirements.txt`.
 3. Validate: `python training/validate_dataset.py training/data/starter.jsonl`.
-4. Train: `python training/train_qlora.py --data training/data/starter.jsonl --output ./nova-7b-adapter`.
+4. Do not train on the starter files. Build a reviewed `training/data/curated.jsonl` with at least 100 examples first; the trainer refuses smaller datasets by default. Then train: `python training/train_qlora.py --data training/data/curated.jsonl --output ./nova-7b-adapter`.
 5. Run the structural evaluation after training: `python training/evaluate_adapter.py --adapter ./nova-7b-adapter/adapter --data training/eval/tool-use.jsonl`. The script writes a JSON report and returns a non-zero exit code if any case fails.
-6. Review generated outputs manually and add adversarial tests for malformed arguments, prompt injection, privacy, and approval bypass before deployment. The current held-out set is only a smoke-test suite, not a release benchmark.
+6. Review generated outputs manually and add adversarial tests for malformed arguments, prompt injection, privacy, and approval bypass before deployment. The current held-out set is only a smoke-test suite, not a release benchmark. The 100-example training guard is a minimum workflow check, not a claim that 100 examples are enough for a capable assistant.
 7. Keep adapter artifacts outside Git; save checkpoints to durable storage.
 
 A free notebook can disconnect, run out of GPU quota, or lack sufficient VRAM. Always-on GPU inference hosting is generally not sustainably free.
