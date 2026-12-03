@@ -407,9 +407,6 @@ app.post('/api/chat', async (req, res) => {
     if (chatProvider === 'groq' && !process.env.GROQ_API_KEY) {
       return res.status(503).json({ error: 'GROQ_API_KEY is required when NOVA_CHAT_PROVIDER=groq' })
     }
-    if (chatProvider === 'ollama' && hasImage && !process.env.NOVA_LOCAL_VISION_MODEL) {
-      return res.status(503).json({ error: 'Set NOVA_LOCAL_VISION_MODEL to a vision-capable Ollama model to analyse images.' })
-    }
 
     const sensitiveMemoryPattern = /password|passcode|api.?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|phone.?number|email.?address|home.?address|precise.?location|aadhaar|passport/i
 
@@ -455,6 +452,10 @@ const safeWebResults = Array.isArray(webResults)
       ? webSearchStatus : 'not_requested'
 
     const hasImage = messages.some(m => Array.isArray(m.content))
+
+    if (chatProvider === 'ollama' && hasImage && !process.env.NOVA_LOCAL_VISION_MODEL) {
+      return res.status(503).json({ error: 'Set NOVA_LOCAL_VISION_MODEL to a vision-capable Ollama model to analyse images.' })
+    }
 
     const lastUserMessage = [...messages].reverse()
       .find(m => m.role === 'user')
@@ -627,7 +628,7 @@ Do not claim that text lyrics are an audio recording.`
 
     if (!response.ok) {
       console.error(
-        `${chatProvider} fallback failed:
+        `${chatProvider} fallback failed:`,
         response.status,
         data.error?.message || 'Unknown provider error'
       )
