@@ -81,12 +81,14 @@ Model weights are not the source of truth for changing facts. NOVA should retrie
 ### New NOVA core milestone
 - server/nova-core.js defines model-independent identity, data policy, autonomy defaults and fail-closed tool classification.
 - tests/nova-core.test.mjs tests these policy contracts.
-- The agent must inject the NOVA core identity into system context and enforce classification before tool execution; this scaffold is not a complete authorization system by itself.
+- The agent injects the NOVA core identity into system context and enforces a fail-closed tool classification before execution. Existing draft/phone proposal flows remain the user-confirmation path; this classification is an additional guard, not a replacement for endpoint-level authorization.
+- `server/nova-intelligence.js` classifies requests into general, reasoning, coding, research and vision profiles, and chooses a configured provider:model override.
+- `server/agent.js` uses that profile for its initial model selection and passes the selected model override to the provider adapter.
 
 ### Next milestones
 1. Wire the NOVA core prompt and action classification into the agent execution loop; preserve existing user-confirmation endpoints.
-2. Add a versioned dataset manifest and validator for licensed and reviewed synthetic examples.
-3. Add provider-neutral model adapter and model capability registry.
+2. Add a provider-neutral model adapter and runtime capability registry with real model capability checks.
+3. Add a versioned dataset manifest and validator for licensed and reviewed synthetic examples.
 4. Add agent plan objects, per-step permission checks, cancellation, idempotency and execution receipts.
 5. Add evaluation for factuality, tool correctness, injection resistance, approval bypass attempts and multilingual behavior.
 6. Integrate and benchmark the Android inference runtime on the target phone.
