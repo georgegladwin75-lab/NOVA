@@ -24,6 +24,18 @@ MLC LLM is an alternative, but its Android integration requires model conversion
 - `server/agent.js` performs tool orchestration on the Node server.
 - The existing server-side Ollama-compatible provider removes per-token AI-provider billing when the server can reach that model endpoint. It does not by itself provide phone-local inference.
 
+## Implemented first milestone: private GGUF model storage
+
+The Android app now registers a `NovaModelStore` Capacitor plugin. It can:
+- Open Android's system document picker for a `.gguf` file.
+- Copy the selected file into NOVA's app-private `files/models` directory.
+- Enforce a 12 GiB import ceiling and preserve a 100 MiB free-space reserve.
+- Calculate and display a SHA-256 fingerprint for the imported bytes. This is an integrity fingerprint only; it is not a publisher-signature or trusted-checksum verification.
+- List imported model files and delete them from private storage.
+- Report available storage and explicitly report that the inference runtime is not yet installed.
+
+The Settings screen exposes import, list, delete, and storage status. Imported model files are **not yet loadable for inference**. Chat still uses the server agent flow. Do not describe this milestone as on-device AI inference.
+
 ## Required architecture
 
 1. Add a small Capacitor plugin boundary for on-device model operations. Keep native runtime code behind this boundary; do not put model logic in React components.
