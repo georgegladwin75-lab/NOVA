@@ -40,6 +40,12 @@ const fallback = await probeNOVAOllamaRuntime({
 assert.equal(fallbackCalls, 2);
 assert.equal(fallback.modelAvailable, false);
 
+const wrongTag = await probeNOVAOllamaRuntime({
+  configuredModel: 'qwen2.5:14b-instruct',
+  fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ models: [{ name: 'qwen2.5:7b-instruct' }] }) })
+});
+assert.equal(wrongTag.modelAvailable, false, 'a different model tag must not count as installed');
+
 const unknown = await probeNOVAOllamaRuntime({
   configuredModel: 'model-a',
   fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ unexpected: [] }) })
