@@ -153,10 +153,15 @@ def main():
     parser.add_argument("--report", default="evaluation-results/nova-eval.json")
     parser.add_argument("--max-new-tokens", type=int, default=256)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--validate-data", action="store_true")
     args = parser.parse_args()
 
     if args.self_test:
         self_test()
+        return 0
+    if args.validate_data:
+        cases = load_cases(Path(args.data))
+        print(f"Validated {len(cases)} NOVA evaluation cases.")
         return 0
     if not args.adapter:
         parser.error("--adapter is required unless --self-test is used")
