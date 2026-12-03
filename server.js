@@ -400,7 +400,7 @@ app.get('/api/model/status', async (req, res) => {
       ? payload.data.map(item => String(item?.id || '')).filter(Boolean)
       : [];
     const configuredModel = process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct';
-    const modelAvailable = models.length === 0 || models.includes(configuredModel);
+    const modelAvailable = models.length > 0 ? models.includes(configuredModel) : null;
 
     return res.json({
       provider,
