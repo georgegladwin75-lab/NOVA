@@ -29,6 +29,7 @@ import {
   cancelDraft,
   FILES_DIR,
 } from './server/agent.js'
+import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import {
   googleConfigured,
   googleConnected,
