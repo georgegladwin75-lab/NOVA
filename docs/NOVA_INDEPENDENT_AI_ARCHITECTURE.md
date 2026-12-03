@@ -1,0 +1,106 @@
+# NOVA — Independent AI and Agent Architecture
+
+**Selected direction:** Hybrid model development; public/licensed plus reviewed synthetic training data; approval-based autonomy.
+
+## Product definition
+
+NOVA is the AI system being built. It is not a wrapper whose identity is a third-party model. Its application-owned identity, orchestration, tool permissions, memory boundaries, retrieval, evaluation, and agent workflow must remain independent of whichever foundation model is selected.
+
+A foundation model such as Qwen may temporarily provide language generation and reasoning. It is a replaceable model backend, not NOVA's identity. Do not describe a renamed or prompted third-party checkpoint as a newly trained NOVA foundation model.
+
+## System layers
+
+1. **NOVA Core** — stable identity, system policy, model routing, request lifecycle, capability registry and safety boundaries.
+2. **NOVA Intelligence** — replaceable model adapters, structured reasoning interfaces, planning, response validation and evaluation.
+3. **NOVA Agent Runtime** — task plans, bounded execution loops, tool schemas, progress, retries, cancellation and verified completion.
+4. **NOVA Knowledge** — retrieval, citations, document parsing, embeddings, source provenance and user-controlled memory.
+5. **NOVA Model Lab** — dataset manifests, synthetic-data review, training recipes, evaluation suites, model cards and versioned checkpoints.
+6. **NOVA Interfaces** — Android app, voice, notifications and authenticated phone/server communication.
+
+The app and agent runtime own permissions. A model may propose an action but cannot grant itself permission.
+
+## Autonomy and approval contract
+
+| Action class | Default behavior |
+|---|---|
+| Read-only research and local analysis | May run within configured limits |
+| Local draft or generated file | May prepare; show the result |
+| Email, SMS, WhatsApp or other outbound communication | Draft only; explicit user approval before sending |
+| Sensitive phone/device action | Prepare a proposal; explicit user confirmation |
+| Purchase, payment, publishing, deletion, account/security changes | Never execute without explicit approval and a dedicated permissioned tool |
+| Unknown or newly added tool | Deny by default until reviewed and classified |
+
+Approval must be bound to the exact action, target and payload shown to the user. A webpage, email, document, model response, or tool output cannot act as user approval. Record approval and execution result in the audit log. Support cancellation and expiry.
+
+## Model strategy: hybrid
+
+- Begin with existing open-weight models as temporary inference backends and development baselines.
+- Define a stable NOVA model-adapter interface so model providers can be replaced without rewriting the agent.
+- Build NOVA-specific datasets, task formats, evaluation benchmarks, orchestration and training recipes.
+- Fine-tune/adapt a permitted foundation model only after dataset and license review.
+- Version NOVA checkpoints separately from their upstream base model; publish a model card identifying the base, changes, data sources, limitations and evaluation.
+- A future independently pretrained NOVA foundation model is a separate research milestone, not an implied result of this hybrid phase.
+
+## Training-data policy
+
+Allowed candidates:
+- Public datasets whose terms permit the intended use.
+- Properly licensed datasets with license and attribution recorded.
+- Synthetic examples generated from documented task specifications and reviewed before inclusion.
+
+Not allowed:
+- User conversations, personal files, phone contents, private account data, credentials, or private connected-app content.
+- Unreviewed synthetic output treated as fact.
+- Scraped content with unknown or incompatible rights.
+- Evaluation/test examples copied into training data.
+
+Every training example should carry:
+- Stable example ID and dataset version.
+- Source type (public_licensed or synthetic).
+- Source URL or synthetic-generation specification.
+- License and attribution where applicable.
+- Retrieval/generation date.
+- Review status and reviewer.
+- Quality, safety and contamination checks.
+- Split assignment (train, validation, or test).
+
+Synthetic data is not automatically correct or rights-cleared. It must be checked for factuality, duplicates, unsafe instructions, bias and benchmark leakage. Keep a clean held-out evaluation set.
+
+## Accuracy and knowledge
+
+Model weights are not the source of truth for changing facts. NOVA should retrieve current evidence for time-sensitive questions, retain exact source URLs, distinguish discovered results from pages actually read, and say when evidence is insufficient. Critical actions and factual claims should be independently validated where possible.
+
+## Implementation status and sequence
+
+### Existing foundation in the repository
+- Multi-provider chat/agent code and tool orchestration.
+- Existing tool rate limits, untrusted-content scanning and audit logging.
+- Draft/proposal flows for outbound messages and phone actions.
+- Ollama/local model route and Android GGUF storage/download work are separate infrastructure milestones.
+
+### New NOVA core milestone
+- server/nova-core.js defines model-independent identity, data policy, autonomy defaults and fail-closed tool classification.
+- tests/nova-core.test.mjs tests these policy contracts.
+- The agent must inject the NOVA core identity into system context and enforce classification before tool execution; this scaffold is not a complete authorization system by itself.
+
+### Next milestones
+1. Wire the NOVA core prompt and action classification into the agent execution loop; preserve existing user-confirmation endpoints.
+2. Add a versioned dataset manifest and validator for licensed and reviewed synthetic examples.
+3. Add provider-neutral model adapter and model capability registry.
+4. Add agent plan objects, per-step permission checks, cancellation, idempotency and execution receipts.
+5. Add evaluation for factuality, tool correctness, injection resistance, approval bypass attempts and multilingual behavior.
+6. Integrate and benchmark the Android inference runtime on the target phone.
+7. Train/adapt a NOVA checkpoint only after the data and evaluation pipeline is ready.
+
+## Honest capability labels
+
+Use distinct states in the app and documentation:
+- **Configured** — settings exist.
+- **Connected** — endpoint responds.
+- **Model available** — requested model is listed by the runtime.
+- **Loaded** — model is resident and ready.
+- **Inference tested** — a real prompt completed successfully.
+- **Agent tested** — tool selection and guarded execution passed tests.
+- **Training complete** — a versioned checkpoint was produced and evaluated.
+
+Never promote one state to another without evidence.
