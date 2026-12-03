@@ -82,3 +82,10 @@ A small phone model may not reliably perform tool calling. Test the exact model/
 ## Immediate next engineering task
 
 Integrate a supported llama.cpp Android runtime behind a Capacitor plugin, beginning with model metadata inspection and explicit load/unload/status operations. Do not implement remote networking or claim full JARVIS-like autonomy until local inference, memory behavior, and tool execution are independently tested.
+
+
+## Runtime implementation reference
+
+Use the upstream [llama.cpp Android guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md) and its `examples/llama.android` project as the primary integration reference. The upstream guide documents GGUF metadata parsing, model loading from app-private storage, and token streaming through Kotlin Flow. It also documents a Termux route for device-side CLI experiments. These are implementation references, not evidence that NOVA's runtime is already integrated.
+
+For the production NOVA app, adapt the inference engine behind a Capacitor plugin and foreground service rather than shipping a separate demo UI. Pin an upstream llama.cpp revision, record its license, and build only the `arm64-v8a` ABI currently configured by this project. Avoid global CPU architecture flags; use upstream runtime feature detection and supported Android build options. Validate the NDK/CMake output in CI before wiring the native library into the APK.
