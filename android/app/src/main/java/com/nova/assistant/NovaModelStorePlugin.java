@@ -19,6 +19,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -238,6 +239,12 @@ public class NovaModelStorePlugin extends Plugin {
                 }
                 if (cancelDownload.get()) throw new DownloadCancelledException();
                 if (downloaded < 500L * 1024L * 1024L) throw new IllegalStateException("Downloaded file is unexpectedly small; refusing to install it.");
+                byte[] magic = new byte[4];
+                try (FileInputStream verifyInput = new FileInputStream(temporary)) {
+                    if (verifyInput.read(magic) != 4 || magic[0] != 'G' || magic[1] != 'G' || magic[2] != 'U' || magic[3] != 'F') {
+                        throw new IllegalStateException("Downloaded file does not have a valid GGUF header.");
+                    }
+                }
                 String id = "nova-" + UUID.randomUUID().toString() + ".gguf";
                 File destination = new File(directory, id);
                 if (!temporary.renameTo(destination)) throw new IllegalStateException("Could not finish installing the downloaded model.");
