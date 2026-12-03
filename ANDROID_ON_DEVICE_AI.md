@@ -15,8 +15,8 @@ Use Google's LiteRT-LM Android Kotlin API as the first native-runtime evaluation
 
 - Google documents `com.google.ai.edge.litertlm:litertlm-android` and model files stored in app-private storage, outside the APK.
 - Engine initialization and generation must run on a dedicated background executor. Engine and Conversation lifecycle must be serialized and closed exactly once.
-- The basic Android integration documented by Android Developers is text chat. Its Android skill explicitly excludes image/audio input, tool calling and NPU backends. Therefore it is not, by itself, a drop-in replacement for NOVA's server-side agent.
-- Google ADK Kotlin documents a LiteRT-LM backend with tool support. Evaluate it separately before selecting the full agent integration; do not claim that ordinary LiteRT-LM text generation can execute NOVA tools.
+- The basic Android integration skill is text-chat focused and excludes image/audio input, tool calling and NPU backends. However, the current LiteRT-LM Kotlin API separately documents manual/automatic tool calling. This makes a native tool bridge technically possible, but tool execution must remain permission-checked by NOVA.
+- Google ADK Kotlin provides a LiteRT-LM backend and a runnable Android example with tool calling. Evaluate both direct LiteRT-LM tool APIs and ADK Kotlin before selecting the integration; do not assume arbitrary models support tool calling.
 
 ## Required implementation phases
 
@@ -39,5 +39,6 @@ Use Google's LiteRT-LM Android Kotlin API as the first native-runtime evaluation
 
 - Android LiteRT-LM guide: https://developers.google.com/edge/litert-lm/android
 - Android LiteRT-LM integration skill and lifecycle guidance: https://developer.android.com/agents/skills/device-ai/litert/litert-lm/skill
-- Google ADK Kotlin on-device LiteRT-LM backend and tool support: https://github.com/google/adk-kotlin
+- Google ADK Kotlin on-device LiteRT-LM backend and Android tool-calling example: https://github.com/google/adk-kotlin
+- LiteRT-LM Kotlin API manual tool-calling guide: https://github.com/google-ai-edge/LiteRT-LM/blob/main/docs/api/kotlin/getting_started.md
 - llama.cpp Android implementation reference: https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
