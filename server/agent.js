@@ -9,6 +9,7 @@ import { auditLog } from './jarvis/audit-log.js';
 import { getNOVAIdentityPrompt, classifyNOVAAction } from './nova-core.js';
 import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
 import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
+import { requestNOVAChatCompletion } from './nova-model-adapter.js';
 
 export { FILES_DIR };
 
@@ -358,87 +359,14 @@ function providerConfig(provider, hasImage, preferredModel = '') {
 }
 
 
-function prepareMessagesForProvider(provider, messages) {
-  return messages.map(message => {
-    if (!message || typeof message !== 'object' || Array.isArray(message)) {
-      return message;
-    }
-
-    const copy = { ...message };
-
-    if (copy.content === null || copy.content === undefined) {
-      copy.content = '';
-    }
-
-    if (Array.isArray(copy.tool_calls)) {
-      copy.tool_calls = copy.tool_calls.map(tc => {
-        const call = { ...tc };
-
-        if (provider !== 'gemini') {
-          delete call.extra_content;
-          delete call.reasoning_details;
-        }
-
-        if (call.function && typeof call.function === 'object') {
-          call.function = { ...call.function };
-
-          if (typeof call.function.arguments !== 'string') {
-            call.function.arguments = JSON.stringify(
-              call.function.arguments ?? {}
-            );
-          }
-        }
-
-        return call;
-      });
-    }
-
-    if (provider !== 'gemini') {
-      delete copy.reasoning_details;
-      delete copy.extra_content;
-    }
-
-    return copy;
-  });
-}
-
 async function requestProvider(provider, config, messages, tools, maxTokens = 1200) {
-  const headers = { 'Content-Type': 'application/json' };
-
-  if (config.key) headers.Authorization = `Bearer ${config.key}`;
-
-  if (provider === 'openrouter') {
-    headers['HTTP-Referer'] = 'https://nova-assistant.app';
-    headers['X-OpenRouter-Title'] = 'NOVA Assistant';
-  }
-
-  const body = {
-    model: config.model,
-    messages: prepareMessagesForProvider(provider, messages),
-    temperature: 0.5,
-    max_tokens: maxTokens,
-    ...(tools?.length ? { tools, tool_choice: 'auto' } : {})
-  };
-
-  const r = await fetch(config.url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(40000)
+  return requestNOVAChatCompletion({
+    provider,
+    config,
+    messages,
+    tools,
+    maxTokens
   });
-
-  const raw = await r.text();
-  let data = {};
-  try {
-    data = JSON.parse(raw);
-  } catch {}
-
-  return {
-    ok: r.ok,
-    status: r.status,
-    data,
-    raw: raw.slice(0, 2500)
-  };
 }
 
 async function callModel(preferred, messages, hasImage, allTools, handoffMessages = messages, maxTokens = 1200) {
