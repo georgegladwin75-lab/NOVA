@@ -51,3 +51,7 @@ Fine-tuning does not grant permissions or execute phone actions. The existing NO
 - The fake tool fixture tests only data validation; it does not prove that the model can call NOVA's real tools.
 - The custom `nova` provider hook is dormant until a compatible HTTPS endpoint, model ID, and server-side API key are configured.
 - No hosted 7B inference endpoint is included. Keep the existing provider fallback active until a real adapter has been trained, evaluated, deployed, and tested against NOVA's live tool registry.
+
+## Google Colab notebook
+
+Open [`NOVA_7B_QLoRA_Training.ipynb`](./NOVA_7B_QLoRA_Training.ipynb) in Google Colab to check for a GPU, mount Google Drive for checkpoints, install dependencies, validate your reviewed `curated.jsonl`, run QLoRA, and execute the held-out structural evaluation. Upload the reviewed dataset to `MyDrive/NOVA-training/curated.jsonl` first. The notebook does not guarantee free GPU availability, and it does not deploy a model endpoint. Read [`DATASET_CURATION.md`](./DATASET_CURATION.md) before preparing data.
