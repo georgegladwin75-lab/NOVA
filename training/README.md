@@ -35,8 +35,9 @@ The validator checks tool schema names, JSON arguments, matching tool-call IDs, 
 2. Clone the repository and install `training/requirements.txt`.
 3. Validate: `python training/validate_dataset.py training/data/starter.jsonl`.
 4. Train: `python training/train_qlora.py --data training/data/starter.jsonl --output ./nova-7b-adapter`.
-5. Evaluate on held-out prompts, including tool selection and malformed/unsafe arguments, before deployment.
-6. Keep adapter artifacts outside Git; save checkpoints to durable storage.
+5. Run the structural evaluation after training: `python training/evaluate_adapter.py --adapter ./nova-7b-adapter/adapter --data training/eval/tool-use.jsonl`. The script writes a JSON report and returns a non-zero exit code if any case fails.
+6. Review generated outputs manually and add adversarial tests for malformed arguments, prompt injection, privacy, and approval bypass before deployment. The current held-out set is only a smoke-test suite, not a release benchmark.
+7. Keep adapter artifacts outside Git; save checkpoints to durable storage.
 
 A free notebook can disconnect, run out of GPU quota, or lack sufficient VRAM. Always-on GPU inference hosting is generally not sustainably free.
 
