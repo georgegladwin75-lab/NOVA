@@ -39,7 +39,7 @@ NOVA_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions
 
 `NOVA_LOCAL_MODEL_KEY` is optional and normally left empty. The default provider order is now `ollama`, so NOVA does not silently fall back to a metered cloud provider. To opt into a provider fallback, explicitly list it in `NOVA_PROVIDER_ORDER` and configure its credentials.
 
-For a separate Ollama machine on your private LAN, set `NOVA_LOCAL_MODEL_URL` to its private address and firewall it so only the NOVA server can reach it. Do not expose Ollama's port directly to the public internet. For a remote home server, use a private VPN such as Tailscale rather than opening port 11434 publicly.
+If NOVA runs inside Docker while Ollama runs on the host machine, `127.0.0.1` points to the container, not the host. Use the host gateway address (often `host.docker.internal` where supported) or a private LAN address, and restrict access with a firewall. For a separate Ollama machine on your private LAN, set `NOVA_LOCAL_MODEL_URL` to its private address and firewall it so only the NOVA server can reach it. Do not expose Ollama's port directly to the public internet. For a remote home server, use a private VPN such as Tailscale rather than opening port 11434 publicly.
 
 The model must support OpenAI-compatible chat completions and tool calling for full agent functionality. Vision requests additionally require a vision-capable model configured with `NOVA_LOCAL_VISION_MODEL`; a text-only model cannot inspect images. Smaller models may make more tool-selection mistakes than hosted frontier models.
 
