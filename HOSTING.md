@@ -45,6 +45,28 @@ The model must support OpenAI-compatible chat completions and tool calling for f
 
 If NOVA is hosted in a cloud container and Ollama runs on your home PC, the home PC must remain powered on and reachable over the private network. The phone does not need to run the model itself.
 
+## Using an Android phone as the local model host (experimental)
+
+NOVA's server can connect to an OpenAI-compatible inference server running on an Android phone. This is a way to avoid provider API billing, but it is not yet a native NOVA on-device runtime: the phone must run a separate inference server and remain awake/reachable while requests are processed.
+
+For a Realme GT 6 with 16 GB RAM, start with a small quantized instruct model (for example, a 3B-class Q4 model) and measure memory use, speed and temperature before attempting a 7B model. A 7B Q4 model may fit in memory in some conditions, but Android, the NOVA app and background services also need RAM; performance and thermal throttling are not guaranteed.
+
+The inference server must expose OpenAI-compatible endpoints, including `POST /v1/chat/completions` and preferably `GET /v1/models`, and support tool/function calling for full NOVA agent mode. Configure the server to require an API key, then set:
+
+```env
+NOVA_CHAT_PROVIDER=ollama
+NOVA_PROVIDER_ORDER=ollama
+NOVA_LOCAL_MODEL_URL=http://PHONE_PRIVATE_IP:PORT/v1/chat/completions
+NOVA_LOCAL_MODEL_KEY=YOUR_LOCAL_SERVER_KEY
+NOVA_LOCAL_MODEL=YOUR_MODEL_ALIAS
+```
+
+Despite the provider name `ollama`, the endpoint can be another OpenAI-compatible local runtime such as llama.cpp server. Replace the example IP, port, key and model alias with the values from the phone's inference server. The phone and NOVA backend must be able to reach each other over the same private network or a private VPN. A cloud-hosted backend cannot reach a phone's private LAN address directly. Do not expose the inference port to the public internet; use a private VPN and authentication.
+
+Check connectivity with the authenticated `GET /api/model/status` endpoint. It reports reachability and any model IDs returned by the local server; it does not prove tool calling works. Test an actual NOVA agent request before relying on it. Image input needs a separate vision-capable model and is not enabled by this text-model setup.
+
+This phone-hosted route is experimental. It has not yet been tested on the Realme GT 6, and this repository does not yet include an Android-native inference runtime or a downloadable model.
+
 ## Settings that matter
 - `NOVA_TOKEN` must be set on the server and entered in the app (Settings > Access token).
 - `STORAGE_DIR` is where files and data live (Docker image sets /data).
