@@ -8,6 +8,7 @@ import { checkToolRate, guardToolOutput, auditToolCall, maskTo } from './jarvis/
 import { auditLog } from './jarvis/audit-log.js';
 import { getNOVAIdentityPrompt, classifyNOVAAction } from './nova-core.js';
 import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
+import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
 
 export { FILES_DIR };
 
@@ -605,6 +606,8 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
   };
 
   const tools = await getTools();
+  const registeredToolNames = tools.map(tool => tool?.function?.name).filter(Boolean);
+  const executionPlans = [];
   let final = null, used = model, currentModel = model;
 
   for (let i = 0; i < MAX_AGENT_ROUNDS && final === null; i++) {
@@ -647,9 +650,17 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
         tool_calls: message.tool_calls
       }];
 
+      const plan = createNOVAExecutionPlan({
+        goal: latestUserText,
+        proposedCalls: message.tool_calls,
+        registeredToolNames
+      });
+      executionPlans.push(plan);
+
       for (const tc of message.tool_calls) {
-        const name = tc.function.name;
-        let args = {}, out;
+        const step = plan.steps.find(item => item.toolCallId === String(tc.id || ''));
+        const name = String(tc?.function?.name || '');
+        let args = step?.args || {}, out;
 
         const stages = {
           web_search: ['searching', 'NOVA is searching for information.'],
@@ -666,33 +677,55 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
           onProgress({ stage: stage[0], message: stage[1] });
         } catch {}
 
-        try {
-          args = JSON.parse(tc.function.arguments || '{}');
-          const rate = checkToolRate(name);
-          if (!rate.allowed) {
-            out = { error: `NOVA is limiting ${name} to protect your accounts. Try again in ${rate.retryAfter} seconds.` };
-            auditLog('RATE_LIMITED', name, { retryAfter: rate.retryAfter });
-          } else {
-            const actionPolicy = classifyNOVAAction(name);
-            if (!actionPolicy.allowedWithoutApproval) {
-              out = {
-                error: 'NOVA requires explicit user approval for this action, or this tool has not been reviewed and enabled.',
-                requiresApproval: true,
-                actionTier: actionPolicy.tier
-              };
-              await auditLog('APPROVAL_REQUIRED', name, { tier: actionPolicy.tier });
-            } else {
-              out = await runTool(name, args, ctx);
-              out = await guardToolOutput(name, out, ctx);
-            }
+        if (!step) {
+          out = {
+            error: 'NOVA limits each execution plan to 8 tool steps. Remaining proposed steps were not executed.',
+            requiresApproval: false
+          };
+        } else if (step.status === 'blocked') {
+          out = {
+            error: step.blockedReason || 'This proposed action is blocked by NOVA policy.',
+            requiresApproval: step.tier === 'high-impact' || step.tier === 'unknown',
+            actionTier: step.tier
+          };
+          if (out.requiresApproval) {
+            await auditLog('APPROVAL_REQUIRED', name, { tier: step.tier });
           }
-        } catch (e) {
-          await recordSentinelError({
-            source: 'tool',
-            operation: name,
-            error: e
-          });
-          out = { error: String(e.message), requestedUrl: String(args?.url || '') };
+        } else {
+          let planStep = plan;
+          try {
+            planStep = transitionNOVAPlanStep(planStep, step.id, 'running');
+            Object.assign(plan, planStep);
+            const rate = checkToolRate(name);
+            if (!rate.allowed) {
+              out = { error: `NOVA is limiting ${name} to protect your accounts. Try again in ${rate.retryAfter} seconds.` };
+              auditLog('RATE_LIMITED', name, { retryAfter: rate.retryAfter });
+            } else {
+              const actionPolicy = classifyNOVAAction(name);
+              if (!actionPolicy.allowedWithoutApproval) {
+                out = {
+                  error: 'NOVA requires explicit user approval for this action, or this tool has not been reviewed and enabled.',
+                  requiresApproval: true,
+                  actionTier: actionPolicy.tier
+                };
+                await auditLog('APPROVAL_REQUIRED', name, { tier: actionPolicy.tier });
+              } else {
+                out = await runTool(name, args, ctx);
+                out = await guardToolOutput(name, out, ctx);
+              }
+            }
+          } catch (e) {
+            await recordSentinelError({
+              source: 'tool',
+              operation: name,
+              error: e
+            });
+            out = { error: String(e.message), requestedUrl: String(args?.url || '') };
+          }
+
+          const nextStatus = out?.requiresApproval ? 'blocked' : out?.error ? 'failed' : 'succeeded';
+          const updatedPlan = transitionNOVAPlanStep(plan, step.id, nextStatus, out?.error || 'Tool completed');
+          Object.assign(plan, updatedPlan);
         }
 
         await rememberResearch(name, out, args, ctx);
@@ -805,6 +838,12 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     reply: replyText, model: used,
     taskStatus: completed && researchComplete ? 'completed' : 'incomplete',
     progress: ctx.progress.slice(-12),
+    plans: executionPlans.map(plan => ({
+      version: plan.version,
+      status: plan.status,
+      truncated: plan.truncated,
+      steps: plan.steps.map(step => ({ id: step.id, description: step.description, status: step.status, tier: step.tier, detail: step.detail || step.blockedReason || '' }))
+    })),
     cards: ctx.cards, files: ctx.files,
     drafts: ctx.drafts, actions: ctx.actions
   };
