@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 
-TOOL_CALL_RE = re.compile(r"<tool_call>\\s*(.*?)\\s*</tool_call>", re.DOTALL)
+TOOL_CALL_RE = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.DOTALL)
 
 
 def parse_tool_calls(text):
@@ -140,7 +140,7 @@ def evaluate(adapter, data, report, max_new_tokens):
         "results": results,
     }
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    report.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Structural tool-use score: {passed_count}/{len(results)} ({summary['accuracy']:.1%})")
     print(f"Report: {report}")
     return 0 if passed_count == len(results) else 1
