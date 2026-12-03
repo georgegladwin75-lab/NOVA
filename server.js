@@ -362,60 +362,36 @@ app.get('/api/status', (req, res) => {
   res.json({ online: true })
 })
 
-// Reports whether the configured local OpenAI-compatible model endpoint is reachable.
-// This endpoint never returns API keys or raw upstream error bodies.
+// Authenticated runtime discovery; capability claims remain unknown until separately tested.
 app.get('/api/model/status', async (req, res) => {
   const provider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase();
   if (provider !== 'ollama') {
-    return res.json({ provider, local: false, configured: true, message: 'Local inference is not selected.' });
+    return res.json({
+      provider,
+      local: false,
+      configured: true,
+      runtimeVerified: false,
+      capabilities: { toolCalling: 'unknown', vision: 'unknown', contextLength: 'unknown' },
+      message: 'Local inference is not selected.'
+    });
   }
 
   try {
-    const configuredUrl = new URL(
-      process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions'
-    );
-    if (!['http:', 'https:'].includes(configuredUrl.protocol) ||
-        configuredUrl.username || configuredUrl.password || configuredUrl.hash) {
-      return res.status(500).json({ provider, local: true, reachable: false, error: 'Invalid local model endpoint configuration.' });
-    }
-
-    configuredUrl.pathname = configuredUrl.pathname.replace(/\\/chat\\/completions\\/?$/, '/models');
-    configuredUrl.search = '';
-    const headers = {};
-    if (process.env.NOVA_LOCAL_MODEL_KEY) {
-      headers.Authorization = 'Bearer ' + process.env.NOVA_LOCAL_MODEL_KEY;
-    }
-
-    const response = await fetch(configuredUrl, {
-      method: 'GET',
-      headers,
-      signal: AbortSignal.timeout(5000)
+    const status = await probeNOVAOllamaRuntime({
+      chatCompletionsUrl: process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions',
+      configuredModel: process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct',
+      apiKey: process.env.NOVA_LOCAL_MODEL_KEY || '',
+      timeoutMs: 5000
     });
-    if (!response.ok) {
-      return res.status(503).json({ provider, local: true, reachable: false, error: 'Local model endpoint returned an error.' });
-    }
-
-    const payload = await response.json().catch(() => ({}));
-    const models = Array.isArray(payload.data)
-      ? payload.data.map(item => String(item?.id || '')).filter(Boolean)
-      : [];
-    const configuredModel = process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct';
-    const modelAvailable = models.length > 0 ? models.includes(configuredModel) : null;
-
-    return res.json({
-      provider,
-      local: true,
-      reachable: true,
-      configuredModel,
-      modelAvailable,
-      availableModels: models.slice(0, 20)
-    });
+    return res.status(status.reachable ? 200 : 503).json(status);
   } catch {
-    return res.status(503).json({
-      provider,
+    return res.status(500).json({
+      provider: 'ollama',
       local: true,
       reachable: false,
-      error: 'Cannot reach the configured local model endpoint.'
+      modelAvailable: null,
+      modelsKnown: false,
+      error: 'Invalid local model endpoint configuration.'
     });
   }
 });
