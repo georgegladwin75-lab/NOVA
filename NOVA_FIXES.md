@@ -9,6 +9,7 @@
 - The old system prompt is unchanged. It moved to a constant (`BASE_SYSTEM_PROMPT`) so chat and agent share it.
 
 - `GET /api/model/status` checks whether the configured local OpenAI-compatible model endpoint responds and reports model IDs when available. It does not expose credentials or prove tool calling works.
+- NOVA Settings now displays local model connectivity and includes a manual **Check local model** action.
 - `HOSTING.md` now documents an experimental Android phone-hosted inference route. This requires a separate OpenAI-compatible runtime on the phone and private network/VPN connectivity; native Android model execution is not yet integrated or tested.
 **Agent mode (server/agent.js, server/tools.js, route `/api/agent`)**
 - NOVA now defaults to a self-hosted Ollama endpoint (`http://127.0.0.1:11434/v1/chat/completions`) with `qwen2.5:7b-instruct`; this needs no AI-provider API key and does not incur per-token provider billing. Configure `NOVA_LOCAL_MODEL_URL` and `NOVA_LOCAL_MODEL` as needed. Image requests require an explicitly configured vision model (`NOVA_LOCAL_VISION_MODEL`). Cloud providers are opt-in through `NOVA_PROVIDER_ORDER` and their own credentials.
