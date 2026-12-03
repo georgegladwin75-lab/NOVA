@@ -85,8 +85,8 @@ export async function probeNOVAOllamaRuntime({
       };
     }
     lastStatus = result.status;
+    reachable = true;
     if (result.ok) {
-      reachable = true;
       models = extractModels(result.payload);
       if (models !== null) break;
     } else if (!result.unsupported) {
