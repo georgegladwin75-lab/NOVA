@@ -682,7 +682,11 @@ app.post('/api/memory/extract', async (req, res) => {
       return res.status(400).json({ actions: [] })
     }
 
-    if (!process.env.GROQ_API_KEY) {
+    const memoryProvider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase()
+    if (memoryProvider === 'groq' && !process.env.GROQ_API_KEY) {
+      return res.status(503).json({ actions: [] })
+    }
+    if (!['ollama', 'groq'].includes(memoryProvider)) {
       return res.status(503).json({ actions: [] })
     }
 
@@ -694,16 +698,24 @@ app.post('/api/memory/extract', async (req, res) => {
       m.content.trim() && !blocked.test(m.content)
     )
 
+    const memoryUrl = memoryProvider === 'groq'
+      ? 'https://api.groq.com/openai/v1/chat/completions'
+      : (process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions')
+    const memoryApiKey = memoryProvider === 'groq'
+      ? process.env.GROQ_API_KEY
+      : process.env.NOVA_LOCAL_MODEL_KEY
+    const memoryHeaders = { 'Content-Type': 'application/json' }
+    if (memoryApiKey) memoryHeaders.Authorization = 'Bearer ' + memoryApiKey
+
     const response = await fetch(
-      'https://api.groq.com/openai/v1/chat/completions',
+      memoryUrl,
       {
         method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + process.env.GROQ_API_KEY,
-          'Content-Type': 'application/json'
-        },
+        headers: memoryHeaders,
         body: JSON.stringify({
-          model: 'openai/gpt-oss-120b',
+          model: memoryProvider === 'groq'
+            ? (process.env.GROQ_MODEL || 'openai/gpt-oss-120b')
+            : (process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct'),
           messages: [
             {
               role: 'system',
