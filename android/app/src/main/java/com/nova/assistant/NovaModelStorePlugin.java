@@ -5,6 +5,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.StatFs;
 import android.provider.OpenableColumns;
+import android.content.SharedPreferences;
 
 import androidx.activity.result.ActivityResult;
 
@@ -66,7 +67,7 @@ public class NovaModelStorePlugin extends Plugin {
                 if (!file.isFile() || !file.getName().toLowerCase(Locale.ROOT).endsWith(".gguf")) continue;
                 JSObject model = new JSObject();
                 model.put("id", file.getName());
-                model.put("name", displayName(file.getName()));
+                model.put("name", getStoredDisplayName(file.getName()));
                 model.put("sizeBytes", file.length());
                 model.put("modifiedAt", file.lastModified());
                 models.put(model);
@@ -150,6 +151,8 @@ public class NovaModelStorePlugin extends Plugin {
 
             StringBuilder hash = new StringBuilder();
             for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value));
+            getContext().getSharedPreferences("nova_model_store", 0)
+                    .edit().putString(id, originalName).apply();
 
             JSObject model = new JSObject();
             model.put("id", id);
@@ -182,6 +185,7 @@ public class NovaModelStorePlugin extends Plugin {
                 call.reject("Could not delete that model.");
                 return;
             }
+            getContext().getSharedPreferences("nova_model_store", 0).edit().remove(id).apply();
             JSObject result = new JSObject();
             result.put("deleted", true);
             call.resolve(result);
@@ -211,7 +215,8 @@ public class NovaModelStorePlugin extends Plugin {
         return null;
     }
 
-    private String displayName(String id) {
-        return id.startsWith("nova-") ? "Imported GGUF model" : id;
+    private String getStoredDisplayName(String id) {
+        SharedPreferences preferences = getContext().getSharedPreferences("nova_model_store", 0);
+        return preferences.getString(id, "Imported GGUF model");
     }
 }
