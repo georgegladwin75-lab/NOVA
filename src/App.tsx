@@ -174,6 +174,10 @@ export default function App() {
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [localModelStatus, setLocalModelStatus] = useState<{
+    provider?: string; local?: boolean; reachable?: boolean; configuredModel?: string;
+    modelAvailable?: boolean | null; availableModels?: string[]; message?: string; error?: string;
+  } | null>(null)
   const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
   const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
     microphone: 'prompt',
@@ -903,6 +907,16 @@ window.speechSynthesis?.cancel?.()
     }
   }
 
+  async function refreshLocalModelStatus() {
+    try {
+      const response = await apiFetch('/api/model/status', { method: 'GET', cache: 'no-store' }, 7000)
+      const payload = await response.json().catch(() => ({}))
+      setLocalModelStatus(payload)
+    } catch {
+      setLocalModelStatus({ local: true, reachable: false, error: 'Could not check the local model. Confirm the server version and network connection.' })
+    }
+  }
+
   async function refreshGoogle() {
     try {
       const response = await apiFetch('/api/google/status')
@@ -935,7 +949,10 @@ window.speechSynthesis?.cancel?.()
   }
 
   useEffect(() => {
-    if (showSettings) void refreshGoogle()
+    if (showSettings) {
+      void refreshGoogle()
+      void refreshLocalModelStatus()
+    }
   }, [showSettings])
 
   function toggleMute() {
@@ -1181,8 +1198,22 @@ window.speechSynthesis?.cancel?.()
           </div>
           <div className="settings-mode">
             <div className="mode-option mode-active">
-              <strong>Online · Groq</strong>
-              <span>Cloud AI, search and image understanding</span>
+              <strong>Self-hosted · Local model</strong>
+              <span>No paid AI-provider API key. The inference server must be reachable by NOVA's backend.</span>
+              <p>
+                {localModelStatus === null
+                  ? 'Checking local model...'
+                  : !localModelStatus.local
+                    ? (localModelStatus.message || 'Local inference is not selected.')
+                    : !localModelStatus.reachable
+                      ? (localModelStatus.error || 'Local model endpoint is offline.')
+                      : localModelStatus.modelAvailable === false
+                        ? 'Endpoint connected, but the configured model was not found.'
+                        : localModelStatus.modelAvailable === null
+                          ? 'Endpoint connected. Model list is not available from this runtime.'
+                          : `Connected · ${localModelStatus.configuredModel || 'local model'}`}
+              </p>
+              <button type="button" onClick={() => void refreshLocalModelStatus()}>Check local model</button>
             </div>
           </div>
 
