@@ -79,7 +79,7 @@ The app screen now follows the ROSE design from your video, renamed NOVA.
 
 1. Server: `npm install` then `npm run setup:server` (installs server/ extras: pdfkit, docx, exceljs, pptxgenjs, nodemailer, sharp).
    On a host, use build command: `npm install && npm --prefix server install`.
-2. Copy `.env.example` to `.env`, fill in GROQ_API_KEY and a long random NOVA_TOKEN (add the other keys you use).
+2. Copy `.env.example` to `.env` and set a long random NOVA_TOKEN. For no paid AI-provider tokens, install Ollama and pull `qwen2.5:7b-instruct`; the server defaults to `NOVA_PROVIDER_ORDER=ollama` and `NOVA_LOCAL_MODEL=qwen2.5:7b-instruct`. See HOSTING.md for details. GROQ_API_KEY is optional and is not needed for local Ollama inference.
 3. `npm start`.
 4. In the app: Settings > Access token > paste the same NOVA_TOKEN > Save.
 5. package-lock.json is untouched on purpose (server extras live in server/package.json), so `npm ci` in CI still works.
