@@ -20,6 +20,11 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.UUID;
@@ -28,6 +33,13 @@ import java.util.UUID;
 public class NovaModelStorePlugin extends Plugin {
     private static final long MAX_MODEL_BYTES = 12L * 1024L * 1024L * 1024L;
     private static final long STORAGE_RESERVE_BYTES = 100L * 1024L * 1024L;
+    private static final long MAX_RECOMMENDED_MODEL_BYTES = 2L * 1024L * 1024L * 1024L;
+    private static final String RECOMMENDED_MODEL_URL =
+            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
+    private static final String RECOMMENDED_MODEL_NAME = "Qwen2.5-1.5B-Instruct Q4_K_M";
+    private static final ExecutorService DOWNLOAD_EXECUTOR = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean cancelDownload = new AtomicBoolean(false);
+    private final AtomicBoolean downloadActive = new AtomicBoolean(false);
 
     private File modelDirectory() {
         return new File(getContext().getFilesDir(), "models");
@@ -168,6 +180,139 @@ public class NovaModelStorePlugin extends Plugin {
         } finally {
             if (temporary != null && temporary.exists()) temporary.delete();
         }
+    }
+
+    @PluginMethod
+    public void downloadRecommendedModel(PluginCall call) {
+        if (!downloadActive.compareAndSet(false, true)) {
+            call.reject("A model download is already running.");
+            return;
+        }
+        cancelDownload.set(false);
+        call.setKeepAlive(true);
+        DOWNLOAD_EXECUTOR.execute(() -> {
+            File temporary = null;
+            try {
+                File directory = modelDirectory();
+                if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Could not prepare private model storage.");
+                StatFs stats = new StatFs(directory.getAbsolutePath());
+                long available = stats.getAvailableBytes();
+                if (available <= STORAGE_RESERVE_BYTES + 800L * 1024L * 1024L) {
+                    throw new IllegalStateException("Not enough free storage. Keep at least 100 MB free after downloading the model.");
+                }
+                temporary = File.createTempFile("nova-qwen-download-", ".part", directory);
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                long downloaded = 0L;
+                long total = -1L;
+                byte[] buffer = new byte[128 * 1024];
+                HttpURLConnection connection = openModelConnection(RECOMMENDED_MODEL_URL);
+                try {
+                    int responseCode = connection.getResponseCode();
+                    if (responseCode < 200 || responseCode >= 300) throw new IllegalStateException("Model host returned HTTP " + responseCode + ".");
+                    total = connection.getContentLengthLong();
+                    if (total > MAX_RECOMMENDED_MODEL_BYTES || (total > 0 && total + STORAGE_RESERVE_BYTES > available)) {
+                        throw new IllegalStateException("The model is larger than the safe download limit or available storage.");
+                    }
+                    try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(temporary)) {
+                        int count;
+                        while ((count = input.read(buffer)) != -1) {
+                            if (cancelDownload.get()) throw new DownloadCancelledException();
+                            downloaded += count;
+                            if (downloaded > MAX_RECOMMENDED_MODEL_BYTES || downloaded + STORAGE_RESERVE_BYTES > available) {
+                                throw new IllegalStateException("Download exceeded the safe storage limit.");
+                            }
+                            digest.update(buffer, 0, count);
+                            output.write(buffer, 0, count);
+                            if (total > 0) {
+                                JSObject progress = new JSObject();
+                                progress.put("downloadedBytes", downloaded);
+                                progress.put("totalBytes", total);
+                                progress.put("percent", Math.min(100, (downloaded * 100.0) / total));
+                                notifyListeners("modelDownloadProgress", progress);
+                            }
+                        }
+                        output.getFD().sync();
+                    }
+                } finally {
+                    connection.disconnect();
+                }
+                if (cancelDownload.get()) throw new DownloadCancelledException();
+                if (downloaded < 500L * 1024L * 1024L) throw new IllegalStateException("Downloaded file is unexpectedly small; refusing to install it.");
+                String id = "nova-" + UUID.randomUUID().toString() + ".gguf";
+                File destination = new File(directory, id);
+                if (!temporary.renameTo(destination)) throw new IllegalStateException("Could not finish installing the downloaded model.");
+                temporary = null;
+                StringBuilder hash = new StringBuilder();
+                for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value));
+                getContext().getSharedPreferences("nova_model_store", 0).edit().putString(id, RECOMMENDED_MODEL_NAME + ".gguf").apply();
+                JSObject model = new JSObject();
+                model.put("id", id);
+                model.put("name", RECOMMENDED_MODEL_NAME + ".gguf");
+                model.put("sizeBytes", downloaded);
+                model.put("sha256", hash.toString());
+                model.put("source", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF");
+                model.put("license", "Apache-2.0");
+                model.put("publisherChecksumVerified", false);
+                JSObject result = new JSObject();
+                result.put("cancelled", false);
+                result.put("model", model);
+                call.resolve(result);
+            } catch (DownloadCancelledException cancelled) {
+                JSObject result = new JSObject();
+                result.put("cancelled", true);
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Model download failed: " + error.getMessage(), error);
+            } finally {
+                if (temporary != null && temporary.exists()) temporary.delete();
+                downloadActive.set(false);
+                JSObject finished = new JSObject();
+                finished.put("active", false);
+                notifyListeners("modelDownloadFinished", finished);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void cancelModelDownload(PluginCall call) {
+        cancelDownload.set(true);
+        JSObject result = new JSObject();
+        result.put("cancelling", downloadActive.get());
+        call.resolve(result);
+    }
+
+    private HttpURLConnection openModelConnection(String initialUrl) throws Exception {
+        URL current = new URL(initialUrl);
+        for (int redirects = 0; redirects <= 5; redirects++) {
+            if (!"https".equalsIgnoreCase(current.getProtocol()) || !isTrustedModelHost(current.getHost())) {
+                throw new IllegalStateException("Model download redirected to an untrusted host.");
+            }
+            HttpURLConnection connection = (HttpURLConnection) current.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(20000);
+            connection.setReadTimeout(30000);
+            connection.setRequestProperty("User-Agent", "NOVA-Android/1.0");
+            int status = connection.getResponseCode();
+            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                String location = connection.getHeaderField("Location");
+                connection.disconnect();
+                if (location == null || redirects == 5) throw new IllegalStateException("Model host returned an invalid redirect.");
+                current = new URL(current, location);
+                continue;
+            }
+            return connection;
+        }
+        throw new IllegalStateException("Too many model download redirects.");
+    }
+
+    private boolean isTrustedModelHost(String host) {
+        String normalized = host == null ? "" : host.toLowerCase(Locale.ROOT);
+        return normalized.equals("huggingface.co") || normalized.endsWith(".huggingface.co") ||
+                normalized.equals("hf.co") || normalized.endsWith(".hf.co");
+    }
+
+    private static final class DownloadCancelledException extends Exception {
+        private static final long serialVersionUID = 1L;
     }
 
     @PluginMethod
