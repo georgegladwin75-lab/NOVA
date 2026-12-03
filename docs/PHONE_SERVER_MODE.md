@@ -21,7 +21,7 @@ This is a target architecture, not a completed feature.
 The Android model-store plugin now includes an in-app download path for the official Qwen `Qwen2.5-1.5B-Instruct-GGUF` repository's `qwen2.5-1.5b-instruct-q4_k_m.gguf` file.
 
 - The Settings screen offers a one-tap download, progress updates, cancellation, and the existing private model list/delete controls.
-- The downloader uses HTTPS, follows only a limited number of redirects to Hugging Face-controlled hosts, enforces a 2 GiB maximum, checks free storage, writes to a temporary file, calculates SHA-256, and renames the completed file into app-private storage.
+- The downloader uses HTTPS, follows only a limited number of redirects to Hugging Face-controlled hosts, enforces a 2 GiB maximum, checks free storage, writes to a temporary file, checks the GGUF magic header, calculates SHA-256, and renames the completed file into app-private storage.
 - The model card lists Apache-2.0. The calculated SHA-256 is a local fingerprint only: the current downloader does **not** compare it with a trusted publisher checksum or signature, so it explicitly reports `publisherChecksumVerified=false`.
 - The download runs while the app's plugin call is alive; it is not a resumable Android background download service. A process death or network interruption can require starting again.
 - This downloads model weights only. It does not install llama.cpp, load the model, run inference, or make the phone-hosted server operational.
