@@ -1108,11 +1108,15 @@ app.post('/api/agent', async (req, res) => {
       return res.status(400).json({ error: 'Invalid messages' });
     }
 
+    const configuredProviders = (process.env.NOVA_PROVIDER_ORDER || 'ollama')
+      .split(',').map(provider => provider.trim().toLowerCase()).filter(Boolean);
     const providerAvailable = Boolean(
-      process.env.GROQ_API_KEY ||
-      process.env.GEMINI_API_KEY ||
-      process.env.OPENROUTER_API_KEY ||
-      (process.env.NOVA_ENABLE_CLOUDFLARE === 'true' &&
+      configuredProviders.includes('ollama') ||
+      (configuredProviders.includes('groq') && process.env.GROQ_API_KEY) ||
+      (configuredProviders.includes('gemini') && process.env.GEMINI_API_KEY) ||
+      (configuredProviders.includes('openrouter') && process.env.OPENROUTER_API_KEY) ||
+      (configuredProviders.includes('cloudflare') &&
+        process.env.NOVA_ENABLE_CLOUDFLARE === 'true' &&
         process.env.CLOUDFLARE_API_TOKEN &&
         process.env.CLOUDFLARE_ACCOUNT_ID)
     );
