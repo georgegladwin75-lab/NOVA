@@ -55,3 +55,7 @@ Fine-tuning does not grant permissions or execute phone actions. The existing NO
 ## Google Colab notebook
 
 Open [`NOVA_7B_QLoRA_Training.ipynb`](./NOVA_7B_QLoRA_Training.ipynb) in Google Colab to check for a GPU, mount Google Drive for checkpoints, install dependencies, validate your reviewed `curated.jsonl`, run QLoRA, and execute the held-out structural evaluation. Upload the reviewed dataset to `MyDrive/NOVA-training/curated.jsonl` first. The notebook does not guarantee free GPU availability, and it does not deploy a model endpoint. Read [`DATASET_CURATION.md`](./DATASET_CURATION.md) before preparing data.
+
+## Public-data-only policy
+
+NOVA's training corpus must not include the owner's personal data, private chats, files, account information, or personal identifiers. See [`PUBLIC_DATA_SOURCES.md`](./PUBLIC_DATA_SOURCES.md) for candidate open sources and important per-dataset license caveats. Validate provenance with `python training/validate_public_corpus.py PATH.jsonl`, then validate the exported chat data with `python training/validate_dataset.py PATH.jsonl`. The provenance validator is a metadata check, not a fact-checker or legal approval. Do not assume that all content on a public platform is licensed for training.
