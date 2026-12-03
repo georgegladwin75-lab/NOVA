@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._:-]{5,127}$")
 ALLOWED_LICENSES = {
-    "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0",
+    "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-2.5", "CC-BY-SA-3.0", "CC-BY-SA-4.0",
     "ODC-BY-1.0", "PDDL-1.0",
 }
 STATUSES = {"reviewed", "needs_review", "rejected"}
