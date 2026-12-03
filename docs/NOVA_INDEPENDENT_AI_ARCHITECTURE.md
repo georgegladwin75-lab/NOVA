@@ -85,10 +85,11 @@ Model weights are not the source of truth for changing facts. NOVA should retrie
 - `server/nova-intelligence.js` classifies requests into general, reasoning, coding, research and vision profiles, and chooses a configured provider:model override.
 - `server/agent.js` uses that profile for its initial model selection and passes the selected model override to the provider adapter.
 - `server/nova-agent-engine.js` creates bounded execution plans from proposed tool calls (maximum 8 per model response), checks each tool against the live registered tool list and NOVA Core classification, and tracks pending/running/succeeded/failed/blocked states. Unknown, unregistered, malformed, and approval-required steps are blocked before execution.
+- `server/nova-model-adapter.js` centralizes non-streaming OpenAI-compatible chat-completion transport, message normalization, optional local authentication and normalized responses. Its capability inventory is explicitly unverified metadata, not proof of model capability.
 - `server/agent.js` records plan summaries in its response and still applies the existing rate limit, tool argument validation, output guard and audit path before permitted tools run. The plan is an execution ledger, not a separate model or a permission grant.
 
 ### Next milestones
-1. Add a provider-neutral model adapter and runtime capability registry with real model capability checks.
+1. Add live provider/model discovery and runtime capability probes (tool calling, vision, context limits, streaming) with safe timeouts and cached status.
 2. Extend agent plans with cancellation, idempotency, durable execution receipts and explicit approval binding to exact action payloads.
 3. Add a versioned dataset manifest and validator for licensed and reviewed synthetic examples.
 4. Add evaluation for factuality, tool correctness, injection resistance, approval bypass attempts and multilingual behavior.
