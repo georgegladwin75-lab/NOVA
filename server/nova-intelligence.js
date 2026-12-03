@@ -58,11 +58,11 @@ export function selectNOVAIntelligenceProfile({
   let profile = 'general';
 
   if (hasImage) profile = 'vision';
-  else if (/\\b(code|coding|program|debug|typescript|javascript|python|java|kotlin|sql|stack trace|build error)\\b/i.test(text)) {
+  else if (/\b(code|coding|program|debug|typescript|javascript|python|java|kotlin|sql|stack trace|build error)\b/i.test(text)) {
     profile = 'coding';
-  } else if (/\\b(research|latest|current|compare sources|verify|fact.check|find sources|web search)\\b/i.test(text)) {
+  } else if (/\b(research|latest|current|compare sources|verify|fact.check|find sources|web search)\b/i.test(text)) {
     profile = 'research';
-  } else if (/\\b(plan|strategy|architecture|design|analyse|analyze|reason|step by step|complex|multi.step)\\b/i.test(text)) {
+  } else if (/\b(plan|strategy|architecture|design|analyse|analyze|reason|step by step|complex|multi.step)\b/i.test(text)) {
     profile = 'reasoning';
   }
 
