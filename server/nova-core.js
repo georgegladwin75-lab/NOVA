@@ -54,9 +54,8 @@ const READ_ONLY_TOOLS = new Set([
 ]);
 const PREPARATION_TOOLS = new Set(['draft_message', 'propose_phone_action']);
 const LOCAL_OUTPUT_TOOLS = new Set([
-  'create_pdf', 'create_docx', 'create_excel', 'create_powerpoint',
-  'create_text', 'create_csv', 'create_json', 'create_html',
-  'create_image', 'create_audio', 'generate_image'
+  'create_text_file', 'create_pdf', 'create_docx', 'create_xlsx',
+  'create_pptx', 'create_chart', 'generate_image', 'create_audio'
 ]);
 const HIGH_IMPACT_PATTERNS = [
   /send/i, /publish/i, /post_message/i, /purchase/i, /checkout/i,
