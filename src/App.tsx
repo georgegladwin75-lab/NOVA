@@ -1,5 +1,6 @@
 import { createId } from './core/createId'
 import { apiFetch, getApiToken, setApiToken } from './services/api'
+import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, type NovaStoredModel } from './services/onDeviceModels'
 import {
   type AgentAction,
   type AgentCard,
@@ -178,6 +179,13 @@ export default function App() {
     provider?: string; local?: boolean; reachable?: boolean; configuredModel?: string;
     modelAvailable?: boolean | null; availableModels?: string[]; message?: string; error?: string;
   } | null>(null)
+  const [onDeviceModelStatus, setOnDeviceModelStatus] = useState<{
+    storageAvailable: boolean; availableBytes: number; modelCount: number;
+    runtimeAvailable: boolean; runtime: string; message: string;
+  } | null>(null)
+  const [onDeviceModels, setOnDeviceModels] = useState<NovaStoredModel[]>([])
+  const [modelStoreMessage, setModelStoreMessage] = useState('')
+  const [modelStoreBusy, setModelStoreBusy] = useState(false)
   const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
   const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
     microphone: 'prompt',
@@ -917,6 +925,52 @@ window.speechSynthesis?.cancel?.()
     }
   }
 
+  async function refreshOnDeviceModels() {
+    try {
+      const [status, models] = await Promise.all([
+        getOnDeviceModelStatus(),
+        listOnDeviceModels(),
+      ])
+      setOnDeviceModelStatus(status)
+      setOnDeviceModels(models)
+    } catch (error) {
+      setModelStoreMessage(error instanceof Error ? error.message : 'Could not read on-device model storage.')
+    }
+  }
+
+  async function importOnDeviceModelFile() {
+    setModelStoreBusy(true)
+    setModelStoreMessage('')
+    try {
+      const result = await importOnDeviceModel()
+      if (result.cancelled) {
+        setModelStoreMessage('Import cancelled.')
+      } else if (result.model) {
+        setModelStoreMessage(`Imported ${result.model.name}. SHA-256: ${result.model.sha256 || 'not available'}`)
+      }
+      await refreshOnDeviceModels()
+    } catch (error) {
+      setModelStoreMessage(error instanceof Error ? error.message : 'Model import failed.')
+    } finally {
+      setModelStoreBusy(false)
+    }
+  }
+
+  async function removeOnDeviceModel(model: NovaStoredModel) {
+    if (!window.confirm(`Delete ${model.name} from this phone? This cannot be undone.`)) return
+    setModelStoreBusy(true)
+    setModelStoreMessage('')
+    try {
+      await deleteOnDeviceModel(model.id)
+      setModelStoreMessage('Model deleted from this phone.')
+      await refreshOnDeviceModels()
+    } catch (error) {
+      setModelStoreMessage(error instanceof Error ? error.message : 'Could not delete the model.')
+    } finally {
+      setModelStoreBusy(false)
+    }
+  }
+
   async function refreshGoogle() {
     try {
       const response = await apiFetch('/api/google/status')
@@ -952,6 +1006,7 @@ window.speechSynthesis?.cancel?.()
     if (showSettings) {
       void refreshGoogle()
       void refreshLocalModelStatus()
+      void refreshOnDeviceModels()
     }
   }, [showSettings])
 
@@ -1214,6 +1269,36 @@ window.speechSynthesis?.cancel?.()
                           : `Connected · ${localModelStatus.configuredModel || 'local model'}`}
               </p>
               <button type="button" onClick={() => void refreshLocalModelStatus()}>Check local model</button>
+            </div>
+          </div>
+          <div className="settings-mode">
+            <div className="mode-option">
+              <strong>On-device model storage</strong>
+              <span>Import GGUF model files into NOVA's private storage on this phone. Files stay on this device.</span>
+              <p>
+                {onDeviceModelStatus === null
+                  ? 'Checking phone storage...'
+                  : onDeviceModelStatus.storageAvailable
+                    ? `${onDeviceModelStatus.modelCount} model(s) stored · ${(onDeviceModelStatus.availableBytes / (1024 ** 3)).toFixed(1)} GB free`
+                    : onDeviceModelStatus.message}
+              </p>
+              <p>
+                {onDeviceModelStatus?.runtimeAvailable
+                  ? 'On-device inference runtime is ready.'
+                  : 'Inference engine is not installed yet. Imported models are stored only; they cannot generate replies yet.'}
+              </p>
+              <button type="button" onClick={() => void importOnDeviceModelFile()} disabled={modelStoreBusy}>
+                {modelStoreBusy ? 'Please wait...' : 'Import GGUF model'}
+              </button>
+              <button type="button" onClick={() => void refreshOnDeviceModels()} disabled={modelStoreBusy}>Refresh models</button>
+              {onDeviceModels.map(model => (
+                <div className="settings-token" key={model.id}>
+                  <label>{model.name}</label>
+                  <p>{(model.sizeBytes / (1024 ** 3)).toFixed(2)} GB · Stored privately on this phone</p>
+                  <button type="button" onClick={() => void removeOnDeviceModel(model)} disabled={modelStoreBusy}>Delete model</button>
+                </div>
+              ))}
+              {modelStoreMessage && <p>{modelStoreMessage}</p>}
             </div>
           </div>
 
