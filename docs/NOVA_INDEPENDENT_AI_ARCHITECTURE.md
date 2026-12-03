@@ -84,15 +84,16 @@ Model weights are not the source of truth for changing facts. NOVA should retrie
 - The agent injects the NOVA core identity into system context and enforces a fail-closed tool classification before execution. Existing draft/phone proposal flows remain the user-confirmation path; this classification is an additional guard, not a replacement for endpoint-level authorization.
 - `server/nova-intelligence.js` classifies requests into general, reasoning, coding, research and vision profiles, and chooses a configured provider:model override.
 - `server/agent.js` uses that profile for its initial model selection and passes the selected model override to the provider adapter.
+- `server/nova-agent-engine.js` creates bounded execution plans from proposed tool calls (maximum 8 per model response), checks each tool against the live registered tool list and NOVA Core classification, and tracks pending/running/succeeded/failed/blocked states. Unknown, unregistered, malformed, and approval-required steps are blocked before execution.
+- `server/agent.js` records plan summaries in its response and still applies the existing rate limit, tool argument validation, output guard and audit path before permitted tools run. The plan is an execution ledger, not a separate model or a permission grant.
 
 ### Next milestones
-1. Wire the NOVA core prompt and action classification into the agent execution loop; preserve existing user-confirmation endpoints.
-2. Add a provider-neutral model adapter and runtime capability registry with real model capability checks.
+1. Add a provider-neutral model adapter and runtime capability registry with real model capability checks.
+2. Extend agent plans with cancellation, idempotency, durable execution receipts and explicit approval binding to exact action payloads.
 3. Add a versioned dataset manifest and validator for licensed and reviewed synthetic examples.
-4. Add agent plan objects, per-step permission checks, cancellation, idempotency and execution receipts.
-5. Add evaluation for factuality, tool correctness, injection resistance, approval bypass attempts and multilingual behavior.
-6. Integrate and benchmark the Android inference runtime on the target phone.
-7. Train/adapt a NOVA checkpoint only after the data and evaluation pipeline is ready.
+4. Add evaluation for factuality, tool correctness, injection resistance, approval bypass attempts and multilingual behavior.
+5. Integrate and benchmark the Android inference runtime on the target phone.
+6. Train/adapt a NOVA checkpoint only after the data and evaluation pipeline is ready.
 
 ## Honest capability labels
 
