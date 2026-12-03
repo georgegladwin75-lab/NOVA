@@ -27,7 +27,7 @@ Tool interaction:
 
 The validator checks tool schema names, JSON arguments, matching tool-call IDs, message order, and likely credential leaks. The trainer creates a separate assistant-only target for each assistant turn, so it can learn both the structured tool-call turn and the final response. It uses the tokenizer's chat template with the supplied tool schemas.
 
-`training/data/tool-format-smoke.jsonl` uses a deliberately fake `demo_lookup` function to test the data format only. It is not a real NOVA tool and must not be treated as one. Before adding real examples, derive tool names and schemas from the actual server registry and review their arguments and outputs. Never invent tool names or schemas.
+`training/data/tool-format-smoke.jsonl` uses a deliberately fake `demo_lookup` function to test the data format only. It is not a real NOVA tool. `training/data/nova-tools-seed.jsonl` adds a few synthetic examples using names and parameter schemas copied from the current server registry (`get_weather`, `web_search`, `propose_phone_action`, and `create_text_file`). The tool outputs are illustrative fixtures, not live results. These few records are only a format/behavior seed, not a capable training corpus. Before expanding them, derive tool names and schemas from the actual server registry and review their arguments and outputs. Never invent tool names or schemas.
 
 ## Free-budget workflow
 
