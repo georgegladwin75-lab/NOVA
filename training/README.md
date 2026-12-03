@@ -40,7 +40,7 @@ The validator checks tool schema names, JSON arguments, matching tool-call IDs, 
 
 A free notebook can disconnect, run out of GPU quota, or lack sufficient VRAM. Always-on GPU inference hosting is generally not sustainably free.
 
-## Safety boundary
+## Evaluation harness\n\n`training/evaluate_adapter.py` loads a saved PEFT adapter, runs the held-out cases in `training/eval/tool-use.jsonl`, and checks the generated Qwen-style `<tool_call>` blocks for the expected tool and required argument values. It also tests that a simple general-knowledge question does not trigger a tool. Run `python training/evaluate_adapter.py --self-test` to test the parser without downloading a model or using a GPU. GitHub Actions validates the evaluation data and parser; it does not train or score the model. A passing structural score does not prove that tool outputs are true, that a generated action is authorized, or that the model is safe. The server must continue validating every tool call and requiring confirmation for sensitive actions.\n\n## Safety boundary
 
 Fine-tuning does not grant permissions or execute phone actions. The existing NOVA server tool registry, Android bridge, authentication, rate limits, and approval gates remain authoritative. Model-generated tool requests must be validated by trusted application code. Sensitive actions must continue to require user approval. Do not train on personal information, private conversations, credentials, API keys, or data you lack rights to use.
 
