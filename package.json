@@ -10,7 +10,9 @@
     "start": "node server.js",
     "setup:server": "npm --prefix server install",
     "test:security": "node tests/jarvis-unit.mjs",
-    "test:nova-core": "node tests/nova-core.test.mjs"
+    "test:nova-core": "node tests/nova-core.test.mjs",
+    "test:nova-intelligence": "node tests/nova-intelligence.test.mjs",
+    "test:nova": "npm run test:nova-core && npm run test:nova-intelligence"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
