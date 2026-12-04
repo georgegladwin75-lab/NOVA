@@ -1294,3 +1294,23 @@ footer {
 .camera-panel p { font-size: 0.82rem; margin: 6px 0 0; opacity: 0.85; }
 .settings-token { display: grid; gap: 6px; margin: 12px 0; }
 .settings-token input { padding: 8px; background: #04060b; color: inherit; border: 1px solid rgba(0, 220, 255, 0.35); }
+
+
+.nova-knowledge-shell {
+  position: relative; z-index: 26; margin: 8px; padding: 12px;
+  max-height: 65vh; overflow-y: auto;
+  border: 1px solid rgba(120, 160, 255, 0.25);
+  background: rgba(2, 9, 16, 0.97);
+}
+.nova-claim-review { max-height: 55vh; overflow-y: auto; }
+.nova-claim-review .activity-item p { overflow-wrap: anywhere; }
+.nova-claim-review a { color: #91caff; overflow-wrap: anywhere; }
+.nova-claim-review label {
+  display: block; margin: 8px 0 4px; color: #aab8d5; font-size: 12px;
+}
+.nova-claim-review select, .nova-claim-review textarea {
+  display: block; box-sizing: border-box; width: 100%; margin: 4px 0 10px;
+  padding: 9px; border: 1px solid rgba(120, 160, 255, 0.3);
+  border-radius: 8px; color: #e8f1ff; background: #101b2b; font: inherit;
+}
+.nova-claim-review button { margin: 6px 6px 6px 0; }
