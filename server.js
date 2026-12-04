@@ -819,9 +819,9 @@ app.post('/api/memory/extract', async (req, res) => {
 
     const blocked = /(password|passcode|api[_ -]?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|address|phone|email|precise.?location|aadhaar|passport)/i
     const containsSensitiveData = value => blocked.test(value) ||
-      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(value) ||
-      /(?:\\+?\\d[\\d .()-]{8,}\\d)/.test(value) ||
-      /\\b\\d{12}\\b/.test(value)
+      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(value) ||
+      /(?:\+?\d[\d .()-]{8,}\d)/.test(value) ||
+      /\b\d{12}\b/.test(value)
 
     const safeMessages = messages.filter(message => !containsSensitiveData(message))
 
