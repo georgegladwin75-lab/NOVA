@@ -3,10 +3,6 @@ const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const PHONE_PATTERN = /(?:\+?\d[\d .()-]{8,}\d)/;
 const LONG_ID_PATTERN = /\b\d{12}\b/;
 
-/**
- * Conservative heuristic only. It reduces obvious accidental collection but
- * cannot reliably detect every sensitive fact or identifier.
- */
 export function containsSensitiveMemoryData(value) {
   if (typeof value !== 'string') return true;
   return SENSITIVE_TERMS.test(value) ||
@@ -15,11 +11,19 @@ export function containsSensitiveMemoryData(value) {
     LONG_ID_PATTERN.test(value);
 }
 
-export function memoryCloudConsentRequired(provider) {
-  return provider === 'groq';
+export function memoryCloudConsentRequired(provider, endpoint) {
+  if (provider === 'groq') return true;
+  if (provider !== 'ollama') return true;
+  try {
+    const url = new URL(endpoint || 'http://127.0.0.1:11434/v1/chat/completions');
+    const host = url.hostname.toLowerCase();
+    return !['localhost', '127.0.0.1', '::1'].includes(host);
+  } catch {
+    return true;
+  }
 }
 
-export function canProcessMemoryExtraction({ provider, cloudConsent }) {
+export function canProcessMemoryExtraction({ provider, endpoint, cloudConsent }) {
   if (!['ollama', 'groq'].includes(provider)) return false;
-  return !memoryCloudConsentRequired(provider) || cloudConsent === true;
+  return !memoryCloudConsentRequired(provider, endpoint) || cloudConsent === true;
 }
