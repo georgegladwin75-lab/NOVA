@@ -31,25 +31,34 @@ function clean(value, max) {
 function normalizeClaim(value) {
   return clean(value, MAX_CLAIM)
     .replace(/^UNVERIFIED CANDIDATE CLAIM \(machine-extracted; not fact-checked\):\s*/i, '')
-    .replace(/^[\"']|[\"']$/g, '').replace(/\s+/g, ' ').toLowerCase();
+    .replace(/^["']|["']$/g, '').replace(/\s+/g, ' ').toLowerCase();
+}
+
+function validReview(review) {
+  return !!review && /^[0-9a-f-]{36}$/i.test(review.reviewId || '') &&
+    typeof review.claim === 'string' && review.claim.length >= 20 && review.claim.length <= MAX_CLAIM &&
+    validSource(review.source) &&
+    ['supports', 'contradicts'].includes(review.verdict) &&
+    typeof review.rationale === 'string' && review.rationale.length >= 15 && review.rationale.length <= MAX_RATIONALE &&
+    typeof review.reviewedBy === 'string' && review.reviewedBy.length > 0 && review.reviewedBy.length <= MAX_REVIEWER &&
+    Number.isFinite(Date.parse(review.reviewedAt));
 }
 
 function validStoredEvent(event) {
   if (event?.type === 'review') {
-    const review = event.review;
-    return !!review && /^[0-9a-f-]{36}$/i.test(review.reviewId || '') &&
-      typeof review.claim === 'string' && review.claim.length >= 20 && review.claim.length <= MAX_CLAIM &&
-      validSource(review.source) &&
-      ['supports', 'contradicts'].includes(review.verdict) &&
-      typeof review.rationale === 'string' && review.rationale.length >= 15 && review.rationale.length <= MAX_RATIONALE &&
-      typeof review.reviewedBy === 'string' && review.reviewedBy.length > 0 && review.reviewedBy.length <= MAX_REVIEWER &&
-      Number.isFinite(Date.parse(review.reviewedAt)) &&
-      Number.isFinite(Date.parse(event.recordedAt));
+    return validReview(event.review) && Number.isFinite(Date.parse(event.recordedAt));
   }
   if (event?.type === 'revoke') {
     return /^[0-9a-f-]{36}$/i.test(event.reviewId || '') &&
       typeof event.revokedBy === 'string' && event.revokedBy.length > 0 && event.revokedBy.length <= MAX_REVIEWER &&
       Number.isFinite(Date.parse(event.revokedAt));
+  }
+  if (event?.type === 'supersede') {
+    return /^[0-9a-f-]{36}$/i.test(event.reviewId || '') &&
+      /^[0-9a-f-]{36}$/i.test(event.replacementReviewId || '') &&
+      event.reviewId !== event.replacementReviewId &&
+      typeof event.supersededBy === 'string' && event.supersededBy.length > 0 && event.supersededBy.length <= MAX_REVIEWER &&
+      Number.isFinite(Date.parse(event.supersededAt));
   }
   return false;
 }
@@ -98,12 +107,12 @@ function activeFrom(events) {
   const active = new Map();
   for (const event of events) {
     if (event.type === 'review') active.set(event.review.reviewId, event.review);
-    if (event.type === 'revoke') active.delete(event.reviewId);
+    if (event.type === 'revoke' || event.type === 'supersede') active.delete(event.reviewId);
   }
   return [...active.values()];
 }
 
-export async function appendNOVAReviewedKnowledge(input) {
+function buildReview(input) {
   const review = {
     reviewId: crypto.randomUUID(),
     claim: normalizeClaim(input?.claim),
@@ -113,19 +122,60 @@ export async function appendNOVAReviewedKnowledge(input) {
     reviewedBy: clean(input?.reviewedBy, MAX_REVIEWER),
     reviewedAt: clean(input?.reviewedAt, 40)
   };
-  if (review.claim.length < 20 || !validSource(review.source) ||
-      !['supports', 'contradicts'].includes(review.verdict) ||
-      review.rationale.length < 15 || !review.reviewedBy ||
-      !Number.isFinite(Date.parse(review.reviewedAt))) {
+  if (!validReview(review)) {
     const error = new Error('invalid_review_record');
     error.status = 400;
     throw error;
   }
+  return review;
+}
+
+export async function appendNOVAReviewedKnowledge(input) {
+  const review = buildReview(input);
   return enqueue(async () => {
     const journal = await readJournal();
     journal.events.push({ type: 'review', recordedAt: new Date().toISOString(), review });
     await writeJournal(journal);
     return { ...review };
+  });
+}
+
+/**
+ * Append a replacement assessment and a supersede event atomically.
+ * The original record remains in the journal and is excluded from active reuse.
+ */
+export async function correctNOVAReviewedKnowledge(reviewId, input) {
+  const id = clean(reviewId, 80);
+  const by = clean(input?.reviewedBy, MAX_REVIEWER);
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !by) {
+    const error = new Error('invalid_correction');
+    error.status = 400;
+    throw error;
+  }
+  return enqueue(async () => {
+    const journal = await readJournal();
+    const original = activeFrom(journal.events).find(item => item.reviewId === id);
+    if (!original) {
+      const error = new Error('review_not_found');
+      error.status = 404;
+      throw error;
+    }
+    const replacement = buildReview({
+      claim: original.claim,
+      source: original.source,
+      verdict: input?.verdict,
+      rationale: input?.rationale,
+      reviewedBy: by,
+      reviewedAt: input?.reviewedAt
+    });
+    const now = new Date().toISOString();
+    journal.events.push(
+      { type: 'review', recordedAt: now, review: replacement },
+      { type: 'supersede', reviewId: id, replacementReviewId: replacement.reviewId,
+        supersededBy: by, supersededAt: now }
+    );
+    await writeJournal(journal);
+    return { ...replacement, supersedes: id };
   });
 }
 
@@ -159,10 +209,15 @@ export async function listNOVAReviewedKnowledge({ includeRevoked = false } = {})
   if (!includeRevoked) return activeFrom(journal.events);
   const reviews = new Map();
   for (const event of journal.events) {
-    if (event.type === 'review') reviews.set(event.review.reviewId, { ...event.review, revoked: false });
+    if (event.type === 'review') reviews.set(event.review.reviewId, { ...event.review, revoked: false, superseded: false });
     if (event.type === 'revoke' && reviews.has(event.reviewId)) {
       reviews.set(event.reviewId, { ...reviews.get(event.reviewId), revoked: true,
         revokedBy: event.revokedBy, revokedAt: event.revokedAt });
+    }
+    if (event.type === 'supersede' && reviews.has(event.reviewId)) {
+      reviews.set(event.reviewId, { ...reviews.get(event.reviewId), superseded: true,
+        supersededBy: event.supersededBy, supersededAt: event.supersededAt,
+        replacementReviewId: event.replacementReviewId });
     }
   }
   return [...reviews.values()];
