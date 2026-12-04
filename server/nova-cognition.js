@@ -173,19 +173,27 @@ export function buildNOVACognitiveFrame(workspace) {
 }
 
 /** Deterministic post-response checklist; it does not pretend to inspect hidden thoughts. */
-export function reviewNOVACognitiveOutput({ response = '', goal = '', usedTools = [], confirmedActions = [] } = {}) {
+export function reviewNOVACognitiveOutput({ response = '', goal = '', toolLedger = [], confirmedActions = [] } = {}) {
   const text = boundedText(response, 12000);
+  const validToolStates = new Set(['succeeded', 'failed', 'blocked']);
+  const ledgerValid = Array.isArray(toolLedger) && toolLedger.every(item =>
+    item && typeof item.name === 'string' && item.name.length > 0 && validToolStates.has(item.status)
+  );
+  const actionsValid = Array.isArray(confirmedActions) &&
+    confirmedActions.every(item => item && item.confirmed === true && item.approved === true);
   const checks = [
     { id: 'has-response', passed: Boolean(text.trim()), detail: 'A non-empty response is present.' },
-    { id: 'goal-addressed', passed: !goal || text.toLowerCase().includes(boundedText(goal, 120).toLowerCase().slice(0, 40)), detail: 'Heuristic only; semantic goal satisfaction still needs evaluation.' },
-    { id: 'tool-claims-grounded', passed: usedTools.every(name => typeof name === 'string' && name.length > 0), detail: 'Tool execution must be confirmed by the application ledger.' },
-    { id: 'actions-confirmed', passed: confirmedActions.every(item => item && item.confirmed === true), detail: 'Consequential actions require explicit approval and a confirmed execution receipt.' }
+    { id: 'tool-ledger-valid', passed: ledgerValid, detail: 'Tool outcomes are checked against the application execution ledger.' },
+    { id: 'actions-confirmed', passed: actionsValid, detail: 'Any reported consequential action needs explicit approval and a confirmed execution receipt.' },
+    { id: 'goal-addressed', passed: null, detail: 'Not automatically scored: semantic goal satisfaction requires a separate evaluator or human review.' }
   ];
+  const enforceableChecks = checks.filter(item => item.passed !== null);
   return {
     version: NOVA_COGNITION_VERSION,
     completed: true,
-    passed: checks.every(item => item.passed),
-    uncertainty: checks.some(item => !item.passed) ? 'review-needed' : 'not-fully-assessed',
+    passed: enforceableChecks.every(item => item.passed),
+    uncertainty: 'semantic-review-required',
+    goal: boundedText(goal, 500),
     checks
   };
 }
