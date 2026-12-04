@@ -165,6 +165,7 @@ export default function App() {
   const [memoryDraftError, setMemoryDraftError] = useState('')
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null)
   const [editingMemoryContent, setEditingMemoryContent] = useState('')
+  const [memoryEditError, setMemoryEditError] = useState('')
   const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
   const [showMenu, setShowMenu] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -1813,20 +1814,22 @@ window.speechSynthesis?.cancel?.()
                         updateMemory(memory.id, editingMemoryContent)
                         setEditingMemoryId(null)
                         setEditingMemoryContent('')
+                        setMemoryEditError('')
                         refreshMemories()
                       } catch {
-                        setMemoryDraftError('This edit is empty, too long, duplicated, or appears to contain sensitive information.')
+                        setMemoryEditError('This edit is empty, too long, duplicated, or appears to contain sensitive information.')
                       }
                     }}
                   >
                     Save edit
                   </button>
-                  <button className="clear-chat" onClick={() => { setEditingMemoryId(null); setEditingMemoryContent('') }}>Cancel</button>
+                  <button className="clear-chat" onClick={() => { setEditingMemoryId(null); setEditingMemoryContent(''); setMemoryEditError('') }}>Cancel</button>
+                  {memoryEditError && <small role="alert">{memoryEditError}</small>}
                 </>
               ) : (
                 <>
                   <span>{memory.content}</span>
-                  <button className="clear-chat" onClick={() => { setEditingMemoryId(memory.id); setEditingMemoryContent(memory.content); setMemoryDraftError('') }}>Edit</button>
+                  <button className="clear-chat" onClick={() => { setEditingMemoryId(memory.id); setEditingMemoryContent(memory.content); setMemoryEditError('') }}>Edit</button>
                   <button
                     className="clear-chat"
                     onClick={() => {
