@@ -65,7 +65,7 @@ Do not add global `-march` flags: upstream notes that these raise the baseline i
 
 ## First model and device test
 
-Use the already implemented Qwen2.5 1.5B Instruct Q4_K_M download as the first smoke-test model. Its current downloader stores it but does not run it. Begin with a conservative context size (for example, 2,048 tokens) and short output limits; increase only after measuring memory and thermal behavior on the actual device.
+Use the already implemented Qwen2.5 1.5B Instruct Q4_K_M download as the first smoke-test model. The Settings test panel can now pass a stored GGUF to the native loader and run a short local test prompt in a native-runtime-enabled build. Start with a 2,048-token context and output capped at 256 tokens; increase only after measuring memory and thermal behavior on the actual device. The code path still needs a successful APK build and real-phone validation.
 
 The Realme GT 6 configuration discussed for this project is 16 GB RAM, but that does not mean all RAM is available to NOVA. Android, the UI, native runtime, KV cache, and other apps share memory. No compatibility, speed, or sustained thermal claim is made until a real device test has passed.
 
