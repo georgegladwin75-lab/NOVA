@@ -1,5 +1,5 @@
 import { createId } from './core/createId'
-import { apiFetch, getApiToken, setApiToken } from './services/api'
+import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl } from './services/api'
 import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, downloadRecommendedOnDeviceModel, cancelOnDeviceModelDownload, addModelDownloadProgressListener, type NovaStoredModel, type ModelDownloadProgress } from './services/onDeviceModels'
 import {
   type AgentAction,
@@ -158,6 +158,8 @@ export default function App() {
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
   const [tokenInput, setTokenInput] = useState<string>(getApiToken)
   const [tokenSaved, setTokenSaved] = useState(false)
+  const [apiBaseUrlInput, setApiBaseUrlInput] = useState<string>(getApiBaseUrl)
+  const [apiBaseUrlMessage, setApiBaseUrlMessage] = useState('')
   const confirmingRef = useRef(false)
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({})
   const [googleStatus, setGoogleStatus] = useState<{ configured: boolean; connected: boolean } | null>(null)
@@ -1245,6 +1247,39 @@ window.speechSynthesis?.cancel?.()
           <div className="settings-heading">
             <div><h2>Settings</h2><p>Choose NOVA's intelligence engine.</p></div>
             <button className="panel-close" onClick={() => setShowSettings(false)}>×</button>
+          </div>
+          <div className="settings-token">
+            <label htmlFor="nova-server-url">NOVA server URL</label>
+            <input
+              id="nova-server-url"
+              type="url"
+              inputMode="url"
+              autoComplete="url"
+              placeholder="https://your-nova-server.example"
+              value={apiBaseUrlInput}
+              onChange={event => {
+                setApiBaseUrlInput(event.target.value)
+                setApiBaseUrlMessage('')
+              }}
+            />
+            <p>Set the reachable HTTPS address of your NOVA backend. Leave blank to use the build default. The server must be running and reachable from this phone.</p>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  setApiBaseUrl(apiBaseUrlInput)
+                  setApiBaseUrlInput(getApiBaseUrl())
+                  setApiBaseUrlMessage('Server URL saved. Checking connection...')
+                  void refreshLocalModelStatus()
+                  void refreshGoogle()
+                } catch (error) {
+                  setApiBaseUrlMessage(error instanceof Error ? error.message : 'Invalid server URL.')
+                }
+              }}
+            >
+              Save server URL
+            </button>
+            {apiBaseUrlMessage && <p role="status">{apiBaseUrlMessage}</p>}
           </div>
           <div className="settings-token">
             <label htmlFor="nova-token">Optional master/device token (protected security and remote access)</label>
