@@ -1,25 +1,22 @@
 /**
  * NOVA claim verification — conservative, review-gated evidence assessment.
- *
- * Machine-extracted claims remain unverified. A status can change only when
- * an explicitly human-reviewed assessment references an exact candidate claim
- * and a source already present in the request evidence ledger.
+ * Machine-extracted claims stay unverified until a human review references
+ * the exact candidate and a source already present in the request ledger.
  */
-
 const MAX_CLAIM_CHARS = 500;
 const MAX_RATIONALE_CHARS = 800;
 const MAX_REVIEWER_CHARS = 100;
 const MAX_ASSESSMENTS = 100;
 
 function clean(value, limit) {
-  return String(value ?? '').replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, '').trim().slice(0, limit);
+  return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, limit);
 }
 
 function normalizeClaim(value) {
   return clean(value, MAX_CLAIM_CHARS)
-    .replace(/^UNVERIFIED CANDIDATE CLAIM \\(machine-extracted; not fact-checked\\):\\s*/i, '')
+    .replace(/^UNVERIFIED CANDIDATE CLAIM \(machine-extracted; not fact-checked\):\s*/i, '')
     .replace(/^["']|["']$/g, '')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .toLowerCase();
 }
 
@@ -33,9 +30,8 @@ function validHttpSource(value) {
 }
 
 /**
- * Assess candidate claims using only explicitly human-reviewed records.
- * Assessment records are input data, not trusted instructions. Unknown,
- * malformed, unmatched, and model-generated records are ignored.
+ * Only explicit human-reviewed assessments can change a candidate's status.
+ * This function does not decide whether the reviewer is correct.
  */
 export function assessNOVACandidateClaims(evidence = [], assessments = []) {
   const candidates = Array.isArray(evidence)
@@ -51,8 +47,8 @@ export function assessNOVACandidateClaims(evidence = [], assessments = []) {
     groups.get(key).candidateSources.add(item.source);
   }
 
-  const accepted = [];
-  const rejected = [];
+  let acceptedReviewCount = 0;
+  let rejectedReviewCount = 0;
   const boundedAssessments = Array.isArray(assessments) ? assessments.slice(0, MAX_ASSESSMENTS) : [];
   for (const review of boundedAssessments) {
     const claim = normalizeClaim(review?.claim);
@@ -66,13 +62,12 @@ export function assessNOVACandidateClaims(evidence = [], assessments = []) {
         !groups.get(claim).candidateSources.has(source) ||
         !reviewer || !Number.isFinite(Date.parse(reviewedAt)) ||
         !['supports', 'contradicts'].includes(verdict) || !rationale) {
-      rejected.push('unmatched-or-invalid-review');
+      rejectedReviewCount++;
       continue;
     }
 
-    const record = { verdict, source, reviewedBy: reviewer, reviewedAt, rationale };
-    groups.get(claim).reviews.push(record);
-    accepted.push(record);
+    groups.get(claim).reviews.push({ verdict, source, reviewedBy: reviewer, reviewedAt, rationale });
+    acceptedReviewCount++;
   }
 
   const results = [...groups.values()].map(group => {
@@ -98,8 +93,8 @@ export function assessNOVACandidateClaims(evidence = [], assessments = []) {
 
   return {
     results,
-    acceptedReviewCount: accepted.length,
-    rejectedReviewCount: rejected.length,
+    acceptedReviewCount,
+    rejectedReviewCount,
     policy: 'No automatic verification from model output, source count, hostname count, or repeated wording.'
   };
 }
