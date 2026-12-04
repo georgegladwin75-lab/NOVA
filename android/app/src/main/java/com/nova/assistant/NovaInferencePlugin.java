@@ -20,6 +20,7 @@ public class NovaInferencePlugin extends Plugin {
 
     private volatile long activeHandle = 0L;
     private volatile String activeModelId = "";
+    private volatile boolean destroyed = false;
     private final AtomicBoolean generationActive = new AtomicBoolean(false);
 
     @PluginMethod
@@ -82,6 +83,11 @@ public class NovaInferencePlugin extends Plugin {
                     }
                     newHandle = NativeLlamaRuntime.nativeLoad(model.getAbsolutePath(), contextSize, threads);
                     if (newHandle == 0L) throw new IllegalStateException("llama.cpp could not load this GGUF model.");
+                    if (destroyed) {
+                        NativeLlamaRuntime.nativeUnload(newHandle);
+                        newHandle = 0L;
+                        throw new IllegalStateException("The app screen closed while the model was loading.");
+                    }
                     activeHandle = newHandle;
                     activeModelId = id;
                     JSObject result = new JSObject();
@@ -173,6 +179,7 @@ public class NovaInferencePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        destroyed = true;
         long handle = activeHandle;
         activeHandle = 0L;
         activeModelId = "";
