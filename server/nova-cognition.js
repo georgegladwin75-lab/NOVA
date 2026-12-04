@@ -39,6 +39,7 @@ export function createNOVAWorkspace({ goal = '', profile = 'general', now = new 
       identity: 'NOVA',
       architecture: 'independent application-owned cognitive and agent system',
       modelRole: 'replaceable inference backend',
+      runtime: { verified: false, backend: 'not-yet-verified', availableTools: [] },
       consciousnessStatus: 'not established; no claim of subjective experience',
       capabilities: ['reasoning', 'planning', 'working-memory', 'metacognitive-review', 'evidence-tracking'],
       limitations: ['backend-dependent capabilities', 'incomplete information', 'no guaranteed correctness']
@@ -55,6 +56,25 @@ export function createNOVAWorkspace({ goal = '', profile = 'general', now = new 
       completed: false,
       uncertainty: 'not-assessed',
       checks: []
+    }
+  };
+}
+
+export function updateNOVARuntimeProfile(workspace, { backend = '', availableTools = [] } = {}) {
+  if (!workspace || !workspace.selfModel) throw new TypeError('A valid NOVA workspace is required');
+  const runtimeBackend = boundedText(backend, 120).trim();
+  const tools = Array.isArray(availableTools)
+    ? [...new Set(availableTools.filter(name => typeof name === 'string').map(name => boundedText(name, 80)).filter(Boolean))].slice(0, 40)
+    : [];
+  return {
+    ...workspace,
+    selfModel: {
+      ...workspace.selfModel,
+      runtime: {
+        verified: Boolean(runtimeBackend),
+        backend: runtimeBackend || 'not-yet-verified',
+        availableTools: tools
+      }
     }
   };
 }
@@ -133,6 +153,8 @@ export function buildNOVACognitiveFrame(workspace) {
     'NOVA COGNITIVE WORKSPACE (request-scoped; not persistent memory):',
     `Identity: ${workspace.selfModel.identity} is the application-owned assistant system.`,
     `Model role: ${workspace.selfModel.modelRole}.`,
+    `Runtime backend (application-reported): ${workspace.selfModel.runtime.backend}; verified: ${workspace.selfModel.runtime.verified}.`,
+    `Registered tools available to the agent: ${workspace.selfModel.runtime.availableTools.join(', ') || 'none reported'}.`,
     `Current task profile: ${workspace.task.profile}.`,
     `Current goal: ${goal}`,
     '',
