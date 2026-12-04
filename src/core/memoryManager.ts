@@ -85,7 +85,7 @@ export function saveMemory(content: string): MemoryItem {
     throw new Error('Invalid memory content.')
   }
 
-  const memories = readMemory()
+  const memories = getMemories()
   const normalized = normalize(cleanContent)
 
   const existing = memories.find(
@@ -120,7 +120,7 @@ export function updateMemory(
     throw new Error('Invalid memory content.')
   }
 
-  const memories = readMemory()
+  const memories = getMemories()
   const index = memories.findIndex(item => item.id === id)
 
   if (index === -1) {
@@ -150,7 +150,7 @@ export function updateMemory(
 }
 
 export function updateMemorySettings(id: string, settings: MemorySettings): MemoryItem {
-  const memories = readMemory()
+  const memories = getMemories()
   const index = memories.findIndex(item => item.id === id)
   if (index === -1) throw new Error('Memory not found.')
 
