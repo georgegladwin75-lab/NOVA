@@ -1,6 +1,6 @@
 # NOVA On-Device Inference — Implementation Plan
 
-Status: **planned; native inference is not implemented yet.**
+Status: **native inference is not implemented. A manual CI workflow now attempts a pinned Android native-library build; that workflow still needs to pass before its output is considered usable.**
 
 ## Goal
 
@@ -10,6 +10,15 @@ Run a downloaded GGUF model inside NOVA on Android without sending prompts to a 
 
 Use upstream [llama.cpp](https://github.com/ggml-org/llama.cpp) for the first native GGUF runtime. Its official Android documentation describes an Android Studio binding and an Android NDK cross-compilation path. The project already stores GGUF files in app-private storage and currently targets only `arm64-v8a`, so this is a reasonable first integration target.
 
+Initial upstream revision pinned for the native build workflow:
+
+- Repository: `ggml-org/llama.cpp`
+- Commit: `1579b02545274244eb159d204218d8dfab37baf0`
+- Upstream version at that revision: `1.1.1`
+- Android ABI: `arm64-v8a`
+- Android platform: `android-28`
+- Initial build intentionally disables KleidiAI and optional backends; acceleration can be evaluated after a portable baseline works.
+
 Official references:
 - [llama.cpp Android documentation](https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md)
 - [llama.cpp Android build options](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md)
@@ -17,7 +26,9 @@ Official references:
 
 ## Native build requirements
 
-Build and package a pinned upstream llama.cpp revision for Android `arm64-v8a` using the Android NDK CMake toolchain. The current upstream cross-compile guidance includes:
+The manual workflow `.github/workflows/native-android.yml` checks out the pinned commit, installs Android NDK 27.2.12479018, cross-compiles shared libraries for `arm64-v8a`, checks the installed `libllama.so`, `libggml.so`, and `libggml-base.so`, and uploads a short-lived build artifact. It is deliberately `workflow_dispatch` only: it does not add a long native build to every APK CI run. The first workflow run must be reviewed for actual CMake/install output and any missing runtime dependencies before the libraries are integrated into the APK.
+
+The underlying upstream cross-compile configuration follows this shape:
 
 ```sh
 cmake -S . -B build-android \
@@ -25,21 +36,26 @@ cmake -S . -B build-android \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a \
   -DANDROID_PLATFORM=android-28 \
-  -DGGML_CPU_KLEIDIAI=ON \
+  -DBUILD_SHARED_LIBS=ON \
   -DGGML_NATIVE=OFF \
   -DGGML_OPENMP=OFF \
   -DGGML_LLAMAFILE=OFF \
-  -DLLAMA_OPENSSL=OFF
-
-cmake --build build-android --config Release --parallel
+  -DGGML_BACKEND_DL=OFF \
+  -DLLAMA_OPENSSL=OFF \
+  -DLLAMA_BUILD_COMMON=OFF \
+  -DLLAMA_BUILD_TESTS=OFF \
+  -DLLAMA_BUILD_TOOLS=OFF \
+  -DLLAMA_BUILD_EXAMPLES=OFF \
+  -DLLAMA_BUILD_SERVER=OFF
+cmake --build build-android --config Release --target llama --parallel 2
 cmake --install build-android --prefix install --config Release
 ```
 
-Do not add global `-march` flags: upstream notes that these raise the baseline instruction set for all compiled code. Keep runtime CPU feature selection portable. Pin the upstream source revision and record its license before enabling automated builds; do not build from an unpinned moving branch.
+Do not add global `-march` flags: upstream notes that these raise the baseline instruction set for all compiled code. Keep runtime CPU feature selection portable. The workflow records the upstream commit and license with the native artifact.
 
 ## Integration stages
 
-1. **Native library build:** add a reproducible CI job that checks out the pinned llama.cpp revision, builds only the Android shared libraries needed by the JNI bridge, and archives the native outputs. Track build time and peak memory before making it part of every APK build.
+1. **Native library build:** manual, pinned-source CI workflow added; first run and dependency verification are pending. Once verified, package only the required shared libraries into the Android app and test APK size/build memory before enabling it in regular APK CI.
 2. **JNI bridge:** implement a small native interface for model load, one-shot generation, cancellation, and unload. Keep native pointers behind an opaque session ID; never expose raw pointers to JavaScript.
 3. **Capacitor plugin:** expose `getRuntimeStatus`, `loadModel`, `generate`, `cancelGeneration`, and `unloadModel`. Run inference off the UI thread, serialize model access, return bounded errors, and release native resources on lifecycle changes.
 4. **Model validation:** accept only files in NOVA's private model directory, verify GGUF magic and file readability, and show model metadata before load. A locally calculated SHA-256 is an integrity fingerprint, not publisher authenticity.
@@ -51,7 +67,7 @@ Do not add global `-march` flags: upstream notes that these raise the baseline i
 
 Use the already implemented Qwen2.5 1.5B Instruct Q4_K_M download as the first smoke-test model. Its current downloader stores it but does not run it. Begin with a conservative context size (for example, 2,048 tokens) and short output limits; increase only after measuring memory and thermal behavior on the actual device.
 
-The user's Realme GT 6 is reported as 16 GB RAM, but that does not mean all RAM is available to NOVA. Android, the UI, native runtime, KV cache, and other apps share memory. No compatibility, speed, or sustained thermal claim is made until a real device test has passed.
+The Realme GT 6 configuration discussed for this project is 16 GB RAM, but that does not mean all RAM is available to NOVA. Android, the UI, native runtime, KV cache, and other apps share memory. No compatibility, speed, or sustained thermal claim is made until a real device test has passed.
 
 ## Acceptance criteria
 
@@ -65,4 +81,4 @@ The user's Realme GT 6 is reported as 16 GB RAM, but that does not mean all RAM 
 
 ## Current boundary
 
-This document is a plan, not an implementation claim. The current Android model store can download, import, list, and delete GGUF files. It does **not** yet include llama.cpp, a JNI inference bridge, or on-device text generation.
+The Android model store can download, import, list, and delete GGUF files. The new native build workflow has not yet been verified and is not wired into the APK. There is still no llama.cpp JNI bridge, Capacitor inference plugin, or on-device text generation.
