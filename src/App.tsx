@@ -1427,14 +1427,18 @@ window.speechSynthesis?.cancel?.()
               {modelDownloadProgress && (
                 <div className="settings-token">
                   <label>Model download progress</label>
-                  <p>{modelDownloadProgress.totalBytes > 0 ? `${modelDownloadProgress.percent.toFixed(1)}% · `${(modelDownloadProgress.downloadedBytes / (1024 ** 3)).toFixed(2)} / `${(modelDownloadProgress.totalBytes / (1024 ** 3)).toFixed(2)} GB` : 'Preparing secure download...'}</p>
+                  <p>
+                    {modelDownloadProgress.totalBytes > 0
+                      ? `${modelDownloadProgress.percent.toFixed(1)}% · `${(modelDownloadProgress.downloadedBytes / (1024 ** 3)).toFixed(2)} / `${(modelDownloadProgress.totalBytes / (1024 ** 3)).toFixed(2)} GB`
+                      : 'Preparing secure download...'}
+                  </p>
                   {typeof modelDownloadProgress.bytesPerSecond === 'number' && (
                     <p>
                       {modelDownloadProgress.bytesPerSecond >= 1024 * 1024
                         ? `${(modelDownloadProgress.bytesPerSecond / (1024 * 1024)).toFixed(2)} MB/s`
                         : `${(modelDownloadProgress.bytesPerSecond / 1024).toFixed(0)} KB/s`}
                       {typeof modelDownloadProgress.remainingSeconds === 'number' && modelDownloadProgress.remainingSeconds >= 0
-                        ? ` · about `${Math.ceil(modelDownloadProgress.remainingSeconds / 60)} min remaining`
+                        ? ' · about ' + Math.ceil(modelDownloadProgress.remainingSeconds / 60) + ' min remaining'
                         : ''}
                     </p>
                   )}
