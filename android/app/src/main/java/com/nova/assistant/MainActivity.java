@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaWakeWordPlugin.class);
         registerPlugin(NovaDevicePlugin.class);
         registerPlugin(NovaModelStorePlugin.class);
+        registerPlugin(NovaInferencePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
