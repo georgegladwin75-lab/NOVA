@@ -130,3 +130,54 @@ export function deleteMemory(id: string): void {
 export function clearMemories(): void {
   localStorage.removeItem(MEMORY_KEY)
 }
+const MEMORY_STOP_WORDS = new Set([
+  'about', 'after', 'again', 'also', 'and', 'are', 'but', 'can', 'could',
+  'did', 'does', 'for', 'from', 'have', 'how', 'into', 'just', 'like',
+  'more', 'most', 'not', 'now', 'of', 'on', 'or', 'our', 'please',
+  'should', 'some', 'that', 'the', 'their', 'them', 'then', 'there',
+  'this', 'those', 'was', 'what', 'when', 'where', 'which', 'who',
+  'why', 'will', 'with', 'would', 'you', 'your',
+])
+
+function memoryTerms(text: string): string[] {
+  return (text.toLocaleLowerCase().match(/[\\p{L}\\p{N}]{2,}/gu) || [])
+    .filter(term => !MEMORY_STOP_WORDS.has(term))
+}
+
+export function rankMemoriesForContext(
+  memories: MemoryItem[],
+  query: string,
+  limit = 8
+): MemoryItem[] {
+  if (!Array.isArray(memories) || !Number.isFinite(limit) || limit <= 0) return []
+  const boundedLimit = Math.min(20, Math.floor(limit))
+  const queryTerms = [...new Set(memoryTerms(query))]
+  if (queryTerms.length === 0) {
+    return [...memories]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, boundedLimit)
+  }
+
+  const querySet = new Set(queryTerms)
+  const scored = memories.map((memory, index) => {
+    const terms = memoryTerms(memory.content)
+    const termSet = new Set(terms)
+    let overlap = 0
+    for (const term of querySet) {
+      if (termSet.has(term)) overlap += 1
+    }
+    const coverage = overlap / querySet.size
+    const phraseMatch = memory.content.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+    const score = (coverage * 3) + (phraseMatch ? 2 : 0) +
+      (overlap / Math.max(terms.length, 1))
+    return { memory, index, score }
+  })
+
+  return scored
+    .filter(item => item.score > 0)
+    .sort((a, b) => b.score - a.score ||
+      b.memory.createdAt - a.memory.createdAt ||
+      a.index - b.index)
+    .slice(0, boundedLimit)
+    .map(item => item.memory)
+}
