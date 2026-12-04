@@ -201,20 +201,52 @@ public class NovaModelStorePlugin extends Plugin {
                 if (available <= STORAGE_RESERVE_BYTES + 800L * 1024L * 1024L) {
                     throw new IllegalStateException("Not enough free storage. Keep at least 100 MB free after downloading the model.");
                 }
-                temporary = File.createTempFile("nova-qwen-download-", ".part", directory);
+                temporary = new File(directory, "nova-qwen-download.partial");
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                long downloaded = 0L;
-                long total = -1L;
+                long downloaded = temporary.isFile() ? temporary.length() : 0L;
+                if (downloaded > MAX_RECOMMENDED_MODEL_BYTES || downloaded + STORAGE_RESERVE_BYTES > available) {
+                    if (!temporary.delete()) throw new IllegalStateException("Could not clear an oversized partial download.");
+                    downloaded = 0L;
+                }
+                String preferenceKey = "recommended_download_etag";
+                SharedPreferences preferences = getContext().getSharedPreferences("nova_model_store", 0);
+                String previousEtag = preferences.getString(preferenceKey, null);
                 byte[] buffer = new byte[128 * 1024];
-                HttpURLConnection connection = openModelConnection(RECOMMENDED_MODEL_URL);
+                HttpURLConnection connection = openModelConnection(RECOMMENDED_MODEL_URL, downloaded, previousEtag);
+                long total = -1L;
                 try {
                     int responseCode = connection.getResponseCode();
-                    if (responseCode < 200 || responseCode >= 300) throw new IllegalStateException("Model host returned HTTP " + responseCode + ".");
-                    total = connection.getContentLengthLong();
+                    if (downloaded > 0 && responseCode == 200) {
+                        // The host ignored Range or the validator changed. Start cleanly.
+                        downloaded = 0L;
+                        previousEtag = null;
+                    } else if (downloaded > 0 && responseCode != 206) {
+                        throw new IllegalStateException("The model host could not resume this download (HTTP " + responseCode + ").");
+                    } else if (downloaded == 0 && responseCode != 200) {
+                        throw new IllegalStateException("Model host returned HTTP " + responseCode + ".");
+                    }
+                    String etag = connection.getHeaderField("ETag");
+                    if (etag != null && !etag.isEmpty()) preferences.edit().putString(preferenceKey, etag).apply();
+                    long remaining = connection.getContentLengthLong();
+                    total = remaining > 0 ? downloaded + remaining : -1L;
                     if (total > MAX_RECOMMENDED_MODEL_BYTES || (total > 0 && total + STORAGE_RESERVE_BYTES > available)) {
                         throw new IllegalStateException("The model is larger than the safe download limit or available storage.");
                     }
-                    try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(temporary)) {
+                    if (downloaded > 0 && total > 0) {
+                        String contentRange = connection.getHeaderField("Content-Range");
+                        if (contentRange == null || !contentRange.startsWith("bytes " + downloaded + "-")) {
+                            throw new IllegalStateException("The model host returned an invalid resume range.");
+                        }
+                    }
+                    // Rebuild the digest from the retained prefix before appending.
+                    try (InputStream prefix = new FileInputStream(temporary)) {
+                        int count;
+                        while (downloaded > 0 && (count = prefix.read(buffer)) != -1) digest.update(buffer, 0, count);
+                    }
+                    long startedAt = android.os.SystemClock.elapsedRealtime();
+                    long lastProgressAt = startedAt;
+                    long lastProgressBytes = downloaded;
+                    try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(temporary, downloaded > 0)) {
                         int count;
                         while ((count = input.read(buffer)) != -1) {
                             if (cancelDownload.get()) throw new DownloadCancelledException();
@@ -224,12 +256,18 @@ public class NovaModelStorePlugin extends Plugin {
                             }
                             digest.update(buffer, 0, count);
                             output.write(buffer, 0, count);
-                            if (total > 0) {
+                            long now = android.os.SystemClock.elapsedRealtime();
+                            if (now - lastProgressAt >= 500 || (total > 0 && downloaded >= total)) {
+                                double speed = (downloaded - lastProgressBytes) * 1000.0 / Math.max(1L, now - lastProgressAt);
                                 JSObject progress = new JSObject();
                                 progress.put("downloadedBytes", downloaded);
                                 progress.put("totalBytes", total);
-                                progress.put("percent", Math.min(100, (downloaded * 100.0) / total));
+                                progress.put("percent", total > 0 ? Math.min(100, downloaded * 100.0 / total) : 0);
+                                progress.put("bytesPerSecond", speed);
+                                progress.put("remainingSeconds", total > downloaded && speed > 0 ? (total - downloaded) / speed : -1);
                                 notifyListeners("modelDownloadProgress", progress);
+                                lastProgressAt = now;
+                                lastProgressBytes = downloaded;
                             }
                         }
                         output.getFD().sync();
@@ -249,6 +287,7 @@ public class NovaModelStorePlugin extends Plugin {
                 File destination = new File(directory, id);
                 if (!temporary.renameTo(destination)) throw new IllegalStateException("Could not finish installing the downloaded model.");
                 temporary = null;
+                getContext().getSharedPreferences("nova_model_store", 0).edit().remove("recommended_download_etag").apply();
                 StringBuilder hash = new StringBuilder();
                 for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value));
                 getContext().getSharedPreferences("nova_model_store", 0).edit().putString(id, RECOMMENDED_MODEL_NAME + ".gguf").apply();
@@ -271,7 +310,7 @@ public class NovaModelStorePlugin extends Plugin {
             } catch (Exception error) {
                 call.reject("Model download failed: " + error.getMessage(), error);
             } finally {
-                if (temporary != null && temporary.exists()) temporary.delete();
+                // Keep the .partial file after interruption so the next attempt can resume it.
                 downloadActive.set(false);
                 JSObject finished = new JSObject();
                 finished.put("active", false);
@@ -288,7 +327,7 @@ public class NovaModelStorePlugin extends Plugin {
         call.resolve(result);
     }
 
-    private HttpURLConnection openModelConnection(String initialUrl) throws Exception {
+    private HttpURLConnection openModelConnection(String initialUrl, long resumeOffset, String etag) throws Exception {
         URL current = new URL(initialUrl);
         for (int redirects = 0; redirects <= 5; redirects++) {
             if (!"https".equalsIgnoreCase(current.getProtocol()) || !isTrustedModelHost(current.getHost())) {
@@ -299,6 +338,10 @@ public class NovaModelStorePlugin extends Plugin {
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(30000);
             connection.setRequestProperty("User-Agent", "NOVA-Android/1.0");
+            if (resumeOffset > 0) {
+                connection.setRequestProperty("Range", "bytes=" + resumeOffset + "-");
+                if (etag != null && !etag.isEmpty()) connection.setRequestProperty("If-Range", etag);
+            }
             int status = connection.getResponseCode();
             if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
                 String location = connection.getHeaderField("Location");
