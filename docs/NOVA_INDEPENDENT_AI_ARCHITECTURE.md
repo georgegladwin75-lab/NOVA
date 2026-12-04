@@ -108,3 +108,15 @@ Use distinct states in the app and documentation:
 - **Training complete** — a versioned checkpoint was produced and evaluated.
 
 Never promote one state to another without evidence.
+
+### Hybrid cognitive architecture milestone
+
+- `server/nova-cognition.js` adds a request-scoped cognitive workspace with an explicit application-owned self-model, bounded working memory, goal tracking, evidence provenance and deterministic post-response checks.
+- `server/agent.js` injects a cognitive control frame into the agent's system context. It guides perception, modelling, planning, monitoring and reflection while keeping model output subordinate to application permissions.
+- Working memory and goals are in-process objects for one agent request; this module does not persist them or write them to model-training data.
+- The review helper is a deterministic checklist, not hidden-chain-of-thought access, a semantic correctness proof, or evidence of consciousness.
+- Tests cover bounded memory, provenance handling, goal transitions, privacy boundaries and review behavior.
+
+### Cognitive research boundary
+
+This architecture implements useful cognitive functions inspired by cognitive science; it does not create or establish subjective experience. NOVA must not claim consciousness, feelings or independent desires. Any future persistent memory must be separately designed with explicit user controls, retention/deletion semantics and privacy review.
