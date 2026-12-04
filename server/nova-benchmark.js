@@ -44,7 +44,7 @@ export async function runNOVAModelBenchmark({
         const content = typeof response === 'string' ? response : response?.content;
         const elapsed = Math.max(0, now() - started);
         latenciesMs.push(elapsed);
-        if (typeof content === 'string' && content.trim()) {
+        if (typeof content === 'string' && content.trim() === 'NOVA_BENCHMARK_OK') {
           successes++;
           fingerprints.push(content.trim().replace(/\s+/g, ' '));
         }
