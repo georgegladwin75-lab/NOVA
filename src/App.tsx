@@ -161,6 +161,8 @@ export default function App() {
   const [memoryConsent, setMemoryConsent] = useState(() => localStorage.getItem('nova-memory-consent') === 'true')
   const [memoryCloudConsent, setMemoryCloudConsent] = useState(false)
   const [memoryPrivacyNotice, setMemoryPrivacyNotice] = useState('')
+  const [memoryDraft, setMemoryDraft] = useState('')
+  const [memoryDraftError, setMemoryDraftError] = useState('')
   const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
   const [showMenu, setShowMenu] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -1698,6 +1700,36 @@ window.speechSynthesis?.cancel?.()
           >
             Clear all
           </button>
+        </div>
+
+        <div className="activity-item">
+          <label htmlFor="nova-manual-memory">Add a memory yourself</label>
+          <textarea
+            id="nova-manual-memory"
+            value={memoryDraft}
+            maxLength={200}
+            rows={2}
+            placeholder="Example: I prefer concise explanations."
+            onChange={event => { setMemoryDraft(event.target.value); setMemoryDraftError('') }}
+          />
+          <button
+            className="clear-chat"
+            disabled={!memoryDraft.trim()}
+            onClick={() => {
+              try {
+                saveMemory(memoryDraft)
+                setMemoryDraft('')
+                setMemoryDraftError('')
+                refreshMemories()
+              } catch {
+                setMemoryDraftError('This memory is empty, too long, duplicated, or appears to contain sensitive information.')
+              }
+            }}
+          >
+            Save memory on this device
+          </button>
+          {memoryDraftError && <small role="alert">{memoryDraftError}</small>}
+          <small>Manual memories are saved locally on this device. They are not sent to the memory model and are not used for training.</small>
         </div>
 
         <div className="activity-item">
