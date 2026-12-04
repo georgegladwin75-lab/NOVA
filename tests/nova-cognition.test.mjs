@@ -58,7 +58,7 @@ assert.match(frame, /PERCEIVE/);
 assert.match(frame, /ACTIVE GOALS/);
 assert.match(frame, /BOUNDED WORKING MEMORY/);
 assert.match(frame, /EVIDENCE LEDGER/);
-assert.match(frame, /tool-observation \\| tool-result \\| observed: 2026-12-04T10:01:00.000Z/);
+assert.ok(frame.includes('[tool-observation | tool-result | observed: 2026-12-04T10:01:00.000Z]'));
 assert.match(frame, /MODEL/);
 assert.match(frame, /MONITOR/);
 assert.match(frame, /not evidence of consciousness/);
