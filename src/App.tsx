@@ -154,6 +154,8 @@ export default function App() {
   const [showActivity, setShowActivity] = useState(false)
   const [showMemory, setShowMemory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
+  const [memoryConsent, setMemoryConsent] = useState(() => localStorage.getItem('nova-memory-consent') === 'true')
+  const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
   const [showMenu, setShowMenu] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showCamera, setShowCamera] = useState(false)
@@ -746,11 +748,12 @@ window.speechSynthesis?.cancel?.()
       )
       refreshActivity()
 
-            if (!imageToSend && canExtractMemory(content)) {
+            if (memoryConsent && !imageToSend && canExtractMemory(content)) {
         void apiFetch('/api/memory/extract', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            consent: true,
             messages: nextMessages
               .filter(message => message.role === 'user')
               .map(message => message.content)
@@ -765,26 +768,14 @@ window.speechSynthesis?.cancel?.()
           .then(response => response.ok ? response.json() : null)
           .then(result => {
             if (!Array.isArray(result?.actions)) return
-
-            result.actions.forEach((action: any) => {
-              try {
-                if (action.type === 'add' && typeof action.content === 'string') {
-                  saveMemory(action.content)
-                }
-
-                if (
-                  action.type === 'update' &&
-                  typeof action.id === 'string' &&
-                  typeof action.content === 'string'
-                ) {
-                  updateMemory(action.id, action.content)
-                }
-              } catch (error) {
-                console.warn('Memory action skipped:', error)
-              }
-            })
-
-            refreshMemories()
+            const suggestions = result.actions.filter((action: any) =>
+              action &&
+              (action.type === 'add' || action.type === 'update') &&
+              typeof action.content === 'string' &&
+              action.content.trim().length > 0 &&
+              (action.type !== 'update' || typeof action.id === 'string')
+            ).slice(0, 3)
+            setPendingMemoryActions(suggestions)
           })
           .catch(() => {})
             }
@@ -1666,6 +1657,55 @@ window.speechSynthesis?.cancel?.()
             Clear all
           </button>
         </div>
+
+        <div className="activity-item">
+          <label>
+            <input
+              type="checkbox"
+              checked={memoryConsent}
+              onChange={(event) => {
+                const enabled = event.target.checked
+                setMemoryConsent(enabled)
+                localStorage.setItem('nova-memory-consent', enabled ? 'true' : 'false')
+                if (!enabled) setPendingMemoryActions([])
+              }}
+            />
+            Allow NOVA to suggest memories from conversations
+          </label>
+          <small>Off by default. Suggested memories are not saved until you approve each one. This is not model training.</small>
+        </div>
+
+        {pendingMemoryActions.length > 0 && (
+          <div className="activity-item">
+            <strong>Memory suggestions awaiting approval</strong>
+            {pendingMemoryActions.map((action, index) => (
+              <div key={action.id || `new-${index}`}>
+                <span>{action.type === 'update' ? 'Update: ' : 'Save: '}{action.content}</span>
+                <button
+                  className="clear-chat"
+                  onClick={() => {
+                    try {
+                      if (action.type === 'add') saveMemory(action.content)
+                      if (action.type === 'update' && action.id) updateMemory(action.id, action.content)
+                      setPendingMemoryActions(current => current.filter((_, itemIndex) => itemIndex !== index))
+                      refreshMemories()
+                    } catch (error) {
+                      console.warn('Memory approval failed:', error)
+                    }
+                  }}
+                >
+                  Approve
+                </button>
+                <button
+                  className="clear-chat"
+                  onClick={() => setPendingMemoryActions(current => current.filter((_, itemIndex) => itemIndex !== index))}
+                >
+                  Discard
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
         {memories.length === 0 ? (
           <p>No saved memories yet.</p>
