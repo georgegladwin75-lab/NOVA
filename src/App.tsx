@@ -780,7 +780,10 @@ window.speechSynthesis?.cancel?.()
           .then(async response => {
             const result = await response.json().catch(() => ({}))
             if (!response.ok) {
-              if (result.error === 'cloud_consent_required') setMemoryPrivacyNotice('Memory suggestions were not sent: the configured memory model is cloud-hosted. Enable the separate cloud-processing permission if you want this feature.')
+              if (result.error === 'cloud_consent_required') {
+                setMemoryPrivacyNotice('Memory suggestions were not sent: the configured memory endpoint is remote. Enable the separate cloud-processing permission only if you want selected eligible messages and memory notes sent there.')
+                setShowMemory(true)
+              }
               return null
             }
             return result
@@ -1720,7 +1723,7 @@ window.speechSynthesis?.cancel?.()
             <input type="checkbox" checked={memoryCloudConsent} onChange={event => { setMemoryCloudConsent(event.target.checked); setMemoryPrivacyNotice('') }} />
             Separately allow cloud processing if the configured memory model is cloud-hosted
           </label>
-          <small>This permission is off by default and is required for a cloud provider. When NOVA uses its local Ollama endpoint, this setting has no effect.</small>
+          <small>This permission is off by default. It is required for Groq and for any Ollama endpoint that is not on this device's loopback interface.</small>
           {memoryPrivacyNotice && <p role="status">{memoryPrivacyNotice}</p>}
         </div>
 
