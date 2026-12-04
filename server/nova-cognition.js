@@ -206,6 +206,45 @@ export function recordNOVAToolEvidence(workspace, { name, out, args = {} } = {})
 }
 
 /**
+ * Group exact repeated candidate text by distinct hostnames. This measures
+ * repetition across hosts only; it cannot establish publisher independence,
+ * source quality, factual correctness, or genuine corroboration.
+ */
+export function compareNOVACandidateSources(evidence = []) {
+  const groups = new Map();
+  for (const item of evidence) {
+    if (item?.kind !== 'claim-candidate' || !item.source) continue;
+    const claim = String(item.claim || '')
+      .replace(/^UNVERIFIED CANDIDATE CLAIM \\(machine-extracted; not fact-checked\\):\\s*/i, '')
+      .replace(/^["']|["']$/g, '')
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    if (claim.length < 20) continue;
+    let host;
+    try {
+      const url = new URL(item.source);
+      if (!['http:', 'https:'].includes(url.protocol)) continue;
+      host = url.hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!groups.has(claim)) groups.set(claim, { claim, hosts: new Set(), sources: new Set() });
+    const group = groups.get(claim);
+    group.hosts.add(host);
+    group.sources.add(item.source);
+  }
+  return [...groups.values()].map(group => ({
+    claim: group.claim,
+    distinctHostCount: group.hosts.size,
+    hosts: [...group.hosts].slice(0, 8),
+    sourceCount: group.sources.size,
+    status: group.hosts.size > 1 ? 'repeated-across-hosts-unverified' : 'single-host-unverified',
+    warning: 'Repeated text across hosts is not proof of source independence or factual correctness.'
+  }));
+}
+
+/**
  * Return a compact cognitive control frame for the inference backend.
  * This is instruction/context, not a claim that the model has inner experience.
  */
@@ -315,6 +354,7 @@ export function buildNOVACognitiveFrame(workspace) {
     ? workspace.workingMemory.map(item => `- [${item.provenance}]${item.confidence === null ? '' : ` confidence=${item.confidence}`}: ${item.content}`).join('\n')
     : '- No additional observations recorded yet.';
   const conflicts = findNOVAEvidenceConflicts(workspace.evidence);
+  const candidateComparisons = compareNOVACandidateSources(workspace.evidence);
   const evidence = workspace.evidence.length
     ? workspace.evidence.map(item => {
         const freshness = assessNOVAEvidenceFreshness(item);
@@ -347,6 +387,11 @@ export function buildNOVACognitiveFrame(workspace) {
     '',
     'EVIDENCE LEDGER:',
     evidence,
+    '',
+    'CANDIDATE SOURCE COMPARISON (exact text matches only):',
+    candidateComparisons.length
+      ? candidateComparisons.map(item => `- [${item.status}; distinct hosts: ${item.distinctHostCount}] ${item.claim} — ${item.warning}`).join('\\n')
+      : '- No repeated candidate text across retrieved hosts.',
     '',
     'STRUCTURED CONTRADICTIONS:',
     conflicts.length ? conflicts.map(item => `- Subject: ${item.subject}; competing positions: ${item.positions.map(p => p.position + ' (' + p.evidenceCount + ')').join(' vs ')}`).join('\n') : '- No explicit structured contradiction recorded. This does not prove all evidence agrees.',
