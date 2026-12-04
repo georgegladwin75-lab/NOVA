@@ -1,9 +1,6 @@
 name: NOVA Android Debug Build
 
 on:
-  push:
-    branches:
-      - "**"
   pull_request:
     branches:
       - "**"
