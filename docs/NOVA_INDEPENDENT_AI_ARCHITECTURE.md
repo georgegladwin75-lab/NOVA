@@ -185,3 +185,11 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - Model-generated reviews, unmatched URLs, invalid dates, unsupported verdicts and malformed records are rejected.
 - The agent currently supplies no human reviews automatically. It includes candidate statuses in the model context and returns structured `claimVerification` metadata, so the default remains `unverified`.
 - This is not yet a full public fact-checking service: it does not semantically parse propositions, establish reviewer identity, authenticate review records, or decide whether cited passages entail a claim. A future UI and authenticated reviewer workflow are required before user-submitted review records can be trusted.
+
+
+### Authenticated human claim reviews
+- The completed agent task exposes candidate source URLs alongside each unverified claim so the reviewer can select only a source actually recorded for that claim.
+- `POST /api/agent/tasks/:id/claims/:claimIndex/review` is protected by the existing API access middleware and additionally requires `req.auth.kind === 'master'`. Device-paired tokens cannot submit reviews.
+- The server, not the client, supplies reviewer identity from the authenticated master principal and the review timestamp. The request supplies only the source, verdict (`supports` or `contradicts`) and a bounded rationale.
+- The endpoint rejects unknown tasks/claims, sources not in that claim's candidate source list, invalid verdicts, and short/oversized rationales. Reviews are recomputed from the exact task's candidate source ledger.
+- Important limitation: reviews are currently held only in the in-memory agent task result. They expire when that task is cleaned up or the server restarts. This is deliberately not represented as a durable knowledge base or model training data. Durable, exportable review history with revocation and audit controls remains future work.
