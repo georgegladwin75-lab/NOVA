@@ -32,6 +32,14 @@ assert.equal(next.goals.length, NOVA_MAX_GOALS);
 assert.equal(addNOVAGoal(next, { description: 'overflow' }).goals.length, NOVA_MAX_GOALS);
 next = transitionNOVAGoal(next, 'goal-1', 'completed');
 assert.equal(next.goals[0].status, 'completed');
+assert.equal(transitionNOVAGoal(next, 'goal-1', 'completed'), next);
+assert.throws(() => transitionNOVAGoal(next, 'goal-1', 'active'), /Invalid goal transition/);
+next = addNOVAGoal(next, { id: 'recoverable-goal', description: 'Recover a blocked task' });
+next = transitionNOVAGoal(next, 'recoverable-goal', 'blocked');
+assert.equal(next.goals.at(-1).status, 'blocked');
+next = transitionNOVAGoal(next, 'recoverable-goal', 'active');
+next = transitionNOVAGoal(next, 'recoverable-goal', 'completed');
+assert.equal(next.goals.at(-1).status, 'completed');
 assert.throws(() => transitionNOVAGoal(next, 'missing', 'completed'), /Goal not found/);
 assert.throws(() => transitionNOVAGoal(next, 'goal-1', 'unknown'), /Unsupported/);
 
