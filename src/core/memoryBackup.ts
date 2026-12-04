@@ -30,7 +30,14 @@ export function createMemoryBackup(memories: MemoryItem[], now = new Date()): Me
     format: 'nova-memory-backup',
     version: 1,
     exportedAt: now.toISOString(),
-    memories: safeMemories.map(item => ({ id: item.id, content: item.content, createdAt: item.createdAt })),
+    memories: safeMemories.map(item => ({
+      id: item.id,
+      content: item.content,
+      createdAt: item.createdAt,
+      pinned: item.pinned === true,
+      importance: item.importance === 'important' ? 'important' : 'normal',
+      expiresAt: item.expiresAt ?? null,
+    })),
   }
 }
 
@@ -65,7 +72,17 @@ export function parseMemoryBackup(json: string): MemoryItem[] {
     const normalized = item.content.toLocaleLowerCase().trim().replace(/\s+/g, ' ')
     if (seen.has(normalized)) continue
     seen.add(normalized)
-    result.push({ id: item.id, content: item.content.trim(), createdAt: item.createdAt })
+    const expiresAt = item.expiresAt === null || item.expiresAt === undefined
+      ? null
+      : Number.isFinite(item.expiresAt) && item.expiresAt > 0 ? item.expiresAt : null
+    result.push({
+      id: item.id,
+      content: item.content.trim(),
+      createdAt: item.createdAt,
+      pinned: item.pinned === true,
+      importance: item.importance === 'important' ? 'important' : 'normal',
+      expiresAt,
+    })
   }
 
   return result
