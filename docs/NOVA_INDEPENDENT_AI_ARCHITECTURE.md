@@ -224,3 +224,10 @@ Master reviewers can correct an active assessment without silently editing its o
 
 - The Memory screen now provides local text search, JSON export, import-file validation and a five-entry preview before confirmation. Restore writes through the existing safe local-memory API, skips duplicates and stops at 500 stored entries.
 - Backup export/import runs in the client only. No backup content is uploaded to the NOVA server or sent to a model. Imported timestamps and IDs are not trusted as database identity; restored entries are re-created locally through the normal save path.
+
+
+### Bounded, relevance-ranked personal memory
+- Before an agent task is sent to the NOVA server, the client ranks the locally saved memory entries against the latest user request and includes at most eight relevant entries in that task context.
+- Ranking uses token overlap, query coverage, exact phrase matching and recency as a tie-breaker. Stop words are ignored. Empty/very short queries fall back to the most recent entries; a non-empty query with no matching terms sends no saved memories.
+- This is a lightweight lexical ranking heuristic, not semantic understanding. It can miss paraphrases, multilingual morphology and related concepts; it does not infer sensitive facts or update model weights.
+- Ranking is bounded to at most 20 requested results, with the app currently requesting eight. The saved memory store remains local until the user chooses an agent feature that sends selected context to the configured NOVA server.
