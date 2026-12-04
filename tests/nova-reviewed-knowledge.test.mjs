@@ -50,6 +50,8 @@ try {
   assert.equal(concurrent.length, 8);
   assert.equal((await store.listNOVAReviewedKnowledge()).length, 9);
 
+  await fs.writeFile(process.env.NOVA_REVIEW_STORE_PATH, JSON.stringify({ version: 1, events: [{ type: 'review' }] }));
+  await assert.rejects(() => store.listNOVAReviewedKnowledge());
   await fs.writeFile(process.env.NOVA_REVIEW_STORE_PATH, '{broken json');
   await assert.rejects(() => store.listNOVAReviewedKnowledge());
   console.log('NOVA reviewed knowledge persistence tests passed.');
