@@ -3,7 +3,7 @@ import {
   NOVA_COGNITION_VERSION, NOVA_WORKING_MEMORY_LIMIT, NOVA_MAX_GOALS,
   createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal,
   transitionNOVAGoal, addNOVAEvidence, recordNOVAToolEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,
-  assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts, assessNOVASourceQuality,
+  assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts, assessNOVASourceQuality, extractNOVACandidateClaims,
   reviewNOVACognitiveOutput
 } from '../server/nova-cognition.js';
 
@@ -68,7 +68,13 @@ const pageRead = recordNOVAToolEvidence(discovery, {
 assert.equal(pageRead.evidence.at(-1).kind, 'source-excerpt');
 assert.equal(pageRead.evidence.at(-1).provenance, 'retrieved-source');
 assert.equal(pageRead.evidence.at(-1).source, 'https://example.com/canonical');
-assert.match(pageRead.evidence.at(-1).claim, /Verified page excerpt/);
+assert.match(pageRead.evidence.find(item => item.kind === 'source-excerpt').claim, /Verified page excerpt/);
+const candidateClaims = pageRead.evidence.filter(item => item.kind === 'claim-candidate');
+assert.ok(candidateClaims.length > 0);
+assert.ok(candidateClaims.every(item => /UNVERIFIED CANDIDATE CLAIM/.test(item.claim)));
+assert.ok(candidateClaims.every(item => item.source === 'https://example.com/canonical'));
+assert.equal(extractNOVACandidateClaims('Short text.').length, 0);
+assert.equal(extractNOVACandidateClaims('A sufficiently long sentence that contains enough words to be considered a possible claim, but still requires independent verification.').length, 1);
 assert.equal(recordNOVAToolEvidence(workspace, {
   name: 'web_search', out: { error: 'network failure', results: [] }
 }), workspace);
@@ -149,4 +155,10 @@ assert.equal(sourceQuality.label, 'strong-source-indicators');
 assert.equal(sourceQuality.knownFactors, 5);
 assert.match(sourceQuality.warning, /does not establish accuracy/);
 assert.equal(assessNOVASourceQuality({}).label, 'insufficient-metadata');
+const futureDated = assessNOVASourceQuality({
+  publishedAt: '2027-01-01T00:00:00.000Z',
+  retrievedAt: '2026-12-04T00:00:00.000Z'
+});
+assert.equal(futureDated.knownFactors, 0);
+assert.equal(futureDated.factors.some(item => item.factor === 'recency'), false);
 console.log('NOVA source quality heuristic tests passed.');
