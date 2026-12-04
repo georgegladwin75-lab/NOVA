@@ -518,8 +518,15 @@ export default function App() {
       if (current.length >= 500) break
       const before = current.length
       try {
-        saveMemory(item.content)
-        if (getMemories().length > before) imported += 1
+        const saved = saveMemory(item.content)
+        if (getMemories().length > before) {
+          imported += 1
+          updateMemorySettings(saved.id, {
+            pinned: item.pinned,
+            importance: item.importance,
+            expiresAt: item.expiresAt !== null && item.expiresAt <= Date.now() ? null : item.expiresAt,
+          })
+        }
       } catch { /* Skip invalid item; preserve existing memories. */ }
     }
     setMemoryImportPreview(null)
