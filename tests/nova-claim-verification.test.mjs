@@ -10,6 +10,7 @@ const evidence = [
 const unreviewed = assessNOVACandidateClaims(evidence, []);
 assert.equal(unreviewed.results[0].status, 'unverified');
 assert.equal(unreviewed.results[0].candidateSourceCount, 2);
+assert.deepEqual(unreviewed.results[0].candidateSources, evidence.map(item => item.source));
 
 const support = {
   claim, source: 'https://primary.example/report', verdict: 'supports',
@@ -19,6 +20,7 @@ const support = {
 const supported = assessNOVACandidateClaims(evidence, [support]);
 assert.equal(supported.results[0].status, 'supported-by-reviewed-evidence');
 assert.equal(supported.acceptedReviewCount, 1);
+assert.equal(supported.results[0].candidateSources.length, 2);
 
 const contradiction = {
   ...support, source: 'https://other.example/copy', verdict: 'contradicts',
