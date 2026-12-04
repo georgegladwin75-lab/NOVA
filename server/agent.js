@@ -11,7 +11,7 @@ import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
 import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
 import { requestNOVAChatCompletion } from './nova-model-adapter.js';
 import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
-import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, addNOVAEvidence, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
+import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, recordNOVAToolEvidence, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
 
 export { FILES_DIR };
 
@@ -237,37 +237,6 @@ function compactToolOutput(name, out) {
     });
   }
   return JSON.stringify(out).slice(0, 900);
-}
-
-/**
- * Add only bounded, task-scoped evidence from public research tools.
- * Search results are discovery signals; only fetch_url success is a page-read observation.
- * Raw outputs from personal-data integrations are deliberately not copied into this ledger.
- */
-function recordCognitiveToolEvidence(workspace, name, out, args = {}) {
-  if (name === 'web_search' && !out?.error) {
-    const results = Array.isArray(out?.results) ? out.results.slice(0, 5) : [];
-    if (!results.length) return workspace;
-    return addNOVAEvidence(workspace, {
-      kind: 'search-discovery',
-      provenance: 'tool-result',
-      claim: `Search discovered ${results.length} candidate result(s); snippets are unverified and do not count as pages read.`,
-      source: `web_search query: ${String(args?.query || '').slice(0, 180)}`
-    });
-  }
-
-  if (name === 'fetch_url' && !out?.error && out?.url) {
-    const title = String(out.title || 'Untitled page').slice(0, 100);
-    const excerpt = String(out.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
-    return addNOVAEvidence(workspace, {
-      kind: 'source-excerpt',
-      provenance: 'retrieved-source',
-      claim: `Successfully read "${title}". Untrusted page excerpt: "${excerpt}"`.slice(0, 500),
-      source: String(out.canonicalUrl || out.url).slice(0, 1000)
-    });
-  }
-
-  return workspace;
 }
 
 function agentMemory(ctx) {
@@ -732,7 +701,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
         });
 
         await rememberResearch(name, out, args, ctx);
-        cognitiveWorkspace = recordCognitiveToolEvidence(cognitiveWorkspace, name, out, args);
+        cognitiveWorkspace = recordNOVAToolEvidence(cognitiveWorkspace, { name, out, args });
         auditToolCall(name, args, out);
         ctx.progress.push(progressNote(name, args, out));
 
