@@ -206,7 +206,9 @@ export function rankMemoriesForContext(
   const queryTerms = [...new Set(memoryTerms(query))]
   if (queryTerms.length === 0) {
     return [...memories]
-      .sort((a, b) => b.createdAt - a.createdAt)
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) ||
+        Number(b.importance === 'important') - Number(a.importance === 'important') ||
+        b.createdAt - a.createdAt)
       .slice(0, boundedLimit)
   }
 
@@ -221,7 +223,9 @@ export function rankMemoriesForContext(
     const coverage = overlap / querySet.size
     const phraseMatch = memory.content.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
     const score = (coverage * 3) + (phraseMatch ? 2 : 0) +
-      (overlap / Math.max(terms.length, 1))
+      (overlap / Math.max(terms.length, 1)) +
+      (memory.pinned ? 100 : 0) +
+      (memory.importance === 'important' ? 2 : 0)
     return { memory, index, score }
   })
 
