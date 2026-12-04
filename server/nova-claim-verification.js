@@ -82,6 +82,7 @@ export function assessNOVACandidateClaims(evidence = [], assessments = []) {
       claim: group.claim,
       status,
       candidateSourceCount: group.candidateSources.size,
+      candidateSources: [...group.candidateSources],
       reviewedSupportCount: supports.length,
       reviewedContradictionCount: contradicts.length,
       reviews: group.reviews,
