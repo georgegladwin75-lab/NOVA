@@ -13,9 +13,23 @@ import { requestNOVAChatCompletion } from './nova-model-adapter.js';
 import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
 import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, recordNOVAToolEvidence, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
 import { assessNOVACandidateClaims } from './nova-claim-verification.js';
-import { listNOVAReviewedKnowledge } from './nova-reviewed-knowledge.js';
+import { listNOVAReviewedKnowledge, searchNOVAReviewedKnowledge } from './nova-reviewed-knowledge.js';
 
 export { FILES_DIR };
+
+function buildNOVAReviewedKnowledgeContext(records = []) {
+  if (!Array.isArray(records) || !records.length) {
+    return 'PRIOR REVIEWED KNOWLEDGE: No relevant prior human-reviewed assessments were retrieved.';
+  }
+  return [
+    'PRIOR REVIEWED KNOWLEDGE (bounded lexical retrieval; historical human assessments, not facts):',
+    ...records.slice(0, 5).map(item =>
+      `- [MASTER-REVIEWED ${item.verdict.toUpperCase()}; reviewed ${item.reviewedAt}] ${item.claim}\n  Rationale: ${String(item.rationale || '').slice(0, 500)}\n  Reviewed source: ${item.source}`
+    ),
+    'Use these only as prior review context. They do not prove truth or current validity; inspect fresh sources for time-sensitive or consequential claims. Preserve the supports/contradicts distinction and cite the source URL when relevant.'
+  ].join('\\n');
+}
+
 function buildNOVAClaimVerificationContext(evidence, reviews = []) {
   const assessment = assessNOVACandidateClaims(evidence, reviews);
   if (!assessment.results.length) return 'CLAIM VERIFICATION: No candidate claims recorded.';
@@ -546,6 +560,14 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
   const latestUserText = typeof content === 'string' ? content :
     Array.isArray(content) ? content.filter(x => x?.type === 'text').map(x => x.text || '').join('\n') : '';
 
+  let priorReviewedKnowledge = [];
+  try {
+    priorReviewedKnowledge = await searchNOVAReviewedKnowledge(latestUserText, 5);
+  } catch (error) {
+    console.warn('[NOVA agent] Prior reviewed-knowledge retrieval unavailable:', error.message);
+  }
+  const reviewedKnowledgeContext = buildNOVAReviewedKnowledgeContext(priorReviewedKnowledge);
+
   const pageMatch = latestUserText.match(/\b(?:read|research|check|inspect|review|find)\s+(?:at least\s+)?(\d{1,2})\s+(?:unique\s+)?(?:web\s*)?(?:pages?|webpages?|sources?)\b/i)
     || latestUserText.match(/\b(\d{1,2})\s+(?:unique\s+)?(?:web\s*)?(?:pages?|webpages?|sources?)\s+(?:to read|to research)\b/i);
 
@@ -568,7 +590,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     : '';
 
   const baseWork = [
-    { role: 'system', content: getNOVAIdentityPrompt() + '\n\n' + cognitiveFrame + '\n\n' + basePrompt + '\n\n' + 'NOVA INTELLIGENCE PROFILE: ' + intelligence.profile + '. ' + intelligence.description + '. Use only capabilities actually available from the selected model and tools.\n\n' + AGENT_RULES() + mem },
+    { role: 'system', content: getNOVAIdentityPrompt() + '\n\n' + cognitiveFrame + '\n\n' + basePrompt + '\n\n' + 'NOVA INTELLIGENCE PROFILE: ' + intelligence.profile + '. ' + intelligence.description + '. Use only capabilities actually available from the selected model and tools.\n\n' + AGENT_RULES() + '\n\n' + reviewedKnowledgeContext + mem },
     ...messages
   ];
 
