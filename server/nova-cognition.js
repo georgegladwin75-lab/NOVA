@@ -16,6 +16,12 @@ const PROVENANCE = new Set([
   'user-provided', 'tool-result', 'retrieved-source', 'model-inference'
 ]);
 const GOAL_STATES = new Set(['active', 'completed', 'blocked', 'deferred']);
+const GOAL_TRANSITIONS = {
+  active: new Set(['active', 'completed', 'blocked', 'deferred']),
+  blocked: new Set(['blocked', 'active', 'deferred']),
+  deferred: new Set(['deferred', 'active', 'completed']),
+  completed: new Set(['completed'])
+};
 
 function boundedText(value, limit) {
   return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').slice(0, limit);
@@ -113,7 +119,10 @@ export function transitionNOVAGoal(workspace, goalId, status) {
   const goals = workspace.goals.map(goal => {
     if (goal.id !== goalId) return goal;
     found = true;
-    return { ...goal, status };
+    if (!GOAL_TRANSITIONS[goal.status]?.has(status)) {
+      throw new Error(`Invalid goal transition: ${goal.status} -> ${status}`);
+    }
+    return goal.status === status ? goal : { ...goal, status };
   });
   if (!found) throw new Error('Goal not found');
   return { ...workspace, goals };
