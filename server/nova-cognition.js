@@ -156,7 +156,7 @@ export function recordNOVAToolEvidence(workspace, { name, out, args = {} } = {})
 
   if (name === 'fetch_url' && !out?.error && out?.url) {
     const title = String(out.title || 'Untitled page').slice(0, 100);
-    const excerpt = String(out.text || '').replace(/\\s+/g, ' ').trim().slice(0, 180);
+    const excerpt = String(out.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
     return addNOVAEvidence(workspace, {
       kind: 'source-excerpt',
       provenance: 'retrieved-source',
