@@ -118,8 +118,6 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
     NovaSession * session = fromHandle(handle);
     if (!session || !session->model || !session->context || maxTokens < 1 || maxTokens > 512) return nullptr;
     std::lock_guard<std::mutex> lock(session->generationMutex);
-    session->cancelled.store(false);
-
     std::string prompt = toUtf8(env, promptValue);
     if (prompt.empty()) return env->NewStringUTF("");
 
@@ -205,4 +203,10 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeCancel(JNIEnv *, jclass, jlong 
 extern "C" JNIEXPORT void JNICALL
 Java_com_nova_assistant_NativeLlamaRuntime_nativeUnload(JNIEnv *, jclass, jlong handle) {
     releaseSession(fromHandle(handle));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nova_assistant_NativeLlamaRuntime_nativeResetCancel(JNIEnv *, jclass, jlong handle) {
+    NovaSession * session = fromHandle(handle);
+    if (session) session->cancelled.store(false);
 }
