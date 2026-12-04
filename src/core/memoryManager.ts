@@ -158,7 +158,8 @@ export function updateMemorySettings(id: string, settings: MemorySettings): Memo
   const expiresAt = settings.expiresAt === undefined
     ? current.expiresAt
     : settings.expiresAt
-  if (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {
+  if (settings.expiresAt !== undefined && expiresAt !== null &&
+      (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {
     throw new Error('Expiry must be a future date or never.')
   }
   const updated: MemoryItem = {
