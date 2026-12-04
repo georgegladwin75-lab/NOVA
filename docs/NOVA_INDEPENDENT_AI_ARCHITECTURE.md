@@ -149,3 +149,13 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - The agent updates the request-scoped primary goal to `completed` only when it produced a response and any requested research-page target was reached; otherwise it marks the goal `deferred`.
 - The cognitive review runs against the final user-facing response after backend research verification text is appended, and its result is returned as `cognitionReview` metadata.
 - The review does not claim to prove semantic correctness; goal satisfaction remains explicitly unscored without a validated evaluator.
+
+
+### Grounded evidence ledger
+
+- `server/nova-cognition.js` now labels evidence by observation kind (search discovery, source excerpt, user claim, tool observation or model inference), provenance, observation timestamp, source reference and optional confidence.
+- `server/agent.js` records bounded evidence only from the public research tools: a search result is explicitly labelled discovery and never counted as a page read; a successful `fetch_url` call contributes a short, untrusted source excerpt with its canonical URL where available.
+- The evidence ledger is injected into the next cognitive frame so the model can distinguish discovered candidates from material actually retrieved.
+- The ledger is request-scoped and bounded. It does not persist raw tool output or copy personal calendar/email/account data into long-term memory.
+- Excerpts are untrusted source material, not independently validated facts. The model must cite the source and qualify uncertainty; timestamps indicate when NOVA observed the result, not when the source was published.
+- Automated checks cover evidence kind, provenance, timestamp and cognitive-frame rendering. This does not establish factual correctness or replace source verification.
