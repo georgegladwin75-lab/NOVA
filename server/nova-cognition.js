@@ -139,6 +139,36 @@ export function addNOVAEvidence(workspace, evidence) {
 }
 
 /**
+ * Convert only public research-tool outcomes into bounded evidence records.
+ * Search snippets remain discovery signals; a successful fetch is a source excerpt.
+ */
+export function recordNOVAToolEvidence(workspace, { name, out, args = {} } = {}) {
+  if (name === 'web_search' && !out?.error) {
+    const results = Array.isArray(out?.results) ? out.results.slice(0, 5) : [];
+    if (!results.length) return workspace;
+    return addNOVAEvidence(workspace, {
+      kind: 'search-discovery',
+      provenance: 'tool-result',
+      claim: `Search discovered ${results.length} candidate result(s); snippets are unverified and do not count as pages read.`,
+      source: `web_search query: ${String(args?.query || '').slice(0, 180)}`
+    });
+  }
+
+  if (name === 'fetch_url' && !out?.error && out?.url) {
+    const title = String(out.title || 'Untitled page').slice(0, 100);
+    const excerpt = String(out.text || '').replace(/\\s+/g, ' ').trim().slice(0, 180);
+    return addNOVAEvidence(workspace, {
+      kind: 'source-excerpt',
+      provenance: 'retrieved-source',
+      claim: `Successfully read "${title}". Untrusted page excerpt: "${excerpt}"`.slice(0, 500),
+      source: String(out.canonicalUrl || out.url).slice(0, 1000)
+    });
+  }
+
+  return workspace;
+}
+
+/**
  * Return a compact cognitive control frame for the inference backend.
  * This is instruction/context, not a claim that the model has inner experience.
  */
