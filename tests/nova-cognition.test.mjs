@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   NOVA_COGNITION_VERSION, NOVA_WORKING_MEMORY_LIMIT, NOVA_MAX_GOALS,
   createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal,
-  transitionNOVAGoal, addNOVAEvidence, recordNOVAToolEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,
+  transitionNOVAGoal, addNOVAEvidence, recordNOVAToolEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,\n  assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts,
   reviewNOVACognitiveOutput
 } from '../server/nova-cognition.js';
 
@@ -118,3 +118,22 @@ assert.equal(unapprovedAction.passed, false);
 const emptyReview = reviewNOVACognitiveOutput({ response: '' });
 assert.equal(emptyReview.passed, false);
 console.log('NOVA cognition tests passed.');
+
+const freshEvidence = addNOVAEvidence(workspace, {
+  claim: 'Service is available', kind: 'tool-observation', provenance: 'retrieved-source',
+  source: 'https://status.example/a', observedAt: '2026-12-04T10:00:00.000Z',
+  subject: 'service status', position: 'available', freshnessTtlMs: 60 * 60 * 1000
+});
+assert.equal(assessNOVAEvidenceFreshness(freshEvidence.evidence[0], Date.parse('2026-12-04T10:30:00.000Z')).status, 'fresh');
+assert.equal(assessNOVAEvidenceFreshness(freshEvidence.evidence[0], Date.parse('2026-12-04T12:00:00.000Z')).status, 'stale');
+assert.equal(assessNOVAEvidenceFreshness(workspace.evidence[0]).status, 'unknown');
+
+const conflicting = addNOVAEvidence(freshEvidence, {
+  claim: 'Service is unavailable', kind: 'source-excerpt', provenance: 'retrieved-source',
+  source: 'https://status.example/b', observedAt: '2026-12-04T10:05:00.000Z',
+  subject: 'service status', position: 'unavailable'
+});
+assert.equal(findNOVAEvidenceConflicts(conflicting.evidence).length, 1);
+assert.equal(findNOVAEvidenceConflicts(freshEvidence.evidence).length, 0);
+assert.match(buildNOVACognitiveFrame(conflicting), /STRUCTURED CONTRADICTIONS/);
+console.log('NOVA evidence freshness and contradiction tests passed.');
