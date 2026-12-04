@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import crypto from 'node:crypto';
 
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'nova-reviewed-knowledge-'));
 process.env.NOVA_REVIEW_STORE_PATH = path.join(directory, 'journal.json');
@@ -24,18 +23,34 @@ try {
   const second = await store.appendNOVAReviewedKnowledge({
     ...base, verdict: 'contradicts', source: 'https://example.org/other'
   });
-  const active = await store.listNOVAReviewedKnowledge();
-  assert.equal(active.length, 2);
-  assert.equal(active[1].verdict, 'contradicts');
+  assert.equal((await store.listNOVAReviewedKnowledge()).length, 2);
 
-  const revoked = await store.revokeNOVAReviewedKnowledge(first.reviewId, 'master-test');
+  const corrected = await store.correctNOVAReviewedKnowledge(first.reviewId, {
+    verdict: 'contradicts',
+    rationale: 'A later careful re-check shows the cited text contradicts the claim.',
+    reviewedBy: 'master-corrector',
+    reviewedAt: '2026-12-04T13:00:00.000Z'
+  });
+  assert.equal(corrected.supersedes, first.reviewId);
+  assert.notEqual(corrected.reviewId, first.reviewId);
+  assert.equal(corrected.verdict, 'contradicts');
+  const afterCorrection = await store.listNOVAReviewedKnowledge();
+  assert.deepEqual(afterCorrection.map(item => item.reviewId), [second.reviewId, corrected.reviewId]);
+  await assert.rejects(() => store.correctNOVAReviewedKnowledge(first.reviewId, {
+    verdict: 'supports', rationale: 'This correction should not apply twice.',
+    reviewedBy: 'master-corrector', reviewedAt: '2026-12-04T13:05:00.000Z'
+  }), /review_not_found/);
+
+  const revoked = await store.revokeNOVAReviewedKnowledge(corrected.reviewId, 'master-test');
   assert.equal(revoked.revoked, true);
   const remaining = await store.listNOVAReviewedKnowledge();
   assert.deepEqual(remaining.map(item => item.reviewId), [second.reviewId]);
 
   const history = await store.listNOVAReviewedKnowledge({ includeRevoked: true });
-  assert.equal(history.length, 2);
-  assert.equal(history.find(item => item.reviewId === first.reviewId).revoked, true);
+  assert.equal(history.length, 3);
+  assert.equal(history.find(item => item.reviewId === first.reviewId).superseded, true);
+  assert.equal(history.find(item => item.reviewId === first.reviewId).replacementReviewId, corrected.reviewId);
+  assert.equal(history.find(item => item.reviewId === corrected.reviewId).revoked, true);
 
   await assert.rejects(() => store.appendNOVAReviewedKnowledge({ ...base, source: 'file:///private' }));
   await assert.rejects(() => store.appendNOVAReviewedKnowledge({ ...base, verdict: 'verified' }));
