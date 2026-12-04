@@ -425,8 +425,8 @@ app.post('/api/model/benchmark', async (req, res) => {
   const registryModels = listNOVAModelRegistry()
     .filter(item => item.provider === 'ollama' && item.capabilities?.text === true)
     .map(item => item.model);
-  const models = [...new Set([configuredModel, ...registryModels])].slice(0, 5);
-  if (!models.length || models.some(model => !model || model.length > 160 || /[\\r\\n\\0]/.test(model))) {
+  const models = [...new Set([configuredModel, ...registryModels])].slice(0, 3);
+  if (!models.length || models.some(model => !model || model.length > 160 || /[\r\n\0]/.test(model))) {
     return res.status(400).json({ error: 'No valid local models are available to benchmark.' });
   }
   try {
