@@ -30,6 +30,7 @@ import {
   FILES_DIR,
 } from './server/agent.js'
 import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
+import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
 import {
   googleConfigured,
   googleConnected,
@@ -264,7 +265,7 @@ app.use('/files', (req, res) => res.status(404).end())
 
 app.use('/api', accessMiddleware, (req, res, next) => {
   if (req.path === '/status') return next()
-  const heavy = ['/agent', '/chat', '/tts', '/search', '/weather'].includes(req.path)
+  const heavy = ['/agent', '/chat', '/tts', '/search', '/weather', '/model/evaluate'].includes(req.path)
   if (rateLimited(`${clientIp(req)}:${heavy ? 'heavy' : 'light'}`, heavy ? 30 : 120)) {
     auditLog('RATE_LIMITED', `too many requests to ${req.path}`, { ip: clientIp(req) })
     return res.status(429).json({ error: 'Too many requests. Please wait a minute.' })
@@ -394,6 +395,28 @@ app.get('/api/model/status', async (req, res) => {
       modelsKnown: false,
       error: 'Invalid local model endpoint configuration.'
     });
+  }
+});
+
+
+// Explicit, authenticated model evaluation. The probe tool is a local stub and is never executed.
+app.post('/api/model/evaluate', async (req, res) => {
+  const provider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase();
+  if (provider !== 'ollama') {
+    return res.status(409).json({ error: 'Capability evaluation currently supports the configured Ollama runtime only.' });
+  }
+  try {
+    const result = await evaluateNOVAModelCapabilities({
+      config: {
+        url: process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions',
+        model: process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct',
+        key: process.env.NOVA_LOCAL_MODEL_KEY || ''
+      },
+      timeoutMs: 15000
+    });
+    return res.json(result);
+  } catch {
+    return res.status(500).json({ error: 'Model capability evaluation could not be started.' });
   }
 });
 
