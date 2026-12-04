@@ -168,3 +168,11 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - Candidate extraction is a text-selection heuristic. It does not determine whether a sentence is factual, representative, current, or correctly interpreted. Candidates require independent corroboration and review before being treated as established findings.
 - Source metadata scoring is only a transparent heuristic over supplied metadata. Future-dated publication timestamps do not receive recency credit. A supplied corroboration count is not proof that sources are independent; labels and warnings say so explicitly.
 - These features are request-scoped evidence aids. They do not train NOVA, establish truth, or provide a probability that a claim is correct.
+
+
+### Repeated candidate text across hosts
+
+- `compareNOVACandidateSources` groups only exact normalized text from machine-extracted candidate claims and counts distinct HTTP(S) hostnames.
+- Results are labelled `repeated-across-hosts-unverified`, never "verified" or "corroborated fact".
+- Different hostnames do not prove independent ownership, reporting, sourcing, or evidence. Syndication, copying, common press releases, and coordinated publication can produce repeated text.
+- This comparison is a triage signal for later human or source-level investigation, not a truth score or automated fact-check.
