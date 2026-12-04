@@ -18,7 +18,7 @@ for (const library of ['ggml-base', 'ggml-cpu', 'ggml', 'llama', 'nova_llama_jni
 }
 
 for (const method of ['nativeLoad', 'nativeGenerate', 'nativeCancel', 'nativeResetCancel', 'nativeUnload']) {
-  assert.ok(runtime.includes(`native ${method}(`), `Java declares ${method}`)
+  assert.ok(new RegExp(`native\\s+[^\\s]+\\s+${method}\\(`).test(runtime), `Java declares ${method}`)
   assert.ok(jni.includes(`NativeLlamaRuntime_${method}`), `JNI implements ${method}`)
 }
 
