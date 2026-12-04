@@ -3,7 +3,7 @@ import {
   NOVA_COGNITION_VERSION, NOVA_WORKING_MEMORY_LIMIT, NOVA_MAX_GOALS,
   createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal,
   transitionNOVAGoal, addNOVAEvidence, recordNOVAToolEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,
-  assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts, assessNOVASourceQuality, extractNOVACandidateClaims,
+  assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts, assessNOVASourceQuality, extractNOVACandidateClaims, compareNOVACandidateSources,
   reviewNOVACognitiveOutput
 } from '../server/nova-cognition.js';
 
@@ -73,6 +73,19 @@ const candidateClaims = pageRead.evidence.filter(item => item.kind === 'claim-ca
 assert.ok(candidateClaims.length > 0);
 assert.ok(candidateClaims.every(item => /UNVERIFIED CANDIDATE CLAIM/.test(item.claim)));
 assert.ok(candidateClaims.every(item => item.source === 'https://example.com/canonical'));
+const repeatedClaim = 'UNVERIFIED CANDIDATE CLAIM (machine-extracted; not fact-checked): "The same sufficiently detailed statement is repeated by multiple pages and still needs independent factual verification."';
+const repeatedSources = compareNOVACandidateSources([
+  { kind: 'claim-candidate', claim: repeatedClaim, source: 'https://alpha.example/story' },
+  { kind: 'claim-candidate', claim: repeatedClaim, source: 'https://alpha.example/copy' },
+  { kind: 'claim-candidate', claim: repeatedClaim, source: 'https://beta.example/report' }
+]);
+assert.equal(repeatedSources.length, 1);
+assert.equal(repeatedSources[0].distinctHostCount, 2);
+assert.equal(repeatedSources[0].status, 'repeated-across-hosts-unverified');
+assert.match(repeatedSources[0].warning, /not proof of source independence/);
+assert.equal(compareNOVACandidateSources([
+  { kind: 'claim-candidate', claim: repeatedClaim, source: 'file:///private/source' }
+]).length, 0);
 assert.equal(extractNOVACandidateClaims('Short text.').length, 0);
 assert.equal(extractNOVACandidateClaims('A sufficiently long sentence that contains enough words to be considered a possible claim, but still requires independent verification.').length, 1);
 assert.equal(recordNOVAToolEvidence(workspace, {
