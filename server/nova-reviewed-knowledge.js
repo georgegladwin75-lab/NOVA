@@ -222,3 +222,36 @@ export async function listNOVAReviewedKnowledge({ includeRevoked = false } = {})
   }
   return [...reviews.values()];
 }
+
+function searchTerms(value) {
+  return [...new Set(clean(value, 1200).toLowerCase()
+    .match(/[\\p{L}\\p{N}]{3,}/gu) || [])].slice(0, 40);
+}
+
+/**
+ * Bounded lexical retrieval of active human-reviewed assessments.
+ * Results are historical review records, not facts or a substitute for fresh research.
+ */
+export async function searchNOVAReviewedKnowledge(query, limit = 5) {
+  const terms = searchTerms(query);
+  if (!terms.length) return [];
+  const boundedLimit = Number.isInteger(limit) ? Math.max(1, Math.min(10, limit)) : 5;
+  const reviews = await listNOVAReviewedKnowledge();
+  const ranked = [];
+  for (const review of reviews) {
+    const haystack = [review.claim, review.rationale, review.source].join(' ').toLowerCase();
+    const matched = terms.filter(term => haystack.includes(term));
+    if (!matched.length) continue;
+    const claimText = review.claim.toLowerCase();
+    const claimMatches = terms.filter(term => claimText.includes(term)).length;
+    const score = (claimMatches * 3) + matched.length / terms.length;
+    ranked.push({ review, score, matchedTerms: matched.length });
+  }
+  ranked.sort((a, b) => b.score - a.score ||
+    Date.parse(b.review.reviewedAt) - Date.parse(a.review.reviewedAt));
+  return ranked.slice(0, boundedLimit).map(({ review, score, matchedTerms }) => ({
+    ...review,
+    retrieval: { score, matchedTerms, method: 'lexical-overlap' },
+    notice: 'Historical human-reviewed assessment; not proof of truth or current validity.'
+  }));
+}
