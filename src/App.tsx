@@ -159,6 +159,8 @@ export default function App() {
   const [showKnowledge, setShowKnowledge] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
   const [memoryConsent, setMemoryConsent] = useState(() => localStorage.getItem('nova-memory-consent') === 'true')
+  const [memoryCloudConsent, setMemoryCloudConsent] = useState(false)
+  const [memoryPrivacyNotice, setMemoryPrivacyNotice] = useState('')
   const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
   const [showMenu, setShowMenu] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -763,6 +765,7 @@ window.speechSynthesis?.cancel?.()
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             consent: true,
+            cloudConsent: memoryCloudConsent,
             messages: nextMessages
               .filter(message => message.role === 'user')
               .map(message => message.content)
@@ -774,7 +777,14 @@ window.speechSynthesis?.cancel?.()
               .map(({ id, content }) => ({ id, content })),
           }),
         })
-          .then(response => response.ok ? response.json() : null)
+          .then(async response => {
+            const result = await response.json().catch(() => ({}))
+            if (!response.ok) {
+              if (result.error === 'cloud_consent_required') setMemoryPrivacyNotice('Memory suggestions were not sent: the configured memory model is cloud-hosted. Enable the separate cloud-processing permission if you want this feature.')
+              return null
+            }
+            return result
+          })
           .then(result => {
             if (localStorage.getItem('nova-memory-consent') !== 'true') return
             if (!Array.isArray(result?.actions)) return
@@ -1696,12 +1706,22 @@ window.speechSynthesis?.cancel?.()
                 const enabled = event.target.checked
                 setMemoryConsent(enabled)
                 localStorage.setItem('nova-memory-consent', enabled ? 'true' : 'false')
-                if (!enabled) setPendingMemoryActions([])
+                if (!enabled) {
+                  setPendingMemoryActions([])
+                  setMemoryCloudConsent(false)
+                  setMemoryPrivacyNotice('')
+                }
               }}
             />
             Allow NOVA to suggest memories from conversations
           </label>
-          <small>Off by default. Suggested memories are not saved until you approve each one. This is not model training.</small>
+          <small>Off by default. Selected eligible user messages and existing memory notes may be sent to the configured memory model for suggestions. Suggestions are not saved until you approve each one. This is not model training.</small>
+          <label>
+            <input type="checkbox" checked={memoryCloudConsent} onChange={event => { setMemoryCloudConsent(event.target.checked); setMemoryPrivacyNotice('') }} />
+            Separately allow cloud processing if the configured memory model is cloud-hosted
+          </label>
+          <small>This permission is off by default and is required for a cloud provider. When NOVA uses its local Ollama endpoint, this setting has no effect.</small>
+          {memoryPrivacyNotice && <p role="status">{memoryPrivacyNotice}</p>}
         </div>
 
         {pendingMemoryActions.length > 0 && (
