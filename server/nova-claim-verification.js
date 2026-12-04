@@ -49,7 +49,14 @@ export function assessNOVACandidateClaims(evidence = [], assessments = []) {
 
   let acceptedReviewCount = 0;
   let rejectedReviewCount = 0;
-  const boundedAssessments = Array.isArray(assessments) ? assessments.slice(0, MAX_ASSESSMENTS) : [];
+  const boundedAssessments = Array.isArray(assessments)
+    ? assessments.filter(review => {
+        const claim = normalizeClaim(review?.claim);
+        const source = clean(review?.source, 1000);
+        return groups.has(claim) && validHttpSource(source) &&
+          groups.get(claim).candidateSources.has(source);
+      }).slice(0, MAX_ASSESSMENTS)
+    : [];
   for (const review of boundedAssessments) {
     const claim = normalizeClaim(review?.claim);
     const source = clean(review?.source, 1000);
