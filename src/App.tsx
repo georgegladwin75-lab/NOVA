@@ -134,6 +134,7 @@ export default function App() {
   const replyHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const replyFadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [input, setInput] = useState('')
+  const [chatMode, setChatMode] = useState<'server' | 'local'>(() => localStorage.getItem('nova-chat-mode') === 'local' ? 'local' : 'server')
   const [busy, setBusy] = useState(false)
   const [agentProgress, setAgentProgress] = useState('')
   const [listening, setListening] = useState(false)
@@ -390,6 +391,17 @@ export default function App() {
   }, [voiceLanguage])
 
   useEffect(() => {
+    localStorage.setItem('nova-chat-mode', chatMode)
+  }, [chatMode])
+
+  useEffect(() => {
+    // If the server is unavailable but a phone model is loaded, prefer usable offline chat.
+    if (backendStatus === 'offline' && nativeInferenceStatus?.modelLoaded && !localStorage.getItem('nova-chat-mode')) {
+      setChatMode('local')
+    }
+  }, [backendStatus, nativeInferenceStatus?.modelLoaded])
+
+  useEffect(() => {
     localStorage.setItem(
       CHAT_KEY,
       JSON.stringify(
@@ -541,7 +553,42 @@ window.speechSynthesis?.cancel?.()
     refreshActivity()
 
     try {
-            let webResults: any[] = []
+      if (chatMode === 'local') {
+        if (imageToSend) throw new Error('Image chat is not enabled in Local mode yet. Switch to Server mode for image analysis.')
+        if (!nativeInferenceStatus?.modelLoaded) throw new Error('No phone model is loaded. Open Settings → Phone model library and load a model first.')
+        setAgentProgress('Generating on this phone · no server connection')
+        const context = nextMessages.slice(-10).map(message => `${message.role}: ${message.content.slice(0, 3000)}`).join('\n\n')
+        const prompt = [
+          'You are NOVA, an independent AI assistant running locally on this phone.',
+          'Be honest about uncertainty. You have no web access, external tools, or current information in Local mode.',
+          'Do not claim to have searched, accessed device data, or performed actions. Ask the user to switch to Server mode when online tools are needed.',
+          '', context, '', 'assistant:'
+        ].join('\n')
+        const reply = await generateNativeResponse(prompt, 384)
+        if (currentRequest !== requestId.current) return
+        const assistantMessage: Message = { id: createId(), role: 'assistant', content: reply || '(The local model returned an empty response.)' }
+        setMessages(current => [...current, assistantMessage].slice(-40))
+        showReply(assistantMessage)
+        setLastModel(`PHONE · ${nativeInferenceStatus.activeModelId || 'LOCAL MODEL'}`)
+        logActivity('NOVA replied locally', assistantMessage.content.slice(0, 100))
+        refreshActivity()
+        try {
+          if (!mutedRef.current) {
+            setSpeaking(true)
+            await speakWithFishAudio(cleanSpeechText(assistantMessage.content))
+          }
+        } catch {
+          try { await speakText(cleanSpeechText(assistantMessage.content)) } catch { /* voice unavailable */ }
+        } finally {
+          if (currentRequest === requestId.current) {
+            setSpeaking(false)
+            scheduleReplyExpiry()
+          }
+        }
+        return
+      }
+
+      let webResults: any[] = []
       let webSearchStatus = "not_requested"
 
       if (LEGACY_PRESEARCH && needsWeather(content)) {
@@ -1279,6 +1326,12 @@ window.speechSynthesis?.cancel?.()
           Menu
         </button>
       </nav>
+
+      <div className="rx-mode-switch" role="group" aria-label="Chat mode">
+        <button type="button" className={`rx-btn ${chatMode === 'server' ? 'on' : ''}`} onClick={() => setChatMode('server')} disabled={busy}>NOVA Server</button>
+        <button type="button" className={`rx-btn ${chatMode === 'local' ? 'on' : ''}`} onClick={() => setChatMode('local')} disabled={busy || !nativeInferenceStatus?.modelLoaded}>This Phone</button>
+        <span className="rx-mode-note">{chatMode === 'local' ? 'LOCAL · stays on phone · no web/tools' : 'SERVER · online tools · internet required'}</span>
+      </div>
 
       {showMenu && (
         <section className="menu-panel">
