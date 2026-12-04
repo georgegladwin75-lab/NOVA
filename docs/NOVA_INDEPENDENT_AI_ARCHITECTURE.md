@@ -137,11 +137,12 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 
 ### User-controlled long-term memory privacy
 
-- Automatic memory suggestion is disabled by default in the Android/web client. The user must enable the explicit memory-consent toggle before chat content is sent to the memory extraction endpoint.
-- The server independently requires `consent: true`; requests without it return no suggestions.
-- Extracted memory actions are proposals only. The client displays each proposal and requires an individual approval before saving or updating a memory. Users can discard proposals, revoke future extraction consent, delete individual memories, or clear all saved memories.
-- Revoking consent clears pending proposals but does not silently delete previously saved memories; those remain user-manageable in the Memory panel.
-- Existing sensitive-content filters remain defense-in-depth, not a guarantee that every sensitive detail will be detected. Review each proposal before approving it.
+- Automatic memory suggestion is disabled by default. The user must enable memory suggestions before selected eligible user messages and existing memory notes are sent to the configured memory extraction model.
+- A second, separate cloud-processing permission is off by default. The server refuses extraction through Groq or a non-loopback Ollama endpoint unless this separate permission is explicitly true. Loopback Ollama processing does not require cloud permission.
+- The server and client apply conservative keyword, email, phone-like number and long numeric identifier filters. These are heuristics, not a guarantee that all sensitive information will be detected; users should not treat them as a complete privacy barrier.
+- Extracted memory actions are proposals only. The client displays each proposal and requires individual approval before saving or updating a memory. Users can discard proposals, revoke future extraction consent, delete individual memories, or clear all saved memories.
+- Revoking consent clears pending proposals and disables future extraction; it does not silently delete previously saved memories.
+- Saved personal memories are stored in browser/device localStorage, not in the reviewed-evidence journal. They are not encrypted by this feature; device access and OS/browser backups may expose them. Users should avoid storing secrets or highly sensitive details.
 - Memory storage is separate from model training. Personal conversation data is not used to train or update model weights.
 
 ### Goal closure and final-response review
