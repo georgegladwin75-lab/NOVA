@@ -176,3 +176,12 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - Results are labelled `repeated-across-hosts-unverified`, never "verified" or "corroborated fact".
 - Different hostnames do not prove independent ownership, reporting, sourcing, or evidence. Syndication, copying, common press releases, and coordinated publication can produce repeated text.
 - This comparison is a triage signal for later human or source-level investigation, not a truth score or automated fact-check.
+
+
+### Review-gated factual claim assessment
+- `server/nova-claim-verification.js` groups machine-extracted candidate claims and leaves every claim `unverified` by default.
+- A status changes only when a review record identifies the exact candidate text, cites a source URL already present in the request evidence ledger, includes a reviewer, timestamp, verdict (`supports` or `contradicts`) and rationale.
+- Conflicting reviewed assessments produce `mixed-reviewed-evidence`; a one-sided review produces a supported/contradicted-by-reviewed-evidence label. These labels describe reviewed records, not guaranteed truth.
+- Model-generated reviews, unmatched URLs, invalid dates, unsupported verdicts and malformed records are rejected.
+- The agent currently supplies no human reviews automatically. It includes candidate statuses in the model context and returns structured `claimVerification` metadata, so the default remains `unverified`.
+- This is not yet a full public fact-checking service: it does not semantically parse propositions, establish reviewer identity, authenticate review records, or decide whether cited passages entail a claim. A future UI and authenticated reviewer workflow are required before user-submitted review records can be trusted.
