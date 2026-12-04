@@ -59,9 +59,9 @@ public class NovaModelStorePlugin extends Plugin {
         result.put("storageAvailable", true);
         result.put("availableBytes", stats.getAvailableBytes());
         result.put("modelCount", countModels(directory));
-        result.put("runtimeAvailable", false);
-        result.put("runtime", "not_installed");
-        result.put("message", "Model storage is ready. On-device inference runtime is not installed yet.");
+        result.put("runtimeAvailable", NativeLlamaRuntime.isAvailable());
+        result.put("runtime", NativeLlamaRuntime.isAvailable() ? "llama.cpp" : "not_installed");
+        result.put("message", NativeLlamaRuntime.isAvailable() ? "Model storage and llama.cpp inference runtime are ready." : "Model storage is ready. Native inference libraries are not packaged in this build.");
         call.resolve(result);
     }
 
