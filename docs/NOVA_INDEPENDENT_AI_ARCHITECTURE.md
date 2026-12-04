@@ -231,3 +231,12 @@ Master reviewers can correct an active assessment without silently editing its o
 - Ranking uses token overlap, query coverage, exact phrase matching and recency as a tie-breaker. Stop words are ignored. Empty/very short queries fall back to the most recent entries; a non-empty query with no matching terms sends no saved memories.
 - This is a lightweight lexical ranking heuristic, not semantic understanding. It can miss paraphrases, multilingual morphology and related concepts; it does not infer sensitive facts or update model weights.
 - Ranking is bounded to at most 20 requested results, with the app currently requesting eight. The saved memory store remains local until the user chooses an agent feature that sends selected context to the configured NOVA server.
+
+
+### User-controlled memory lifecycle (latest)
+- Personal memories now carry local metadata: pinned state, normal/important priority and optional expiry timestamp. Existing entries are migrated in memory with safe defaults (unpinned, normal, no expiry).
+- The Memory screen exposes Pin/Unpin, Mark important/normal and expiry controls (never, 7, 30 or 90 days). Pinned memories are exempt from automatic expiry until unpinned or deleted.
+- Expired unpinned memories are pruned from localStorage when the memory store is read. Deletion remains immediate and user initiated; there is no automatic model training or remote sync.
+- Retrieval ranks pinned memories first, then uses relevance, importance and recency. The current lexical ranking remains a heuristic, not semantic understanding.
+- JSON backup/restore preserves pin, importance and expiry metadata. Old version-1 backups without these fields remain importable and receive safe defaults.
+- Local storage remains unencrypted; export files are readable JSON. Users can still explicitly delete a memory or clear the full memory store.
