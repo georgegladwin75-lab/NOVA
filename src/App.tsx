@@ -1758,7 +1758,7 @@ window.speechSynthesis?.cancel?.()
             <input type="checkbox" checked={memoryCloudConsent} onChange={event => { setMemoryCloudConsent(event.target.checked); setMemoryPrivacyNotice('') }} />
             Separately allow cloud processing if the configured memory model is cloud-hosted
           </label>
-          <small>This permission is off by default. It is required for Groq and for any Ollama endpoint that is not on this device's loopback interface.</small>
+          <small>This permission is off by default. It is required for Groq and for any Ollama endpoint that is not on the NOVA server's loopback interface.</small>
           {memoryPrivacyNotice && <p role="status">{memoryPrivacyNotice}</p>}
         </div>
 
