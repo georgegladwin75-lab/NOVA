@@ -132,7 +132,11 @@ export function addNOVAEvidence(workspace, evidence) {
     provenance,
     source: boundedText(evidence.source, 1000),
     observedAt,
-    confidence: Number.isFinite(evidence.confidence) ? Math.max(0, Math.min(1, evidence.confidence)) : null
+    confidence: Number.isFinite(evidence.confidence) ? Math.max(0, Math.min(1, evidence.confidence)) : null,
+    subject: boundedText(evidence.subject, 180).trim(),
+    position: boundedText(evidence.position, 180).trim(),
+    freshnessTtlMs: Number.isFinite(evidence.freshnessTtlMs) && evidence.freshnessTtlMs > 0
+      ? Math.min(evidence.freshnessTtlMs, 365 * 24 * 60 * 60 * 1000) : null
   };
   if (!item.claim.trim()) return workspace;
   return { ...workspace, evidence: [...workspace.evidence, item].slice(-NOVA_WORKING_MEMORY_LIMIT) };
@@ -172,6 +176,53 @@ export function recordNOVAToolEvidence(workspace, { name, out, args = {} } = {})
  * Return a compact cognitive control frame for the inference backend.
  * This is instruction/context, not a claim that the model has inner experience.
  */
+/**
+ * Freshness is only measurable when a source-specific TTL is supplied.
+ * Unknown age is never silently labelled fresh.
+ */
+export function assessNOVAEvidenceFreshness(evidence, now = Date.now()) {
+  const observed = Date.parse(evidence?.observedAt || '');
+  if (!Number.isFinite(observed) || !Number.isFinite(evidence?.freshnessTtlMs)) {
+    return { status: 'unknown', ageMs: null };
+  }
+  const ageMs = Math.max(0, now - observed);
+  return {
+    status: ageMs <= evidence.freshnessTtlMs ? 'fresh' : 'stale',
+    ageMs
+  };
+}
+
+/**
+ * Detect only explicit, structured disagreement. Do not infer opposite
+ * positions from free-form prose; callers must supply a shared subject and
+ * normalized, distinct positions (for example "available" / "unavailable").
+ */
+export function findNOVAEvidenceConflicts(evidence = []) {
+  const groups = new Map();
+  for (const item of evidence) {
+    const subject = boundedText(item?.subject, 180).trim().toLowerCase();
+    const position = boundedText(item?.position, 180).trim().toLowerCase();
+    if (!subject || !position) continue;
+    if (!groups.has(subject)) groups.set(subject, new Map());
+    const positions = groups.get(subject);
+    if (!positions.has(position)) positions.set(position, []);
+    positions.get(position).push(item);
+  }
+  const conflicts = [];
+  for (const [subject, positions] of groups) {
+    if (positions.size < 2) continue;
+    conflicts.push({
+      subject,
+      positions: [...positions.entries()].map(([position, items]) => ({
+        position,
+        evidenceCount: items.length,
+        sources: items.map(item => item.source).filter(Boolean).slice(0, 5)
+      }))
+    });
+  }
+  return conflicts;
+}
+
 export function buildNOVACognitiveFrame(workspace) {
   if (!workspace || workspace.version !== NOVA_COGNITION_VERSION) throw new TypeError('A current NOVA workspace is required');
   const goal = workspace.task.goal || 'Understand and respond to the user request.';
