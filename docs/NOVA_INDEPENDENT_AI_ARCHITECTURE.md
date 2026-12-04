@@ -159,3 +159,12 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - The ledger is request-scoped and bounded. It does not persist raw tool output or copy personal calendar/email/account data into long-term memory.
 - Excerpts are untrusted source material, not independently validated facts. The model must cite the source and qualify uncertainty; timestamps indicate when NOVA observed the result, not when the source was published.
 - Automated checks cover evidence kind, provenance, timestamp and cognitive-frame rendering. This does not establish factual correctness or replace source verification.
+
+
+### Candidate claim extraction and source metadata
+
+- A successful `fetch_url` result is split into a small, bounded set of sentence candidates by `extractNOVACandidateClaims`.
+- Each candidate is explicitly labelled `claim-candidate` and prefixed as machine-extracted and unverified; the canonical page URL is retained as provenance.
+- Candidate extraction is a text-selection heuristic. It does not determine whether a sentence is factual, representative, current, or correctly interpreted. Candidates require independent corroboration and review before being treated as established findings.
+- Source metadata scoring is only a transparent heuristic over supplied metadata. Future-dated publication timestamps do not receive recency credit. A supplied corroboration count is not proof that sources are independent; labels and warnings say so explicitly.
+- These features are request-scoped evidence aids. They do not train NOVA, establish truth, or provide a probability that a claim is correct.
