@@ -13,13 +13,14 @@ import { requestNOVAChatCompletion } from './nova-model-adapter.js';
 import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
 import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, recordNOVAToolEvidence, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
 import { assessNOVACandidateClaims } from './nova-claim-verification.js';
+import { listNOVAReviewedKnowledge } from './nova-reviewed-knowledge.js';
 
 export { FILES_DIR };
-function buildNOVAClaimVerificationContext(evidence) {
-  const assessment = assessNOVACandidateClaims(evidence, []);
+function buildNOVAClaimVerificationContext(evidence, reviews = []) {
+  const assessment = assessNOVACandidateClaims(evidence, reviews);
   if (!assessment.results.length) return 'CLAIM VERIFICATION: No candidate claims recorded.';
   return [
-    'CLAIM VERIFICATION (review-gated; no human reviews supplied for this request):',
+    'CLAIM VERIFICATION (review-gated; only exact claim/source matches from the master-reviewed journal are considered):',
     ...assessment.results.slice(0, 8).map(item =>
       `- [${item.status}] ${item.claim} — ${item.warning}`
     ),
@@ -532,6 +533,13 @@ export async function generateSentinelRepair({ error, files, learning = [] }) {
 }
 
 export async function runAgent({ messages, memories = [], basePrompt, onProgress = () => {} }) {
+  let persistedClaimReviews = [];
+  try {
+    persistedClaimReviews = await listNOVAReviewedKnowledge();
+  } catch (error) {
+    // Fail closed: an unavailable/corrupt journal must never block the agent or invent reviews.
+    console.warn('[NOVA agent] Reviewed knowledge unavailable; continuing without persisted reviews:', error.message);
+  }
   const hasImage = messages.some(m => Array.isArray(m.content));
   const latestUserMessage = [...messages].reverse().find(m => m.role === 'user');
   const content = latestUserMessage?.content;
@@ -584,7 +592,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     const work = [...baseWork];
     work[0] = {
       ...work[0],
-      content: String(work[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace) + '\n\n' + buildNOVAClaimVerificationContext(cognitiveWorkspace.evidence))
+      content: String(work[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace) + '\n\n' + buildNOVAClaimVerificationContext(cognitiveWorkspace.evidence, persistedClaimReviews))
     };
     work.push(...ctx.lastExchange);
 
@@ -832,7 +840,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
       finalTaskStatus === 'completed' ? 'completed' : 'deferred'
     );
   }
-  const claimVerification = assessNOVACandidateClaims(cognitiveWorkspace.evidence, []);
+  const claimVerification = assessNOVACandidateClaims(cognitiveWorkspace.evidence, persistedClaimReviews);
   const cognitionReview = reviewNOVACognitiveOutput({
     response: replyText,
     goal: latestUserText,
