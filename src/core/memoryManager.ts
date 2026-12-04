@@ -140,7 +140,7 @@ const MEMORY_STOP_WORDS = new Set([
 ])
 
 function memoryTerms(text: string): string[] {
-  return (text.toLocaleLowerCase().match(/[\\p{L}\\p{N}]{2,}/gu) || [])
+  return (text.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])
     .filter(term => !MEMORY_STOP_WORDS.has(term))
 }
 
