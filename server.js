@@ -811,7 +811,11 @@ app.post('/api/memory/extract', async (req, res) => {
     if (memoryProvider === 'groq' && !process.env.GROQ_API_KEY) {
       return res.status(503).json({ actions: [] })
     }
-    if (!canProcessMemoryExtraction({ provider: memoryProvider, cloudConsent })) {
+    const memoryUrl = memoryProvider === 'groq'
+      ? 'https://api.groq.com/openai/v1/chat/completions'
+      : (process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions')
+
+    if (!canProcessMemoryExtraction({ provider: memoryProvider, endpoint: memoryUrl, cloudConsent })) {
       const unavailable = !['ollama', 'groq'].includes(memoryProvider)
       return res.status(unavailable ? 503 : 403).json({
         actions: [], error: unavailable ? 'memory_provider_unavailable' : 'cloud_consent_required'
@@ -822,10 +826,6 @@ app.post('/api/memory/extract', async (req, res) => {
     const safeExisting = existingMemories.filter(m =>
       m.content.trim() && !containsSensitiveMemoryData(m.content)
     )
-
-    const memoryUrl = memoryProvider === 'groq'
-      ? 'https://api.groq.com/openai/v1/chat/completions'
-      : (process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions')
     const memoryApiKey = memoryProvider === 'groq'
       ? process.env.GROQ_API_KEY
       : process.env.NOVA_LOCAL_MODEL_KEY
