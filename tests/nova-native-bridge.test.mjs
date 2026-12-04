@@ -43,6 +43,12 @@ assert.ok(cmake.includes('lib${required_lib}.so'), 'CMake verifies all shared li
 assert.ok(workflow.includes('1579b02545274244eb159d204218d8dfab37baf0'), 'Android CI pins llama.cpp')
 assert.ok(workflow.includes('LLAMA_CPP_LICENSE'), 'APK includes llama.cpp license notice')
 assert.ok(service.includes('generateNativeResponse'), 'TypeScript service exposes local generation')
+assert.ok(service.includes('bytesPerSecond'), 'download progress exposes transfer speed');
+assert.ok(plugin.includes('nova-qwen-download.partial'), 'model download retains a partial file for resuming');
+assert.ok(plugin.includes('setRequestProperty("Range"'), 'model downloader requests the remaining byte range');
+assert.ok(plugin.includes('setRequestProperty("If-Range"'), 'model downloader validates resumed content with ETag');
+assert.ok(plugin.includes('bytesPerSecond'), 'native downloader reports live transfer speed');
+assert.ok(ui.includes('remainingSeconds'), 'Settings displays estimated remaining download time');
 assert.ok(ui.includes('Generate locally'), 'Settings exposes local generation test control')
 
 console.log('NOVA native bridge wiring tests passed.')
