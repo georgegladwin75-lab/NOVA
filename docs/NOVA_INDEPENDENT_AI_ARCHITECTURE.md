@@ -193,3 +193,12 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - The server, not the client, supplies reviewer identity from the authenticated master principal and the review timestamp. The request supplies only the source, verdict (`supports` or `contradicts`) and a bounded rationale.
 - The endpoint rejects unknown tasks/claims, sources not in that claim's candidate source list, invalid verdicts, and short/oversized rationales. Reviews are recomputed from the exact task's candidate source ledger.
 - Important limitation: reviews are currently held only in the in-memory agent task result. They expire when that task is cleaned up or the server restarts. This is deliberately not represented as a durable knowledge base or model training data. Durable, exportable review history with revocation and audit controls remains future work.
+
+
+### Persistent, revocable reviewed-evidence journal
+- `server/nova-reviewed-knowledge.js` stores only explicitly submitted master-reviewed claim assessments. It does not store raw conversations, task transcripts, tool output, personal memory, or model prompts.
+- The journal uses a versioned JSON schema, bounded to 2 MiB and 5,000 append-only events. Writes are serialized within one server process and use a temporary file plus atomic rename. The data directory should be on persistent server storage; ephemeral hosts may lose it on restart/deploy.
+- Every review receives a server-generated ID. Revocation appends a tombstone event instead of silently deleting history; the default listing returns active reviews, while the module can expose revocation history for controlled administration.
+- `GET /api/knowledge/reviews` and `DELETE /api/knowledge/reviews/:reviewId` require the master principal. The existing review submission endpoint now persists the record before returning success.
+- This is local filesystem storage, not encrypted cloud synchronization, a multi-process database, or a cryptographically tamper-proof ledger. Protect the host filesystem and back it up appropriately.
+- Persisted assessments are not automatically injected into model prompts, treated as truth, or used to train model weights. A future retrieval design must preserve provenance, show the human-review label, and account for revocations before exposing these records to model reasoning.
