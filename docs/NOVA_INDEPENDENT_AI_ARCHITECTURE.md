@@ -134,3 +134,12 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - The cognitive workspace records the actual provider/model identifier returned by the inference adapter only after a successful response, plus the names of tools registered by the application for that agent request.
 - The first model call is explicitly marked unverified; generated text cannot establish runtime identity. Provider metadata and the application tool registry are the source of truth.
 - This is operational self-monitoring, not introspection into model weights or evidence of consciousness.
+
+### User-controlled long-term memory privacy
+
+- Automatic memory suggestion is disabled by default in the Android/web client. The user must enable the explicit memory-consent toggle before chat content is sent to the memory extraction endpoint.
+- The server independently requires `consent: true`; requests without it return no suggestions.
+- Extracted memory actions are proposals only. The client displays each proposal and requires an individual approval before saving or updating a memory. Users can discard proposals, revoke future extraction consent, delete individual memories, or clear all saved memories.
+- Revoking consent clears pending proposals but does not silently delete previously saved memories; those remain user-manageable in the Memory panel.
+- Existing sensitive-content filters remain defense-in-depth, not a guarantee that every sensitive detail will be detected. Review each proposal before approving it.
+- Memory storage is separate from model training. Personal conversation data is not used to train or update model weights.
