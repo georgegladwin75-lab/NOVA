@@ -1,0 +1,179 @@
+#include <jni.h>
+#include <llama.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace {
+struct NovaSession {
+    llama_model * model = nullptr;
+    llama_context * context = nullptr;
+    llama_sampler * sampler = nullptr;
+    std::atomic<bool> cancelled{false};
+    std::mutex generationMutex;
+};
+
+std::once_flag backendOnce;
+
+NovaSession * fromHandle(jlong handle) {
+    return reinterpret_cast<NovaSession *>(static_cast<intptr_t>(handle));
+}
+
+std::string toUtf8(JNIEnv * env, jstring value) {
+    if (value == nullptr) return {};
+    const char * chars = env->GetStringUTFChars(value, nullptr);
+    if (chars == nullptr) return {};
+    std::string result(chars);
+    env->ReleaseStringUTFChars(value, chars);
+    return result;
+}
+
+void releaseSession(NovaSession * session) {
+    if (!session) return;
+    session->cancelled.store(true);
+    if (session->sampler) llama_sampler_free(session->sampler);
+    if (session->context) llama_free(session->context);
+    if (session->model) llama_model_free(session->model);
+    delete session;
+}
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_nova_assistant_NativeLlamaRuntime_nativeLoad(
+        JNIEnv * env, jclass, jstring modelPath, jint contextSize, jint threads) {
+    const std::string path = toUtf8(env, modelPath);
+    if (path.empty() || contextSize < 512 || contextSize > 4096 || threads < 1 || threads > 8) return 0;
+
+    std::call_once(backendOnce, [] { llama_backend_init(); });
+    auto session = std::make_unique<NovaSession>();
+
+    llama_model_params modelParams = llama_model_default_params();
+    modelParams.n_gpu_layers = 0;
+    session->model = llama_model_load_from_file(path.c_str(), modelParams);
+    if (!session->model) return 0;
+
+    llama_context_params contextParams = llama_context_default_params();
+    contextParams.n_ctx = static_cast<uint32_t>(contextSize);
+    contextParams.n_batch = 256;
+    contextParams.n_ubatch = 128;
+    contextParams.n_threads = threads;
+    contextParams.n_threads_batch = threads;
+    contextParams.offload_kqv = false;
+    session->context = llama_init_from_model(session->model, contextParams);
+    if (!session->context) {
+        llama_model_free(session->model);
+        session->model = nullptr;
+        return 0;
+    }
+
+    llama_sampler_chain_params samplerParams = llama_sampler_chain_default_params();
+    session->sampler = llama_sampler_chain_init(samplerParams);
+    if (!session->sampler) {
+        llama_free(session->context);
+        llama_model_free(session->model);
+        return 0;
+    }
+    llama_sampler_chain_add(session->sampler, llama_sampler_init_greedy());
+
+    return static_cast<jlong>(reinterpret_cast<intptr_t>(session.release()));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
+        JNIEnv * env, jclass, jlong handle, jstring promptValue, jint maxTokens) {
+    NovaSession * session = fromHandle(handle);
+    if (!session || !session->model || !session->context || maxTokens < 1 || maxTokens > 512) return nullptr;
+    std::lock_guard<std::mutex> lock(session->generationMutex);
+    session->cancelled.store(false);
+
+    std::string prompt = toUtf8(env, promptValue);
+    if (prompt.empty()) return env->NewStringUTF("");
+
+    const llama_vocab * vocab = llama_model_get_vocab(session->model);
+    const llama_chat_message message = {"user", prompt.c_str()};
+    const char * tmpl = llama_model_chat_template(session->model, nullptr);
+    int32_t formattedSize = std::max<int32_t>(1024, static_cast<int32_t>(prompt.size() * 4 + 512));
+    std::vector<char> formatted(static_cast<size_t>(formattedSize));
+    int32_t formattedLength = llama_chat_apply_template(tmpl, &message, 1, true,
+                                                        formatted.data(), formattedSize);
+    if (formattedLength < 0) return nullptr;
+    if (formattedLength >= formattedSize) {
+        formatted.resize(static_cast<size_t>(formattedLength + 1));
+        formattedLength = llama_chat_apply_template(tmpl, &message, 1, true,
+                                                    formatted.data(), static_cast<int32_t>(formatted.size()));
+        if (formattedLength < 0) return nullptr;
+    }
+    std::string input(formatted.data(), static_cast<size_t>(formattedLength));
+
+    int32_t tokenCapacity = std::max<int32_t>(256, static_cast<int32_t>(input.size() + 32));
+    std::vector<llama_token> tokens(static_cast<size_t>(tokenCapacity));
+    int32_t tokenCount = llama_tokenize(vocab, input.c_str(), static_cast<int32_t>(input.size()),
+                                        tokens.data(), tokenCapacity, true, true);
+    if (tokenCount < 0) {
+        tokenCapacity = -tokenCount;
+        tokens.resize(static_cast<size_t>(tokenCapacity));
+        tokenCount = llama_tokenize(vocab, input.c_str(), static_cast<int32_t>(input.size()),
+                                    tokens.data(), tokenCapacity, true, true);
+    }
+    if (tokenCount <= 0 || static_cast<uint32_t>(tokenCount) >= llama_n_ctx(session->context)) return nullptr;
+    tokens.resize(static_cast<size_t>(tokenCount));
+
+    llama_sampler_reset(session->sampler);
+    llama_batch batch = llama_batch_init(tokenCount, 0, 1);
+    if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
+        llama_batch_free(batch);
+        return nullptr;
+    }
+    batch.n_tokens = tokenCount;
+    for (int32_t i = 0; i < tokenCount; ++i) {
+        batch.token[i] = tokens[static_cast<size_t>(i)];
+        batch.pos[i] = i;
+        batch.n_seq_id[i] = 1;
+        batch.seq_id[i][0] = 0;
+        batch.logits[i] = (i == tokenCount - 1) ? 1 : 0;
+    }
+
+    if (llama_decode(session->context, batch) != 0) {
+        llama_batch_free(batch);
+        return nullptr;
+    }
+
+    std::string output;
+    const llama_token eos = llama_vocab_eos(vocab);
+    for (int32_t step = 0; step < maxTokens && !session->cancelled.load(); ++step) {
+        const llama_token token = llama_sampler_sample(session->sampler, session->context, -1);
+        if (llama_vocab_is_eog(vocab, token) || token == eos) break;
+        char piece[1024];
+        int32_t pieceSize = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
+        if (pieceSize > 0) output.append(piece, static_cast<size_t>(pieceSize));
+
+        if (step + 1 >= maxTokens) break;
+        batch.n_tokens = 1;
+        batch.token[0] = token;
+        batch.pos[0] = tokenCount + step;
+        batch.n_seq_id[0] = 1;
+        batch.seq_id[0][0] = 0;
+        batch.logits[0] = 1;
+        if (llama_decode(session->context, batch) != 0) break;
+    }
+    llama_batch_free(batch);
+    if (session->cancelled.load()) return nullptr;
+    return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nova_assistant_NativeLlamaRuntime_nativeCancel(JNIEnv *, jclass, jlong handle) {
+    NovaSession * session = fromHandle(handle);
+    if (session) session->cancelled.store(true);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nova_assistant_NativeLlamaRuntime_nativeUnload(JNIEnv *, jclass, jlong handle) {
+    releaseSession(fromHandle(handle));
+}
