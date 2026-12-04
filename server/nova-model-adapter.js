@@ -127,11 +127,14 @@ export async function requestNOVAChatCompletion({
     ...(tools?.length ? { tools, tool_choice: 'auto' } : {})
   };
 
+  const timeoutSignal = typeof globalThis.AbortSignal?.timeout === 'function'
+    ? globalThis.AbortSignal.timeout(timeoutMs)
+    : undefined;
   const response = await fetchImpl(config.url, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs)
+    ...(timeoutSignal ? { signal: timeoutSignal } : {})
   });
 
   const raw = await response.text();
