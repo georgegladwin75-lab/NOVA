@@ -73,6 +73,13 @@ public class NovaInferencePlugin extends Plugin {
                 call.reject("The selected model file is too small to be a valid model.");
                 return;
             }
+            try (java.io.FileInputStream input = new java.io.FileInputStream(model)) {
+                byte[] magic = new byte[4];
+                if (input.read(magic) != 4 || magic[0] != 'G' || magic[1] != 'G' || magic[2] != 'U' || magic[3] != 'F') {
+                    call.reject("The selected file does not have a valid GGUF header.");
+                    return;
+                }
+            }
             call.setKeepAlive(true);
             EXECUTOR.execute(() -> {
                 long newHandle = 0L;
