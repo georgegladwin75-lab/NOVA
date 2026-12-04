@@ -20,7 +20,7 @@ export function createMemoryBackup(memories: MemoryItem[], now = new Date()): Me
   const safeMemories = memories.filter(item => {
     if (!item || typeof item.id !== 'string' || !isSafeMemoryContent(item.content) ||
         !Number.isFinite(item.createdAt) || item.createdAt <= 0) return false
-    const normalized = item.content.toLocaleLowerCase().trim().replace(/\\s+/g, ' ')
+    const normalized = item.content.toLocaleLowerCase().trim().replace(/\s+/g, ' ')
     if (seen.has(normalized)) return false
     seen.add(normalized)
     return true
@@ -62,7 +62,7 @@ export function parseMemoryBackup(json: string): MemoryItem[] {
         !isSafeMemoryContent(item.content) || !Number.isFinite(item.createdAt) ||
         item.createdAt <= 0) continue
 
-    const normalized = item.content.toLocaleLowerCase().trim().replace(/\\s+/g, ' ')
+    const normalized = item.content.toLocaleLowerCase().trim().replace(/\s+/g, ' ')
     if (seen.has(normalized)) continue
     seen.add(normalized)
     result.push({ id: item.id, content: item.content.trim(), createdAt: item.createdAt })
