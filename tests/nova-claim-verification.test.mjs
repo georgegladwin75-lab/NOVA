@@ -39,7 +39,7 @@ const forged = assessNOVACandidateClaims(evidence, [
   { ...support, source: 'file:///private/file' }
 ]);
 assert.equal(forged.acceptedReviewCount, 0);
-assert.equal(forged.rejectedReviewCount, 5);
+assert.equal(forged.rejectedReviewCount, 3, 'unrelated reviews are ignored before validation and do not count as rejected candidate assessments');
 assert.equal(forged.results[0].status, 'unverified');
 
 
