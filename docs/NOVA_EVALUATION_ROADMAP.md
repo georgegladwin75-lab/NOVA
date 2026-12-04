@@ -4,13 +4,19 @@
 
 Measures repeated request success, median/p95 latency, and exact output repeatability for a fixed synthetic prompt. These are operational metrics, not intelligence scores.
 
-## Stage 2: Capability probes
+## Stage 2: Capability probes (implemented scaffold)
 
-Keep tool-call and structured-JSON probes separate. Record the model/runtime/version, timestamp, prompt-suite version, and outcome. A single successful probe is evidence of one success, not a guarantee.
+The authenticated Ollama evaluation endpoint probes tool-call formatting and structured JSON separately and records results in the model registry. A single successful probe is evidence of one success, not a guarantee. Vision and context length remain untested unless a future dedicated probe is added.
 
-## Stage 3: Quality evaluation (not yet implemented)
+## Stage 3: Task-suite validation and deterministic scoring (implemented scaffold)
 
-Build versioned, reviewed suites for:
+The versioned task evaluation module validates reviewed suites and supports exact text, structural JSON, and exact mock tool-call scoring. Rubric tasks are marked for human review and do not receive an automatic score.
+
+This is a reusable scoring foundation, not yet a complete benchmark corpus. No broad reasoning, coding, factuality, vision, or safety quality suite has been run against a real model.
+
+## Stage 4: Capability-specific quality suites (not yet implemented)
+
+Build reviewed suites for:
 - Reasoning: multi-step tasks with explicit expected conclusions and scoring rubrics.
 - Coding: isolated tasks with unit tests and no network or shell access.
 - Factuality: answerable questions with authoritative reference material and citation checks.
