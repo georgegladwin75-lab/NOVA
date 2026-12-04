@@ -418,7 +418,7 @@ app.post('/api/model/benchmark', async (req, res) => {
     return res.status(409).json({ error: 'Benchmark currently supports the configured Ollama runtime only.' });
   }
   const runs = req.body?.runs === undefined ? 3 : Number(req.body.runs);
-  if (!Number.isInteger(runs) || runs < 1 || runs > 5) {
+  if (!Number.isInteger(runs) || runs < 1 || runs > 3) {
     return res.status(400).json({ error: 'runs must be an integer from 1 to 5.' });
   }
   const configuredModel = String(process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct').trim();
