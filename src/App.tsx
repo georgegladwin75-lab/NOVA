@@ -49,6 +49,7 @@ import {
   updateMemory,
   deleteMemory,
   clearMemories,
+  rankMemoriesForContext,
   type MemoryItem,
 } from './core/memoryManager'
 import {
@@ -710,7 +711,11 @@ window.speechSynthesis?.cancel?.()
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          memories: getMemories().map(memory => memory.content),
+          memories: rankMemoriesForContext(
+            getMemories(),
+            nextMessages[nextMessages.length - 1]?.content || '',
+            8
+          ).map(memory => memory.content),
           webResults,
           webSearchStatus,
           messages: nextMessages.map(({ role, content: messageContent }, index) => ({
