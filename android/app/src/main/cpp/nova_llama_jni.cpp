@@ -207,7 +207,14 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
         if (llama_vocab_is_eog(vocab, token) || token == eos) break;
         char piece[1024];
         int32_t pieceSize = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
-        if (pieceSize > 0) output.append(piece, static_cast<size_t>(pieceSize));
+        if (pieceSize < 0) {
+            std::vector<char> expandedPiece(static_cast<size_t>(-pieceSize));
+            pieceSize = llama_token_to_piece(vocab, token, expandedPiece.data(),
+                                             static_cast<int32_t>(expandedPiece.size()), 0, true);
+            if (pieceSize > 0) output.append(expandedPiece.data(), static_cast<size_t>(pieceSize));
+        } else if (pieceSize > 0) {
+            output.append(piece, static_cast<size_t>(pieceSize));
+        }
 
         if (step + 1 >= maxTokens) break;
         batch.n_tokens = 1;
