@@ -123,7 +123,7 @@ export function addNOVAEvidence(workspace, evidence) {
   if (!workspace || !Array.isArray(workspace.evidence)) throw new TypeError('A valid NOVA workspace is required');
   if (!evidence || typeof evidence !== 'object') throw new TypeError('Evidence must be an object');
   const provenance = PROVENANCE.has(evidence.provenance) ? evidence.provenance : 'model-inference';
-  const allowedKinds = new Set(['user-claim', 'search-discovery', 'source-excerpt', 'tool-observation', 'model-inference']);
+  const allowedKinds = new Set(['user-claim', 'search-discovery', 'source-excerpt', 'claim-candidate', 'tool-observation', 'model-inference']);
   const kind = allowedKinds.has(evidence.kind) ? evidence.kind : 'tool-observation';
   const observedAt = boundedText(evidence.observedAt || new Date().toISOString(), 40);
   const item = {
@@ -143,8 +143,31 @@ export function addNOVAEvidence(workspace, evidence) {
 }
 
 /**
+ * Extract bounded sentence candidates from a fetched page. These are machine-
+ * selected text spans, not validated propositions or fact-check results.
+ */
+export function extractNOVACandidateClaims(text, limit = 5) {
+  const safeLimit = Number.isInteger(limit) ? Math.max(0, Math.min(8, limit)) : 5;
+  const normalized = boundedText(text, 12000).replace(/\\s+/g, ' ').trim();
+  if (!normalized || safeLimit === 0) return [];
+  const sentences = normalized.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+  const candidates = [];
+  for (const raw of sentences) {
+    const sentence = raw.trim().replace(/^[-*•\\s]+/, '');
+    const words = sentence.split(/\\s+/).filter(Boolean);
+    if (sentence.length < 45 || sentence.length > 280 || words.length < 7 || words.length > 45) continue;
+    if (/^(cookie|privacy|subscribe|sign in|menu|navigation|copyright)\\b/i.test(sentence)) continue;
+    if (!/[a-z]/i.test(sentence)) continue;
+    if (candidates.includes(sentence)) continue;
+    candidates.push(sentence);
+    if (candidates.length >= safeLimit) break;
+  }
+  return candidates;
+}
+
+/**
  * Convert only public research-tool outcomes into bounded evidence records.
- * Search snippets remain discovery signals; a successful fetch is a source excerpt.
+ * Search snippets remain discovery signals; fetched-page claims remain candidates.
  */
 export function recordNOVAToolEvidence(workspace, { name, out, args = {} } = {}) {
   if (name === 'web_search' && !out?.error) {
@@ -161,12 +184,22 @@ export function recordNOVAToolEvidence(workspace, { name, out, args = {} } = {})
   if (name === 'fetch_url' && !out?.error && out?.url) {
     const title = String(out.title || 'Untitled page').slice(0, 100);
     const excerpt = String(out.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
-    return addNOVAEvidence(workspace, {
+    const source = String(out.canonicalUrl || out.url).slice(0, 1000);
+    let next = addNOVAEvidence(workspace, {
       kind: 'source-excerpt',
       provenance: 'retrieved-source',
       claim: `Successfully read "${title}". Untrusted page excerpt: "${excerpt}"`.slice(0, 500),
-      source: String(out.canonicalUrl || out.url).slice(0, 1000)
+      source
     });
+    for (const candidate of extractNOVACandidateClaims(out.text, 5)) {
+      next = addNOVAEvidence(next, {
+        kind: 'claim-candidate',
+        provenance: 'retrieved-source',
+        claim: `UNVERIFIED CANDIDATE CLAIM (machine-extracted; not fact-checked): "${candidate}"`,
+        source
+      });
+    }
+    return next;
   }
 
   return workspace;
@@ -249,9 +282,9 @@ export function assessNOVASourceQuality({
   }
   const published = Date.parse(publishedAt || '');
   const retrieved = Date.parse(retrievedAt || '');
-  if (Number.isFinite(published) && Number.isFinite(retrieved)) {
+  if (Number.isFinite(published) && Number.isFinite(retrieved) && published <= retrieved) {
     known++;
-    const ageDays = Math.max(0, (retrieved - published) / 86400000);
+    const ageDays = (retrieved - published) / 86400000;
     const points = ageDays <= 30 ? 2 : ageDays <= 365 ? 1 : 0;
     score += points;
     factors.push({ factor: 'recency', points, known: true, ageDays });
@@ -260,7 +293,7 @@ export function assessNOVASourceQuality({
     known++;
     const points = Math.min(2, corroborationCount);
     score += points;
-    factors.push({ factor: 'independent-corroboration-count', points, known: true });
+    factors.push({ factor: 'corroboration-count (independence not verified)', points, known: true });
   }
   const coverage = known / 5;
   const label = known < 2 ? 'insufficient-metadata' :
