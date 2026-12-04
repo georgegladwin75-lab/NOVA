@@ -55,12 +55,26 @@ assert.match(frame, /must not be written to training data/);
 const review = reviewNOVACognitiveOutput({
   response: 'The design uses a request-scoped cognitive workspace.',
   goal: 'Design a safe hybrid cognitive architecture',
-  usedTools: ['web_search'],
+  toolLedger: [{ name: 'web_search', status: 'succeeded' }],
   confirmedActions: []
 });
 assert.equal(review.completed, true);
+assert.equal(review.passed, true);
 assert.equal(review.checks.find(item => item.id === 'actions-confirmed').passed, true);
-assert.equal(review.uncertainty, 'review-needed');
+assert.equal(review.checks.find(item => item.id === 'goal-addressed').passed, null);
+assert.equal(review.uncertainty, 'semantic-review-required');
+
+const invalidLedger = reviewNOVACognitiveOutput({
+  response: 'Tool call done.',
+  toolLedger: [{ name: 'send_email', status: 'success' }]
+});
+assert.equal(invalidLedger.passed, false);
+
+const unapprovedAction = reviewNOVACognitiveOutput({
+  response: 'Action complete.',
+  confirmedActions: [{ confirmed: true, approved: false }]
+});
+assert.equal(unapprovedAction.passed, false);
 
 const emptyReview = reviewNOVACognitiveOutput({ response: '' });
 assert.equal(emptyReview.passed, false);
