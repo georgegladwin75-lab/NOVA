@@ -600,7 +600,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     const handoffWork = [...baseWork];
     handoffWork[0] = {
       ...handoffWork[0],
-      content: String(handoffWork[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace) + '\n\n' + buildNOVAClaimVerificationContext(cognitiveWorkspace.evidence))
+      content: String(handoffWork[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace) + '\n\n' + buildNOVAClaimVerificationContext(cognitiveWorkspace.evidence, persistedClaimReviews))
     };
 
     if (memory) {
