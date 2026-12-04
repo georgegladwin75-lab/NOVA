@@ -8,9 +8,9 @@ export type MemoryItem = {
 const MEMORY_KEY = 'nova-memory'
 
 const SENSITIVE_MEMORY = /password|passcode|api.?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|phone|email|address|precise.?location|aadhaar|passport/i
-const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i
-const PHONE_PATTERN = /(?:\\+?\\d[\\d .()-]{8,}\\d)/
-const LONG_ID_PATTERN = /\\b\\d{12}\\b/
+const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i
+const PHONE_PATTERN = /(?:\+?\d[\d .()-]{8,}\d)/
+const LONG_ID_PATTERN = /\b\d{12}\b/
 
 export function isSafeMemoryContent(content: string): boolean {
   return typeof content === 'string' &&
