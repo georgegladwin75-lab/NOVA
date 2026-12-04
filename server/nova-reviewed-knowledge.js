@@ -225,7 +225,7 @@ export async function listNOVAReviewedKnowledge({ includeRevoked = false } = {})
 
 function searchTerms(value) {
   return [...new Set(clean(value, 1200).toLowerCase()
-    .match(/[\\p{L}\\p{N}]{3,}/gu) || [])].slice(0, 40);
+    .match(/[\p{L}\p{N}]{3,}/gu) || [])].slice(0, 40);
 }
 
 /**
