@@ -34,7 +34,7 @@ try {
   const important = saveMemory('I am learning Android development.')
   updateMemorySettings(important.id, { pinned: true, importance: 'important' })
   assert.equal(getMemories().find(item => item.id === important.id)?.pinned, true)
-  assert.equal(rankMemoriesForContext([normal, important], 'technical explanations', 2)[0].id, important.id)
+  assert.equal(rankMemoriesForContext(getMemories(), 'technical explanations', 2)[0].id, important.id)
 
   const expiring = saveMemory('I am planning a weekend hike.')
   updateMemorySettings(expiring.id, { expiresAt: Date.now() + 60_000 })
