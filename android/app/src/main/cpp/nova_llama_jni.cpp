@@ -134,7 +134,7 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
     if (formattedLength < 0) return nullptr;
     if (formattedLength >= formattedSize) {
         formatted.resize(static_cast<size_t>(formattedLength + 1));
-        formattedLength = llama_chat_apply_template(tmpl, &message, 1, true,
+        formattedLength = llama_chat_apply_template(tmpl, messages, 2, true,
                                                     formatted.data(), static_cast<int32_t>(formatted.size()));
         if (formattedLength < 0) return nullptr;
     }
