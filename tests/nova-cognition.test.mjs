@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   NOVA_COGNITION_VERSION, NOVA_WORKING_MEMORY_LIMIT, NOVA_MAX_GOALS,
   createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal,
-  transitionNOVAGoal, addNOVAEvidence, buildNOVACognitiveFrame,
+  transitionNOVAGoal, addNOVAEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,
   reviewNOVACognitiveOutput
 } from '../server/nova-cognition.js';
 
@@ -42,7 +42,13 @@ next = addNOVAEvidence(next, {
 });
 assert.equal(next.evidence[0].provenance, 'tool-result');
 
+next = updateNOVARuntimeProfile(next, { backend: 'ollama:qwen2.5:7b', availableTools: ['web_search', 'fetch_url', 'web_search'] });
+assert.equal(next.selfModel.runtime.verified, true);
+assert.deepEqual(next.selfModel.runtime.availableTools, ['web_search', 'fetch_url']);
+
 const frame = buildNOVACognitiveFrame(next);
+assert.match(frame, /ollama:qwen2.5:7b/);
+assert.match(frame, /fetch_url/);
 assert.match(frame, /PERCEIVE/);
 assert.match(frame, /ACTIVE GOALS/);
 assert.match(frame, /BOUNDED WORKING MEMORY/);
