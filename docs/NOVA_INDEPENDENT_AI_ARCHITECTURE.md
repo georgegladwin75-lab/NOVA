@@ -116,6 +116,7 @@ Never promote one state to another without evidence.
 - Working memory and goals are in-process objects for one agent request; this module does not persist them or write them to model-training data.
 - The review helper is a deterministic checklist, not hidden-chain-of-thought access, a semantic correctness proof, or evidence of consciousness.
 - Tests cover bounded memory, provenance handling, goal transitions, privacy boundaries and review behavior.
+- Goal transitions are constrained: active goals may finish, block or defer; blocked/deferred goals can be resumed; completed goals cannot silently reopen. This prevents accidental status regression inside a request.
 
 ### Cognitive research boundary
 
