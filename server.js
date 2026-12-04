@@ -781,7 +781,11 @@ Do not claim that text lyrics are an audio recording.`
 
 app.post('/api/memory/extract', async (req, res) => {
   try {
-    const { messages, existingMemories = [] } = req.body
+    const { messages, existingMemories = [], consent = false } = req.body
+
+    if (consent !== true) {
+      return res.json({ actions: [] })
+    }
 
     if (
       !Array.isArray(messages) ||
