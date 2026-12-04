@@ -211,3 +211,12 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 ### Corrections to reviewed evidence
 
 Master reviewers can correct an active assessment without silently editing its original record. NOVA appends a replacement assessment and a supersede event in one journal write. The prior assessment remains in history and is excluded from active retrieval; the replacement carries a new review ID, reviewer identity, timestamp, verdict and rationale. Revocation remains a separate append-only action. These events are local audit history, not training data or proof that a claim is true. The app also exposes a master-only history view showing active, superseded and revoked assessments. The correction workflow does not authenticate source truth or establish reviewer expertise; API access is restricted to the master credential.
+
+
+### Local memory backup format
+
+- `src/core/memoryBackup.ts` defines a versioned JSON backup format for user-owned local memories.
+- Export construction filters unsafe/malformed entries, removes normalized duplicates and caps the item count at 500.
+- Import parsing enforces a 100 KiB file limit, the exact format/version, item-count limits, content safety rules and duplicate removal. Invalid files fail closed.
+- The parser returns a previewable list only; callers must obtain user confirmation before writing imported items to local storage. Import does not contact the server, memory model or training pipeline.
+- Backups contain personal memory text in readable JSON. Users should store exported files securely; this format does not encrypt them.
