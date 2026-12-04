@@ -31,7 +31,7 @@ import {
 } from './server/agent.js'
 import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
-import { registerNOVAModelEvaluation, listNOVAModelRegistry } from './server/nova-model-registry.js'
+import { registerNOVAModelEvaluation, listNOVAModelRegistry, persistNOVAModelRegistry, loadNOVAModelRegistry } from './server/nova-model-registry.js'
 import {
   googleConfigured,
   googleConnected,
@@ -41,6 +41,9 @@ import {
 } from './server/google.js'
 
 dotenv.config()
+
+const novaRegistryStartup = await loadNOVAModelRegistry()
+if (!novaRegistryStartup.loaded) console.warn('[NOVA] Model registry was not loaded:', novaRegistryStartup.reason)
 
 const BASE_SYSTEM_PROMPT = `
 You are NOVA, an intelligent personal AI assistant with your own identity.
@@ -403,7 +406,7 @@ app.get('/api/model/status', async (req, res) => {
 
 // Authenticated view of models evaluated during this server process.
 app.get('/api/model/registry', (req, res) => {
-  res.json({ version: '0.1.0', persistence: 'in-memory', models: listNOVAModelRegistry() });
+  res.json({ version: '0.2.0', persistence: 'json-file', models: listNOVAModelRegistry() });
 });
 
 // Explicit, authenticated model evaluation. The probe tool is a local stub and is never executed.
@@ -422,6 +425,7 @@ app.post('/api/model/evaluate', async (req, res) => {
       timeoutMs: 15000
     });
     const registered = registerNOVAModelEvaluation(result);
+    await persistNOVAModelRegistry();
     return res.json({ ...result, registry: registered });
   } catch {
     return res.status(500).json({ error: 'Model capability evaluation could not be started.' });
