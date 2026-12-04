@@ -3,9 +3,10 @@ import { readFile } from 'node:fs/promises'
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8')
 
-const [runtime, plugin, jni, cmake, workflow, ui, service] = await Promise.all([
+const [runtime, plugin, modelStore, jni, cmake, workflow, ui, service] = await Promise.all([
   read('../android/app/src/main/java/com/nova/assistant/NativeLlamaRuntime.java'),
   read('../android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java'),
+  read('../android/app/src/main/java/com/nova/assistant/NovaModelStorePlugin.java'),
   read('../android/app/src/main/cpp/nova_llama_jni.cpp'),
   read('../android/app/src/main/cpp/CMakeLists.txt'),
   read('../.github/workflows/android-ci.yml'),
@@ -44,10 +45,10 @@ assert.ok(workflow.includes('1579b02545274244eb159d204218d8dfab37baf0'), 'Androi
 assert.ok(workflow.includes('LLAMA_CPP_LICENSE'), 'APK includes llama.cpp license notice')
 assert.ok(service.includes('generateNativeResponse'), 'TypeScript service exposes local generation')
 assert.ok(service.includes('bytesPerSecond'), 'download progress exposes transfer speed');
-assert.ok(plugin.includes('nova-qwen-download.partial'), 'model download retains a partial file for resuming');
-assert.ok(plugin.includes('setRequestProperty("Range"'), 'model downloader requests the remaining byte range');
-assert.ok(plugin.includes('setRequestProperty("If-Range"'), 'model downloader validates resumed content with ETag');
-assert.ok(plugin.includes('bytesPerSecond'), 'native downloader reports live transfer speed');
+assert.ok(modelStore.includes('nova-qwen-download.partial'), 'model download retains a partial file for resuming');
+assert.ok(modelStore.includes('setRequestProperty("Range"'), 'model downloader requests the remaining byte range');
+assert.ok(modelStore.includes('setRequestProperty("If-Range"'), 'model downloader validates resumed content with ETag');
+assert.ok(modelStore.includes('bytesPerSecond'), 'native downloader reports live transfer speed');
 assert.ok(ui.includes('remainingSeconds'), 'Settings displays estimated remaining download time');
 assert.ok(ui.includes('Generate locally'), 'Settings exposes local generation test control')
 
