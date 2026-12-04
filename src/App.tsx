@@ -339,7 +339,7 @@ export default function App() {
       return
     }
 
-    if (!appForeground || busy || listening || speaking) {
+    if (!appForeground || busy || listening || speaking || (chatMode === 'local' && nativeInferenceStatus?.modelLoaded)) {
       if (wakeRetryTimer.current) {
         clearTimeout(wakeRetryTimer.current)
         wakeRetryTimer.current = null
@@ -385,7 +385,7 @@ export default function App() {
         wakeRetryTimer.current = null
       }
     }
-  }, [appForeground, busy, listening, speaking])
+  }, [appForeground, busy, listening, speaking, chatMode, nativeInferenceStatus?.modelLoaded])
 
   useEffect(() => {
     localStorage.setItem('nova-voice-language', voiceLanguage)
@@ -558,14 +558,14 @@ window.speechSynthesis?.cancel?.()
         if (imageToSend) throw new Error('Image chat is not enabled in Local mode yet. Switch to Server mode for image analysis.')
         if (!nativeInferenceStatus?.modelLoaded) throw new Error('No phone model is loaded. Open Settings → Phone model library and load a model first.')
         setAgentProgress('Generating on this phone · no server connection')
-        const context = nextMessages.slice(-10).map(message => `${message.role}: ${message.content.slice(0, 3000)}`).join('\n\n')
+        const context = nextMessages.slice(-6).map(message => `${message.role}: ${message.content.slice(0, 1000)}`).join('\n\n')
         const prompt = [
           'You are NOVA, an independent AI assistant running locally on this phone.',
           'Be honest about uncertainty. You have no web access, external tools, or current information in Local mode.',
           'Do not claim to have searched, accessed device data, or performed actions. Ask the user to switch to Server mode when online tools are needed.',
           '', context, '', 'assistant:'
         ].join('\n')
-        const reply = await generateNativeResponse(prompt, 384)
+        const reply = await generateNativeResponse(prompt, 160)
         if (currentRequest !== requestId.current) return
         const assistantMessage: Message = { id: createId(), role: 'assistant', content: reply || '(The local model returned an empty response.)' }
         setMessages(current => [...current, assistantMessage].slice(-40))
@@ -576,11 +576,9 @@ window.speechSynthesis?.cancel?.()
         try {
           if (!mutedRef.current) {
             setSpeaking(true)
-            await speakWithFishAudio(cleanSpeechText(assistantMessage.content))
+            await speakText(cleanSpeechText(assistantMessage.content))
           }
-        } catch {
-          try { await speakText(cleanSpeechText(assistantMessage.content)) } catch { /* voice unavailable */ }
-        } finally {
+        } catch { /* device TTS unavailable */ } finally {
           if (currentRequest === requestId.current) {
             setSpeaking(false)
             scheduleReplyExpiry()
@@ -1000,7 +998,7 @@ window.speechSynthesis?.cancel?.()
     setLocalTestOutput('')
     setModelStoreMessage(`Loading ${model.name} into phone memory. This may take a while.`)
     try {
-      await loadNativeModel(model.id, 2048)
+      await loadNativeModel(model.id, 1024, 2)
       const status = await getNativeInferenceStatus()
       setNativeInferenceStatus(status)
       setModelStoreMessage(`Loaded ${model.name} locally. Generation runs on this phone.`)
@@ -1015,7 +1013,7 @@ window.speechSynthesis?.cancel?.()
     setLocalInferenceBusy(true)
     setLocalTestOutput('')
     try {
-      const output = await generateNativeResponse(localTestPrompt, 256)
+      const output = await generateNativeResponse(localTestPrompt, 128)
       setLocalTestOutput(output || '(The model returned an empty response.)')
     } catch (error) {
       setModelStoreMessage(error instanceof Error ? error.message : 'Local generation failed.')
@@ -1472,7 +1470,7 @@ window.speechSynthesis?.cancel?.()
                 {nativeInferenceStatus?.runtimeAvailable
                   ? nativeInferenceStatus.modelLoaded
                     ? `llama.cpp ready · loaded model ${nativeInferenceStatus.activeModelId}`
-                    : 'llama.cpp ready · load a model to generate locally.'
+                    : `llama.cpp ready · conservative phone mode · 2 CPU threads · 1,024 context. Thermal status: ${nativeInferenceStatus.thermalStatusName || 'not reported'}.`
                   : 'Native inference runtime is unavailable in this build. The model library can still store GGUF files.'}
               </p>
               <button type="button" onClick={() => void downloadRecommendedModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
