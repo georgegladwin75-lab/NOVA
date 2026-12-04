@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { assessNOVACandidateClaims } from '../server/nova-claim-verification.js';
+
+const claim = 'UNVERIFIED CANDIDATE CLAIM (machine-extracted; not fact-checked): "A sufficiently detailed statement about a system that must be independently checked before being accepted."';
+const evidence = [
+  { kind: 'claim-candidate', claim, source: 'https://primary.example/report' },
+  { kind: 'claim-candidate', claim, source: 'https://other.example/copy' }
+];
+
+const unreviewed = assessNOVACandidateClaims(evidence, []);
+assert.equal(unreviewed.results[0].status, 'unverified');
+assert.equal(unreviewed.results[0].candidateSourceCount, 2);
+
+const support = {
+  claim, source: 'https://primary.example/report', verdict: 'supports',
+  reviewedBy: 'human-reviewer', reviewedAt: '2026-12-04T12:00:00.000Z',
+  rationale: 'The cited passage directly supports the stated proposition.'
+};
+const supported = assessNOVACandidateClaims(evidence, [support]);
+assert.equal(supported.results[0].status, 'supported-by-reviewed-evidence');
+assert.equal(supported.acceptedReviewCount, 1);
+
+const contradiction = {
+  ...support, source: 'https://other.example/copy', verdict: 'contradicts',
+  rationale: 'The cited passage explicitly states the opposite.'
+};
+const mixed = assessNOVACandidateClaims(evidence, [support, contradiction]);
+assert.equal(mixed.results[0].status, 'mixed-reviewed-evidence');
+assert.equal(mixed.results[0].reviewedSupportCount, 1);
+assert.equal(mixed.results[0].reviewedContradictionCount, 1);
+
+const forged = assessNOVACandidateClaims(evidence, [
+  { ...support, source: 'https://not-in-ledger.example/fake' },
+  { ...support, reviewedBy: '', source: 'https://primary.example/report' },
+  { ...support, verdict: 'supports', reviewedAt: 'not-a-date', source: 'https://primary.example/report' },
+  { ...support, verdict: 'verified', source: 'https://primary.example/report' },
+  { ...support, source: 'file:///private/file' }
+]);
+assert.equal(forged.acceptedReviewCount, 0);
+assert.equal(forged.rejectedReviewCount, 5);
+assert.equal(forged.results[0].status, 'unverified');
+
+const empty = assessNOVACandidateClaims(null, null);
+assert.deepEqual(empty.results, []);
+console.log('NOVA claim verification tests passed.');
