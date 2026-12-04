@@ -32,6 +32,8 @@ assert.ok(plugin.includes('maxTokens > MAX_OUTPUT_TOKENS'), 'output token limit 
 assert.ok(plugin.includes('NativeLlamaRuntime.nativeResetCancel(handle)'), 'cancellation is reset before each generation')
 assert.ok(jni.includes('llama_memory_clear(llama_get_memory(session->context), true)'), 'KV memory is cleared between prompts')
 assert.ok(jni.includes('llama_chat_apply_template'), 'model chat template is applied')
+assert.ok(!jni.includes('&message'), 'chat-template retry does not reference an undefined message')
+assert.ok(jni.includes('llama_chat_apply_template(tmpl, messages, 2, true'), 'chat-template retry preserves NOVA system instructions')
 assert.ok(jni.includes('You are NOVA'), 'local model receives NOVA identity instructions')
 assert.ok(cmake.includes('lib${required_lib}.so'), 'CMake verifies all shared library inputs')
 assert.ok(workflow.includes('1579b02545274244eb159d204218d8dfab37baf0'), 'Android CI pins llama.cpp')
