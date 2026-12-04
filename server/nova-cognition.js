@@ -156,6 +156,7 @@ export function buildNOVACognitiveFrame(workspace) {
     `Runtime backend (application-reported): ${workspace.selfModel.runtime.backend}; verified: ${workspace.selfModel.runtime.verified}.`,
     `Registered tools available to the agent: ${workspace.selfModel.runtime.availableTools.join(', ') || 'none reported'}.`,
     `Current task profile: ${workspace.task.profile}.`,
+    `Current task status: ${workspace.task.status}.`,
     `Current goal: ${goal}`,
     '',
     'COGNITIVE CYCLE:',
