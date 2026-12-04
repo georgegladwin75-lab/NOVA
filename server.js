@@ -31,6 +31,8 @@ import {
 } from './server/agent.js'
 import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
+import { runNOVAModelBenchmark } from './server/nova-benchmark.js'
+import { requestNOVAChatCompletion } from './server/nova-model-adapter.js'
 import { registerNOVAModelEvaluation, listNOVAModelRegistry, persistNOVAModelRegistry, loadNOVAModelRegistry } from './server/nova-model-registry.js'
 import {
   googleConfigured,
@@ -269,7 +271,7 @@ app.use('/files', (req, res) => res.status(404).end())
 
 app.use('/api', accessMiddleware, (req, res, next) => {
   if (req.path === '/status') return next()
-  const heavy = ['/agent', '/chat', '/tts', '/search', '/weather', '/model/evaluate'].includes(req.path)
+  const heavy = ['/agent', '/chat', '/tts', '/search', '/weather', '/model/evaluate', '/model/benchmark'].includes(req.path)
   if (rateLimited(`${clientIp(req)}:${heavy ? 'heavy' : 'light'}`, heavy ? 30 : 120)) {
     auditLog('RATE_LIMITED', `too many requests to ${req.path}`, { ip: clientIp(req) })
     return res.status(429).json({ error: 'Too many requests. Please wait a minute.' })
@@ -407,6 +409,52 @@ app.get('/api/model/status', async (req, res) => {
 // Authenticated view of models evaluated during this server process.
 app.get('/api/model/registry', (req, res) => {
   res.json({ version: '0.2.0', persistence: 'json-file', models: listNOVAModelRegistry() });
+});
+
+// Authenticated, bounded Ollama benchmark. Outputs are aggregated; prompts and replies are not persisted.
+app.post('/api/model/benchmark', async (req, res) => {
+  const provider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase();
+  if (provider !== 'ollama') {
+    return res.status(409).json({ error: 'Benchmark currently supports the configured Ollama runtime only.' });
+  }
+  const runs = req.body?.runs === undefined ? 3 : Number(req.body.runs);
+  if (!Number.isInteger(runs) || runs < 1 || runs > 5) {
+    return res.status(400).json({ error: 'runs must be an integer from 1 to 5.' });
+  }
+  const configuredModel = String(process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct').trim();
+  const registryModels = listNOVAModelRegistry()
+    .filter(item => item.provider === 'ollama' && item.capabilities?.text === true)
+    .map(item => item.model);
+  const models = [...new Set([configuredModel, ...registryModels])].slice(0, 5);
+  if (!models.length || models.some(model => !model || model.length > 160 || /[\\r\\n\\0]/.test(model))) {
+    return res.status(400).json({ error: 'No valid local models are available to benchmark.' });
+  }
+  try {
+    const result = await runNOVAModelBenchmark({
+      models: models.map(model => 'ollama:' + model),
+      runs,
+      runSample: async model => {
+        const response = await requestNOVAChatCompletion({
+          provider: 'ollama',
+          config: {
+            url: process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions',
+            model,
+            key: process.env.NOVA_LOCAL_MODEL_KEY || ''
+          },
+          messages: [{ role: 'user', content: 'Reply with exactly this text and nothing else: NOVA_BENCHMARK_OK' }],
+          maxTokens: 32,
+          timeoutMs: 20000
+        });
+        if (!response.ok) throw new Error('Model request failed');
+        const content = response.data?.choices?.[0]?.message?.content;
+        if (typeof content !== 'string') throw new Error('Model returned no text response');
+        return content;
+      }
+    });
+    return res.json(result);
+  } catch {
+    return res.status(502).json({ error: 'Model benchmark could not be completed.' });
+  }
 });
 
 // Explicit, authenticated model evaluation. The probe tool is a local stub and is never executed.
