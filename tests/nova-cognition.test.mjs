@@ -49,6 +49,7 @@ assert.deepEqual(next.selfModel.runtime.availableTools, ['web_search', 'fetch_ur
 const frame = buildNOVACognitiveFrame(next);
 assert.match(frame, /ollama:qwen2.5:7b/);
 assert.match(frame, /fetch_url/);
+assert.match(frame, /Current task status: active/);
 assert.match(frame, /PERCEIVE/);
 assert.match(frame, /ACTIVE GOALS/);
 assert.match(frame, /BOUNDED WORKING MEMORY/);
