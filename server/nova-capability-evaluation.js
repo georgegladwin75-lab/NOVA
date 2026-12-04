@@ -62,7 +62,7 @@ export async function evaluateNOVAModelCapabilities({
         role: 'user',
         content: 'Call nova_capability_probe exactly once with value NOVA_PROBE_OK. Do not answer in prose.'
       }],
-      tools,
+      tools: tool,
       maxTokens: 128,
       fetchImpl,
       timeoutMs
