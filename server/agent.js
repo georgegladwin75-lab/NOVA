@@ -577,6 +577,10 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
 
     const memory = agentMemory(ctx);
     const handoffWork = [...baseWork];
+    handoffWork[0] = {
+      ...handoffWork[0],
+      content: String(handoffWork[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace))
+    };
 
     if (memory) {
       const progressMessage = {
