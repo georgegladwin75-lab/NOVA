@@ -24,6 +24,8 @@ type SavedReview = {
   rationale: string
   reviewedBy: string
   reviewedAt: string
+  revoked?: boolean
+  superseded?: boolean
 }
 
 const emptyDraft: ReviewDraft = { source: '', verdict: 'supports', rationale: '' }
@@ -117,13 +119,14 @@ export function ReviewedKnowledgePanel() {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [showHistory, setShowHistory] = useState(false)
   const [correctionVerdict, setCorrectionVerdict] = useState<'supports' | 'contradicts'>('supports')
   const [correctionRationale, setCorrectionRationale] = useState('')
 
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
-      const response = await apiFetch('/api/knowledge/reviews', { method: 'GET', cache: 'no-store' }, 15000)
+      const response = await apiFetch(showHistory ? '/api/knowledge/reviews/history' : '/api/knowledge/reviews', { method: 'GET', cache: 'no-store' }, 15000)
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(payload.error || 'Could not load reviewed knowledge.')
       setReviews(Array.isArray(payload.reviews) ? payload.reviews : [])
@@ -133,7 +136,7 @@ export function ReviewedKnowledgePanel() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [showHistory])
 
   useEffect(() => { void refresh() }, [refresh])
 
@@ -177,19 +180,20 @@ export function ReviewedKnowledgePanel() {
   return (
     <section className="activity-panel nova-claim-review" role="dialog" aria-label="Reviewed knowledge">
       <div className="chat-heading">
-        <h3>Reviewed knowledge ({reviews.length})</h3>
+        <h3>{showHistory ? 'Review history' : 'Reviewed knowledge'} ({reviews.length})</h3>
+        <button type="button" onClick={() => setShowHistory(value => !value)}>{showHistory ? 'Show active only' : 'Show history'}</button>
         <button type="button" onClick={() => void refresh()} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
       </div>
       <p>Only master-reviewed claim/source assessments appear here. These records are local server data, not model training data.</p>
       {reviews.length === 0 && !loading && <p>No active reviewed evidence yet.</p>}
       {reviews.map(review => (
         <article className="activity-item" key={review.reviewId}>
-          <strong>{review.verdict === 'supports' ? 'Supports' : 'Contradicts'}</strong>
+          <strong>{review.verdict === 'supports' ? 'Supports' : 'Contradicts'}{review.superseded ? ' · Superseded' : review.revoked ? ' · Revoked' : ''}</strong>
           <p>{review.claim}</p>
           <p><a href={review.source} target="_blank" rel="noreferrer">{review.source}</a></p>
           <p>{review.rationale}</p>
           <small>Reviewed by {review.reviewedBy} · {new Date(review.reviewedAt).toLocaleString()}</small>
-          {editingId === review.reviewId ? (
+          {!review.revoked && !review.superseded && (editingId === review.reviewId ? (
             <div className="nova-review-correction">
               <label>Corrected assessment</label>
               <select value={correctionVerdict} onChange={event => setCorrectionVerdict(event.target.value as 'supports' | 'contradicts')}>
@@ -203,8 +207,8 @@ export function ReviewedKnowledgePanel() {
             </div>
           ) : (
             <button type="button" onClick={() => { setEditingId(review.reviewId); setCorrectionVerdict(review.verdict); setCorrectionRationale('') }}>Correct assessment</button>
-          )}
-          <button type="button" onClick={() => void revoke(review.reviewId)}>Revoke review</button>
+          ))}
+          {(!review.revoked && !review.superseded) && <button type="button" onClick={() => void revoke(review.reviewId)}>Revoke review</button>}
         </article>
       ))}
       {message && <p role="status">{message}</p>}
