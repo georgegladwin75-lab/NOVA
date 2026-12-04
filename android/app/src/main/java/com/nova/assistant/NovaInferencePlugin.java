@@ -1,0 +1,179 @@
+package com.nova.assistant;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+@CapacitorPlugin(name = "NovaInference")
+public class NovaInferencePlugin extends Plugin {
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final int DEFAULT_CONTEXT = 2048;
+    private static final int MAX_CONTEXT = 4096;
+    private static final int MAX_OUTPUT_TOKENS = 512;
+
+    private volatile long activeHandle = 0L;
+    private final AtomicBoolean generationActive = new AtomicBoolean(false);
+
+    @PluginMethod
+    public void getRuntimeStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("runtimeAvailable", NativeLlamaRuntime.isAvailable());
+        result.put("runtime", NativeLlamaRuntime.isAvailable() ? "llama.cpp" : "not_installed");
+        result.put("modelLoaded", activeHandle != 0L);
+        result.put("contextSize", DEFAULT_CONTEXT);
+        result.put("maxContextSize", MAX_CONTEXT);
+        result.put("message", NativeLlamaRuntime.isAvailable()
+                ? "Native runtime libraries are loaded. Load a GGUF model to begin local inference."
+                : "Native inference libraries are not packaged in this app build.");
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void loadModel(PluginCall call) {
+        if (!NativeLlamaRuntime.isAvailable()) {
+            call.reject("On-device inference is not included in this APK. Install a native-runtime-enabled build.");
+            return;
+        }
+        if (generationActive.get()) {
+            call.reject("Wait for the current generation to finish before changing models.");
+            return;
+        }
+        String id = call.getString("id", "");
+        if (id == null || !id.matches("^nova-[0-9a-fA-F-]{36}\\.gguf$")) {
+            call.reject("Choose a valid model from NOVA's model library.");
+            return;
+        }
+        int contextSize = call.getInt("contextSize", DEFAULT_CONTEXT);
+        int threads = call.getInt("threads", Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 1)));
+        if (contextSize < 512 || contextSize > MAX_CONTEXT || threads < 1 || threads > 8) {
+            call.reject("Context size or thread count is outside the safe range.");
+            return;
+        }
+
+        File directory = new File(getContext().getFilesDir(), "models");
+        try {
+            File canonicalDirectory = directory.getCanonicalFile();
+            File model = new File(canonicalDirectory, id).getCanonicalFile();
+            if (!canonicalDirectory.equals(model.getParentFile()) || !model.isFile() ||
+                    !model.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) {
+                call.reject("The selected model is not available in NOVA's private model storage.");
+                return;
+            }
+            if (model.length() < 1024L * 1024L) {
+                call.reject("The selected model file is too small to be a valid model.");
+                return;
+            }
+            call.setKeepAlive(true);
+            EXECUTOR.execute(() -> {
+                long newHandle = 0L;
+                try {
+                    if (activeHandle != 0L) {
+                        NativeLlamaRuntime.nativeUnload(activeHandle);
+                        activeHandle = 0L;
+                    }
+                    newHandle = NativeLlamaRuntime.nativeLoad(model.getAbsolutePath(), contextSize, threads);
+                    if (newHandle == 0L) throw new IllegalStateException("llama.cpp could not load this GGUF model.");
+                    activeHandle = newHandle;
+                    JSObject result = new JSObject();
+                    result.put("loaded", true);
+                    result.put("modelId", id);
+                    result.put("contextSize", contextSize);
+                    result.put("threads", threads);
+                    call.resolve(result);
+                } catch (Exception error) {
+                    if (newHandle != 0L) NativeLlamaRuntime.nativeUnload(newHandle);
+                    call.reject("Could not load the on-device model: " + safeMessage(error));
+                }
+            });
+        } catch (Exception error) {
+            call.reject("Could not access the selected model.");
+        }
+    }
+
+    @PluginMethod
+    public void generate(PluginCall call) {
+        long handle = activeHandle;
+        if (handle == 0L) {
+            call.reject("Load a GGUF model before generating a response.");
+            return;
+        }
+        String prompt = call.getString("prompt", "");
+        int maxTokens = call.getInt("maxTokens", 256);
+        if (prompt == null || prompt.trim().isEmpty() || prompt.length() > 24000) {
+            call.reject("Enter a prompt between 1 and 24,000 characters.");
+            return;
+        }
+        if (maxTokens < 1 || maxTokens > MAX_OUTPUT_TOKENS) {
+            call.reject("Output limit must be between 1 and 512 tokens.");
+            return;
+        }
+        if (!generationActive.compareAndSet(false, true)) {
+            call.reject("A local generation is already running.");
+            return;
+        }
+        call.setKeepAlive(true);
+        EXECUTOR.execute(() -> {
+            try {
+                if (handle != activeHandle) throw new IllegalStateException("The active model changed.");
+                String output = NativeLlamaRuntime.nativeGenerate(handle, prompt, maxTokens);
+                JSObject result = new JSObject();
+                result.put("text", output == null ? "" : output);
+                result.put("cancelled", output == null);
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Local generation failed: " + safeMessage(error));
+            } finally {
+                generationActive.set(false);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void cancelGeneration(PluginCall call) {
+        long handle = activeHandle;
+        if (handle != 0L && generationActive.get()) NativeLlamaRuntime.nativeCancel(handle);
+        JSObject result = new JSObject();
+        result.put("cancelling", generationActive.get());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void unloadModel(PluginCall call) {
+        if (generationActive.get()) {
+            call.reject("Cancel and wait for generation to finish before unloading the model.");
+            return;
+        }
+        long handle = activeHandle;
+        activeHandle = 0L;
+        if (handle != 0L && NativeLlamaRuntime.isAvailable()) {
+            EXECUTOR.execute(() -> NativeLlamaRuntime.nativeUnload(handle));
+        }
+        JSObject result = new JSObject();
+        result.put("unloaded", true);
+        call.resolve(result);
+    }
+
+    private String safeMessage(Exception error) {
+        String message = error.getMessage();
+        if (message == null || message.trim().isEmpty()) return "unknown native runtime error";
+        return message.length() > 240 ? message.substring(0, 240) : message;
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        long handle = activeHandle;
+        activeHandle = 0L;
+        if (handle != 0L && NativeLlamaRuntime.isAvailable()) {
+            NativeLlamaRuntime.nativeCancel(handle);
+            EXECUTOR.execute(() -> NativeLlamaRuntime.nativeUnload(handle));
+        }
+        super.handleOnDestroy();
+    }
+}
