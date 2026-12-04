@@ -776,6 +776,7 @@ window.speechSynthesis?.cancel?.()
               (action.type !== 'update' || typeof action.id === 'string')
             ).slice(0, 3)
             setPendingMemoryActions(suggestions)
+            if (suggestions.length > 0) setShowMemory(true)
           })
           .catch(() => {})
             }
