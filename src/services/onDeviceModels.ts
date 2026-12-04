@@ -87,3 +87,50 @@ export async function addModelDownloadProgressListener(
   if (!Capacitor.isNativePlatform()) return null
   return nativeStore.addListener('modelDownloadProgress', listener)
 }
+
+
+export type NativeInferenceStatus = {
+  runtimeAvailable: boolean
+  runtime: string
+  modelLoaded: boolean
+  contextSize: number
+  maxContextSize: number
+  message: string
+}
+
+interface NovaInferencePlugin {
+  getRuntimeStatus(): Promise<NativeInferenceStatus>
+  loadModel(options: { id: string; contextSize?: number; threads?: number }): Promise<{ loaded: boolean; modelId: string; contextSize: number; threads: number }>
+  generate(options: { prompt: string; maxTokens?: number }): Promise<{ text: string; cancelled: boolean }>
+  cancelGeneration(): Promise<{ cancelling: boolean }>
+  unloadModel(): Promise<{ unloaded: boolean }>
+}
+
+const nativeInference = registerPlugin<NovaInferencePlugin>('NovaInference')
+
+export async function getNativeInferenceStatus(): Promise<NativeInferenceStatus> {
+  if (!Capacitor.isNativePlatform()) {
+    return { runtimeAvailable: false, runtime: 'unavailable', modelLoaded: false, contextSize: 0, maxContextSize: 0, message: 'Local inference is available in the Android app only.' }
+  }
+  return nativeInference.getRuntimeStatus()
+}
+
+export async function loadNativeModel(id: string, contextSize = 2048): Promise<void> {
+  if (!Capacitor.isNativePlatform()) throw new Error('Local inference requires the NOVA Android app.')
+  await nativeInference.loadModel({ id, contextSize })
+}
+
+export async function generateNativeResponse(prompt: string, maxTokens = 256): Promise<string> {
+  if (!Capacitor.isNativePlatform()) throw new Error('Local inference requires the NOVA Android app.')
+  const result = await nativeInference.generate({ prompt, maxTokens })
+  if (result.cancelled) throw new Error('Generation was cancelled.')
+  return result.text
+}
+
+export async function cancelNativeGeneration(): Promise<void> {
+  if (Capacitor.isNativePlatform()) await nativeInference.cancelGeneration()
+}
+
+export async function unloadNativeModel(): Promise<void> {
+  if (Capacitor.isNativePlatform()) await nativeInference.unloadModel()
+}
