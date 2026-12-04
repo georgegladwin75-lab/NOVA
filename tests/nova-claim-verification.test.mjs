@@ -54,6 +54,18 @@ const persistedDifferentSource = assessNOVACandidateClaims(evidence, [{
 assert.equal(persistedDifferentSource.results[0].status, 'unverified',
   'persisted reviews must not transfer to a source absent from the current evidence ledger');
 
+const unrelatedReviews = Array.from({ length: 120 }, (_, index) => ({
+  ...support,
+  claim: `A separate unrelated reviewed statement number ${index} with sufficient length.`,
+  source: 'https://unrelated.example/report'
+}));
+const lateRelevantReview = assessNOVACandidateClaims(evidence, [
+  ...unrelatedReviews,
+  persistedReview
+]);
+assert.equal(lateRelevantReview.results[0].status, 'supported-by-reviewed-evidence',
+  'relevant reviews must not be hidden behind older unrelated journal records');
+
 const empty = assessNOVACandidateClaims(null, null);
 assert.deepEqual(empty.results, []);
 console.log('NOVA claim verification tests passed.');
