@@ -11,7 +11,7 @@ import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
 import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
 import { requestNOVAChatCompletion } from './nova-model-adapter.js';
 import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
-import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, buildNOVACognitiveFrame } from './nova-cognition.js';
+import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput } from './nova-cognition.js';
 
 export { FILES_DIR };
 
@@ -555,7 +555,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     drafts: [], files: [], cards: [], actions: [], paths: {},
     research: [], verifiedPages: [], researchFailures: [],
     requestedPageCount,
-    progress: [], lastExchange: []
+    progress: [], lastExchange: [], toolLedger: []
   };
 
   const tools = await getTools();
@@ -681,6 +681,11 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
           Object.assign(plan, updatedPlan);
         }
 
+        ctx.toolLedger.push({
+          name,
+          status: !step ? 'failed' : out?.requiresApproval ? 'blocked' : out?.error ? 'failed' : 'succeeded'
+        });
+
         await rememberResearch(name, out, args, ctx);
         auditToolCall(name, args, out);
         ctx.progress.push(progressNote(name, args, out));
@@ -709,6 +714,13 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
         ...ctx.progress.slice(-6).map(x => '- ' + x),
         'You can ask me to continue from here.'
       ].join('\n');
+
+  const cognitionReview = reviewNOVACognitiveOutput({
+    response: reply,
+    goal: latestUserText,
+    toolLedger: ctx.toolLedger,
+    confirmedActions: []
+  });
 
   const verifiedPages = ctx.verifiedPages || [];
   const failedAttempts = ctx.researchFailures || [];
@@ -790,6 +802,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
   return {
     reply: replyText, model: used,
     taskStatus: completed && researchComplete ? 'completed' : 'incomplete',
+    cognitionReview,
     progress: ctx.progress.slice(-12),
     plans: executionPlans.map(plan => ({
       version: plan.version,
