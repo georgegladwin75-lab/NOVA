@@ -93,6 +93,7 @@ export type NativeInferenceStatus = {
   runtimeAvailable: boolean
   runtime: string
   modelLoaded: boolean
+  activeModelId: string
   contextSize: number
   maxContextSize: number
   message: string
@@ -110,7 +111,7 @@ const nativeInference = registerPlugin<NovaInferencePlugin>('NovaInference')
 
 export async function getNativeInferenceStatus(): Promise<NativeInferenceStatus> {
   if (!Capacitor.isNativePlatform()) {
-    return { runtimeAvailable: false, runtime: 'unavailable', modelLoaded: false, contextSize: 0, maxContextSize: 0, message: 'Local inference is available in the Android app only.' }
+    return { runtimeAvailable: false, runtime: 'unavailable', modelLoaded: false, activeModelId: '', contextSize: 0, maxContextSize: 0, message: 'Local inference is available in the Android app only.' }
   }
   return nativeInference.getRuntimeStatus()
 }
