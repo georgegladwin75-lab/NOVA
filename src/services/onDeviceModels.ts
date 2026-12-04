@@ -96,6 +96,9 @@ export type NativeInferenceStatus = {
   activeModelId: string
   contextSize: number
   maxContextSize: number
+  thermalStatus?: number
+  thermalStatusName?: string
+  recommendedThreads?: number
   message: string
 }
 
@@ -116,12 +119,12 @@ export async function getNativeInferenceStatus(): Promise<NativeInferenceStatus>
   return nativeInference.getRuntimeStatus()
 }
 
-export async function loadNativeModel(id: string, contextSize = 2048): Promise<void> {
+export async function loadNativeModel(id: string, contextSize = 1024, threads = 2): Promise<void> {
   if (!Capacitor.isNativePlatform()) throw new Error('Local inference requires the NOVA Android app.')
-  await nativeInference.loadModel({ id, contextSize })
+  await nativeInference.loadModel({ id, contextSize, threads })
 }
 
-export async function generateNativeResponse(prompt: string, maxTokens = 256): Promise<string> {
+export async function generateNativeResponse(prompt: string, maxTokens = 160): Promise<string> {
   if (!Capacitor.isNativePlatform()) throw new Error('Local inference requires the NOVA Android app.')
   const result = await nativeInference.generate({ prompt, maxTokens })
   if (result.cancelled) throw new Error('Generation was cancelled.')
