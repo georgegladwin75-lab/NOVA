@@ -223,6 +223,55 @@ export function findNOVAEvidenceConflicts(evidence = []) {
   return conflicts;
 }
 
+/**
+ * Assess source metadata, not whether its claims are true. Missing fields remain
+ * unknown; the score is a transparent heuristic and must not be called fact-checking.
+ */
+export function assessNOVASourceQuality({
+  primarySource = null, publisherType = null, authorNamed = null,
+  publishedAt = null, retrievedAt = null, corroborationCount = null
+} = {}) {
+  let score = 0;
+  let known = 0;
+  const factors = [];
+  if (typeof primarySource === 'boolean') {
+    known++; const points = primarySource ? 2 : 0; score += points;
+    factors.push({ factor: 'primary-source', points, known: true });
+  }
+  const publisherWeights = { official: 2, academic: 2, established_news: 1, advocacy: 0, unknown: 0 };
+  if (Object.hasOwn(publisherWeights, publisherType)) {
+    known++; const points = publisherWeights[publisherType]; score += points;
+    factors.push({ factor: 'publisher-type', points, known: true });
+  }
+  if (typeof authorNamed === 'boolean') {
+    known++; const points = authorNamed ? 1 : 0; score += points;
+    factors.push({ factor: 'named-author', points, known: true });
+  }
+  const published = Date.parse(publishedAt || '');
+  const retrieved = Date.parse(retrievedAt || '');
+  if (Number.isFinite(published) && Number.isFinite(retrieved)) {
+    known++;
+    const ageDays = Math.max(0, (retrieved - published) / 86400000);
+    const points = ageDays <= 30 ? 2 : ageDays <= 365 ? 1 : 0;
+    score += points;
+    factors.push({ factor: 'recency', points, known: true, ageDays });
+  }
+  if (Number.isInteger(corroborationCount) && corroborationCount >= 0) {
+    known++;
+    const points = Math.min(2, corroborationCount);
+    score += points;
+    factors.push({ factor: 'independent-corroboration-count', points, known: true });
+  }
+  const coverage = known / 5;
+  const label = known < 2 ? 'insufficient-metadata' :
+    score >= 6 ? 'strong-source-indicators' :
+    score >= 3 ? 'mixed-source-indicators' : 'weak-source-indicators';
+  return {
+    score, knownFactors: known, coverage, label, factors,
+    warning: 'Heuristic metadata assessment only; it does not establish accuracy, independence, or truth.'
+  };
+}
+
 export function buildNOVACognitiveFrame(workspace) {
   if (!workspace || workspace.version !== NOVA_COGNITION_VERSION) throw new TypeError('A current NOVA workspace is required');
   const goal = workspace.task.goal || 'Understand and respond to the user request.';
