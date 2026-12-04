@@ -122,11 +122,14 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
     if (prompt.empty()) return env->NewStringUTF("");
 
     const llama_vocab * vocab = llama_model_get_vocab(session->model);
-    const llama_chat_message message = {"user", prompt.c_str()};
+    const llama_chat_message messages[2] = {
+        {"system", "You are NOVA, an AI assistant. Be accurate, admit uncertainty, and never invent facts. You are currently running on a replaceable open-source model backend; do not claim that this checkpoint was independently trained as NOVA."},
+        {"user", prompt.c_str()}
+    };
     const char * tmpl = llama_model_chat_template(session->model, nullptr);
     int32_t formattedSize = std::max<int32_t>(1024, static_cast<int32_t>(prompt.size() * 4 + 512));
     std::vector<char> formatted(static_cast<size_t>(formattedSize));
-    int32_t formattedLength = llama_chat_apply_template(tmpl, &message, 1, true,
+    int32_t formattedLength = llama_chat_apply_template(tmpl, messages, 2, true,
                                                         formatted.data(), formattedSize);
     if (formattedLength < 0) return nullptr;
     if (formattedLength >= formattedSize) {
