@@ -3,7 +3,7 @@ import {
   NOVA_COGNITION_VERSION, NOVA_WORKING_MEMORY_LIMIT, NOVA_MAX_GOALS,
   createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal,
   transitionNOVAGoal, addNOVAEvidence, recordNOVAToolEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,
-  assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts,
+  assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts, assessNOVASourceQuality,
   reviewNOVACognitiveOutput
 } from '../server/nova-cognition.js';
 
@@ -138,3 +138,15 @@ assert.equal(findNOVAEvidenceConflicts(conflicting.evidence).length, 1);
 assert.equal(findNOVAEvidenceConflicts(freshEvidence.evidence).length, 0);
 assert.match(buildNOVACognitiveFrame(conflicting), /STRUCTURED CONTRADICTIONS/);
 console.log('NOVA evidence freshness and contradiction tests passed.');
+
+const sourceQuality = assessNOVASourceQuality({
+  primarySource: true, publisherType: 'official', authorNamed: true,
+  publishedAt: '2026-12-01T00:00:00.000Z',
+  retrievedAt: '2026-12-04T00:00:00.000Z',
+  corroborationCount: 2
+});
+assert.equal(sourceQuality.label, 'strong-source-indicators');
+assert.equal(sourceQuality.knownFactors, 5);
+assert.match(sourceQuality.warning, /does not establish accuracy/);
+assert.equal(assessNOVASourceQuality({}).label, 'insufficient-metadata');
+console.log('NOVA source quality heuristic tests passed.');
