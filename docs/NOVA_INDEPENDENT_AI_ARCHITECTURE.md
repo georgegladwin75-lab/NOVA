@@ -202,3 +202,6 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - `GET /api/knowledge/reviews` and `DELETE /api/knowledge/reviews/:reviewId` require the master principal. The existing review submission endpoint now persists the record before returning success.
 - This is local filesystem storage, not encrypted cloud synchronization, a multi-process database, or a cryptographically tamper-proof ledger. Protect the host filesystem and back it up appropriately.
 - Persisted assessments are not automatically injected into model prompts, treated as truth, or used to train model weights. A future retrieval design must preserve provenance, show the human-review label, and account for revocations before exposing these records to model reasoning.
+
+- The agent now reads the active journal at task start and supplies those review records to claim assessment. A persisted review can affect a new task only when both the normalized claim text and the exact source URL match that task's own evidence ledger. A different source remains unverified.
+- If the journal cannot be read or validated, the agent continues without persisted reviews (fail-closed). Revoked records are excluded from the active listing and therefore cannot be reused.
