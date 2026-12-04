@@ -21,7 +21,7 @@ type ModelStoreStatus = {
 }
 
 type ImportResult = { cancelled: boolean; model?: NovaStoredModel }
-export type ModelDownloadProgress = { downloadedBytes: number; totalBytes: number; percent: number }
+export type ModelDownloadProgress = { downloadedBytes: number; totalBytes: number; percent: number; bytesPerSecond?: number; remainingSeconds?: number }
 
 interface NovaModelStorePlugin {
   getStatus(): Promise<ModelStoreStatus>
