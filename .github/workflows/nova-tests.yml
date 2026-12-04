@@ -1,9 +1,6 @@
 name: NOVA Automated Tests
 
 on:
-  push:
-    branches:
-      - "**"
   pull_request:
     branches:
       - "**"
