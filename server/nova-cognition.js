@@ -215,9 +215,9 @@ export function compareNOVACandidateSources(evidence = []) {
   for (const item of evidence) {
     if (item?.kind !== 'claim-candidate' || !item.source) continue;
     const claim = String(item.claim || '')
-      .replace(/^UNVERIFIED CANDIDATE CLAIM \\(machine-extracted; not fact-checked\\):\\s*/i, '')
+      .replace(/^UNVERIFIED CANDIDATE CLAIM \(machine-extracted; not fact-checked\):\s*/i, '')
       .replace(/^["']|["']$/g, '')
-      .replace(/\\s+/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim()
       .toLowerCase();
     if (claim.length < 20) continue;
