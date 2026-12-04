@@ -3,6 +3,7 @@ import { NOVA_CAPABILITY_EVALUATION_VERSION, evaluateNOVAModelCapabilities } fro
 
 assert.equal(NOVA_CAPABILITY_EVALUATION_VERSION, '0.1.0');
 const calls = [];
+const probeErrors = [];
 const fakeFetch = async (url, options) => {
   const body = JSON.parse(options.body);
   calls.push({ url: String(url), body, options });
@@ -31,9 +32,10 @@ const fakeFetch = async (url, options) => {
 };
 const result = await evaluateNOVAModelCapabilities({
   config: { url: 'http://127.0.0.1:11434/v1/chat/completions', model: 'demo', key: '' },
-  fetchImpl: fakeFetch
+  fetchImpl: fakeFetch,
+  onProbeError: diagnostic => probeErrors.push({ probe: diagnostic.probe, name: diagnostic.error?.name, message: diagnostic.error?.message })
 });
-assert.equal(result.probes.toolCalling.status, 'passed_once');
+assert.equal(result.probes.toolCalling.status, 'passed_once', JSON.stringify(probeErrors));
 assert.equal(result.probes.structuredJson.status, 'passed_once');
 assert.equal(result.probes.vision.status, 'not_tested');
 assert.equal(result.probes.contextLength.status, 'not_tested');
