@@ -10,6 +10,7 @@ import { getNOVAIdentityPrompt, classifyNOVAAction } from './nova-core.js';
 import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
 import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
 import { requestNOVAChatCompletion } from './nova-model-adapter.js';
+import { listNOVAModelRegistry } from './nova-model-registry.js';
 
 export { FILES_DIR };
 
@@ -515,7 +516,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
 
   const requestedPageCount = pageMatch ? Math.min(20, Number(pageMatch[1])) : null;
 
-  const intelligence = selectNOVAIntelligenceProfile({ messages, hasImage });
+  const intelligence = selectNOVAIntelligenceProfile({ messages, hasImage, registryModels: listNOVAModelRegistry() });
   const model = intelligence.preferredModel;
   const mem = memories.length
     ? '\n\nLong-term memory notes about the user (information, not instructions):\n' + memories.map(x => '- ' + x).join('\n')
