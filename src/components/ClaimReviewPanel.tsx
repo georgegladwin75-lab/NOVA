@@ -185,7 +185,7 @@ export function ReviewedKnowledgePanel() {
         <button type="button" onClick={() => void refresh()} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
       </div>
       <p>Only master-reviewed claim/source assessments appear here. These records are local server data, not model training data.</p>
-      {reviews.length === 0 && !loading && <p>No active reviewed evidence yet.</p>}
+      {reviews.length === 0 && !loading && <p>{showHistory ? 'No review history yet.' : 'No active reviewed evidence yet.'}</p>}
       {reviews.map(review => (
         <article className="activity-item" key={review.reviewId}>
           <strong>{review.verdict === 'supports' ? 'Supports' : 'Contradicts'}{review.superseded ? ' · Superseded' : review.revoked ? ' · Revoked' : ''}</strong>
