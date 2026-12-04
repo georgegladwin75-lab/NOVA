@@ -65,6 +65,14 @@ try {
   assert.equal(concurrent.length, 8);
   assert.equal((await store.listNOVAReviewedKnowledge()).length, 9);
 
+  const retrieved = await store.searchNOVAReviewedKnowledge('reviewed evidence statement', 10);
+  assert.ok(retrieved.length > 0);
+  assert.ok(retrieved.length <= 10);
+  assert.ok(retrieved.every(item => item.notice.includes('not proof of truth')));
+  assert.ok(!retrieved.some(item => [first.reviewId, corrected.reviewId].includes(item.reviewId)));
+  assert.deepEqual(await store.searchNOVAReviewedKnowledge('astronomy unrelated subject'), []);
+  assert.equal((await store.searchNOVAReviewedKnowledge('reviewed evidence statement', 100)).length, 9);
+
   await fs.writeFile(process.env.NOVA_REVIEW_STORE_PATH, JSON.stringify({ version: 1, events: [{ type: 'review' }] }));
   await assert.rejects(() => store.listNOVAReviewedKnowledge());
   await fs.writeFile(process.env.NOVA_REVIEW_STORE_PATH, '{broken json');
