@@ -14,6 +14,7 @@ import {
 } from './services/agentActions'
 import { runPhoneAction } from './services/deviceActions'
 import MessageExtras from './components/MessageExtras'
+import { ClaimReviewPanel, ReviewedKnowledgePanel, type ClaimReview } from './components/ClaimReviewPanel'
 import CameraPanel from './components/CameraPanel'
 import NovaRing, { type RingState } from './components/NovaRing'
 import ReactMarkdown from 'react-markdown'
@@ -64,6 +65,8 @@ type Message = {
   files?: AgentFile[]
   drafts?: AgentDraft[]
   actions?: AgentAction[]
+  taskId?: string
+  claimReviews?: ClaimReview[]
 }
 
 const CHAT_KEY = 'nova-chat'
@@ -153,6 +156,7 @@ export default function App() {
   )
   const [showActivity, setShowActivity] = useState(false)
   const [showMemory, setShowMemory] = useState(false)
+  const [showKnowledge, setShowKnowledge] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
   const [memoryConsent, setMemoryConsent] = useState(() => localStorage.getItem('nova-memory-consent') === 'true')
   const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
@@ -738,6 +742,10 @@ window.speechSynthesis?.cancel?.()
         files: Array.isArray(data.files) && data.files.length ? data.files : undefined,
         drafts: Array.isArray(data.drafts) && data.drafts.length ? data.drafts : undefined,
         actions: Array.isArray(data.actions) && data.actions.length ? data.actions : undefined,
+        taskId,
+        claimReviews: Array.isArray(data.claimVerification?.results) && data.claimVerification.results.length
+          ? data.claimVerification.results as ClaimReview[]
+          : undefined,
       }
       setMessages((current) => [...current, assistantMessage].slice(-40))
       showReply(assistantMessage)
@@ -1274,6 +1282,10 @@ window.speechSynthesis?.cancel?.()
   const hasStage = Boolean(stageMessage) || showCamera || showFullHistory
 
   const extras = (message: Message) => (
+    <>
+    {message.claimReviews?.length ? (
+      <ClaimReviewPanel taskId={message.taskId} claims={message.claimReviews} />
+    ) : null}
     <MessageExtras
       cards={message.cards}
       files={message.files}
@@ -1286,6 +1298,7 @@ window.speechSynthesis?.cancel?.()
       onRunAction={action => void resolveAction(action, 'run')}
       onCancelAction={action => void resolveAction(action, 'cancel')}
     />
+    </>
   )
 
   return (
@@ -1338,6 +1351,9 @@ window.speechSynthesis?.cancel?.()
           }}>
             Memory ({memories.length})
           </button>
+          <button onClick={() => { setShowKnowledge(true); setShowMenu(false) }}>
+            Reviewed Knowledge
+          </button>
           <button onClick={() => { setShowPermissions(value => !value); setShowMenu(false) }}>
             Device Permissions
           </button>
@@ -1346,6 +1362,15 @@ window.speechSynthesis?.cancel?.()
           </button>
           <button onClick={() => { setShowSettings(true); setShowMenu(false) }}>Settings</button>
         </section>
+      )}
+      {showKnowledge && (
+        <div className="activity-panel">
+          <div className="chat-heading">
+            <h3>Knowledge review</h3>
+            <button className="panel-close" onClick={() => setShowKnowledge(false)}>×</button>
+          </div>
+          <ReviewedKnowledgePanel />
+        </div>
       )}
       {showSettings && (
         <section className="settings-panel" role="dialog" aria-label="NOVA Settings">
