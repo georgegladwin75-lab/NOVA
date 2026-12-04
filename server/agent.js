@@ -10,7 +10,7 @@ import { getNOVAIdentityPrompt, classifyNOVAAction } from './nova-core.js';
 import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
 import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
 import { requestNOVAChatCompletion } from './nova-model-adapter.js';
-import { listNOVAModelRegistry } from './nova-model-registry.js';
+import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
 
 export { FILES_DIR };
 
@@ -378,9 +378,22 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
   ];
 
   const failures = [];
+  const attempts = order.map(provider => ({ provider, preferred }));
+  if (preferredProvider === 'ollama' && !hasImage) {
+    const alternates = getNOVAModelFallbacks({
+      requireToolCalling: Boolean(allTools),
+      exclude: String(preferred || '').startsWith('ollama:') ? String(preferred).slice(7) : ''
+    });
+    for (const model of alternates) attempts.push({ provider: 'ollama', preferred: 'ollama:' + model });
+  }
+  const attempted = new Set();
 
-  for (const provider of order) {
-    const config = providerConfig(provider, hasImage, preferred);
+  for (const attemptConfig of attempts) {
+    const provider = attemptConfig.provider;
+    const attemptKey = provider + ':' + attemptConfig.preferred;
+    if (attempted.has(attemptKey)) continue;
+    attempted.add(attemptKey);
+    const config = providerConfig(provider, hasImage, attemptConfig.preferred);
     if (!config) continue;
 
     let tools = allTools;
