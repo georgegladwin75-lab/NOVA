@@ -62,7 +62,7 @@ const pageRead = recordNOVAToolEvidence(discovery, {
     url: 'https://example.com/page',
     canonicalUrl: 'https://example.com/canonical',
     title: 'Example page',
-    text: '  Verified   page excerpt  '
+    text: '  Verified   page excerpt describes a concrete system behavior that must be independently checked before it is accepted as a factual conclusion.  '
   }
 });
 assert.equal(pageRead.evidence.at(-1).kind, 'source-excerpt');
