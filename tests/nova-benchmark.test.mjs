@@ -5,6 +5,7 @@ import {
 } from '../server/nova-benchmark.js';
 
 assert.equal(NOVA_BENCHMARK_VERSION, '0.1.0');
+
 let tick = 0;
 const result = await runNOVAModelBenchmark({
   models: ['ollama:small:latest'],
@@ -29,16 +30,30 @@ const partial = await runNOVAModelBenchmark({
 });
 assert.equal(partial.results[0].successfulRuns, 0);
 assert.equal(partial.results[0].successRate, 0);
-assert.equal(partial.results[0].repeatableOutput, false);\n\nconst wrongAnswer = await runNOVAModelBenchmark({\n  models: ['ollama:wrong'], runs: 2,\n  runSample: async () => 'I cannot follow that exact instruction.'\n});\nassert.equal(wrongAnswer.results[0].successfulRuns, 0);\nassert.equal(wrongAnswer.results[0].successRate, 0);
+assert.equal(partial.results[0].repeatableOutput, false);
+
+const wrongAnswer = await runNOVAModelBenchmark({
+  models: ['ollama:wrong'],
+  runs: 2,
+  runSample: async () => 'I cannot follow that exact instruction.'
+});
+assert.equal(wrongAnswer.results[0].successfulRuns, 0);
+assert.equal(wrongAnswer.results[0].successRate, 0);
 
 await assert.rejects(() => runNOVAModelBenchmark({
-  models: ['groq:paid'], runSample: async () => 'x'
+  models: ['groq:paid'],
+  runSample: async () => 'x'
 }), /Only unique Ollama/);
+
 await assert.rejects(() => runNOVAModelBenchmark({
-  models: ['ollama:x'], runs: 6, runSample: async () => 'x'
+  models: ['ollama:x'],
+  runs: 6,
+  runSample: async () => 'x'
 }), /between 1 and 5/);
+
 await assert.rejects(() => runNOVAModelBenchmark({
-  models: ['ollama:x', 'ollama:x'], runSample: async () => 'x'
+  models: ['ollama:x', 'ollama:x'],
+  runSample: async () => 'x'
 }), /Only unique Ollama/);
 
 console.log('NOVA benchmark tests passed.');
