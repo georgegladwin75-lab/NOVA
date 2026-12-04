@@ -783,7 +783,7 @@ Do not claim that text lyrics are an audio recording.`
 
 app.post('/api/memory/extract', async (req, res) => {
   try {
-    const { messages, existingMemories = [], consent = false } = req.body
+    const { messages, existingMemories = [], consent = false, cloudConsent = false } = req.body
 
     if (consent !== true) {
       return res.json({ actions: [] })
@@ -811,15 +811,22 @@ app.post('/api/memory/extract', async (req, res) => {
       return res.status(503).json({ actions: [] })
     }
     if (!['ollama', 'groq'].includes(memoryProvider)) {
-      return res.status(503).json({ actions: [] })
+      return res.status(503).json({ actions: [], error: 'memory_provider_unavailable' })
+    }
+    if (memoryProvider === 'groq' && cloudConsent !== true) {
+      return res.status(403).json({ actions: [], error: 'cloud_consent_required' })
     }
 
-    const blocked = /(password|passcode|api[_ -]?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|address|phone.?number|email.?address|precise.?location|aadhaar|passport)/i
+    const blocked = /(password|passcode|api[_ -]?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|address|phone|email|precise.?location|aadhaar|passport)/i
+    const containsSensitiveData = value => blocked.test(value) ||
+      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(value) ||
+      /(?:\\+?\\d[\\d .()-]{8,}\\d)/.test(value) ||
+      /\\b\\d{12}\\b/.test(value)
 
-    const safeMessages = messages.filter(message => !blocked.test(message))
+    const safeMessages = messages.filter(message => !containsSensitiveData(message))
 
     const safeExisting = existingMemories.filter(m =>
-      m.content.trim() && !blocked.test(m.content)
+      m.content.trim() && !containsSensitiveData(m.content)
     )
 
     const memoryUrl = memoryProvider === 'groq'
@@ -908,7 +915,7 @@ If nothing qualifies, return {"actions": []}.`
           typeof action.content !== 'string' ||
           !action.content.trim() ||
           action.content.length > 200 ||
-          blocked.test(action.content)
+          containsSensitiveData(action.content)
         ) continue
 
         if (action.type === 'add') {
