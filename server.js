@@ -31,7 +31,7 @@ import {
 } from './server/agent.js'
 import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
-import { appendNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
+import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
 import { runNOVAModelBenchmark } from './server/nova-benchmark.js'
 import { requestNOVAChatCompletion } from './server/nova-model-adapter.js'
@@ -1439,6 +1439,29 @@ app.get('/api/knowledge/reviews', async (req, res) => {
     res.json({ reviews: await listNOVAReviewedKnowledge(), persistence: 'local-append-only-journal', training: false });
   } catch (error) {
     res.status(503).json({ error: 'Reviewed knowledge store is unavailable.' });
+  }
+});
+
+app.post('/api/knowledge/reviews/:reviewId/correct', async (req, res) => {
+  if (req.auth?.kind !== 'master') return res.status(403).json({ error: 'Master access required.' });
+  const verdict = req.body?.verdict;
+  const rationale = typeof req.body?.rationale === 'string' ? req.body.rationale.trim() : '';
+  if (!['supports', 'contradicts'].includes(verdict) || rationale.length < 15 || rationale.length > 800) {
+    return res.status(400).json({ error: 'Choose supports or contradicts and provide a 15–800 character rationale.' });
+  }
+  try {
+    const actor = String(req.auth.id || req.auth.name || 'master').slice(0, 100);
+    const corrected = await correctNOVAReviewedKnowledge(req.params.reviewId, {
+      verdict, rationale, reviewedBy: actor, reviewedAt: new Date().toISOString()
+    });
+    await auditLog('API_ACTION', 'POST /api/knowledge/reviews/:reviewId/correct', {
+      by: actor, reviewId: req.params.reviewId, replacementReviewId: corrected.reviewId, verdict
+    });
+    res.status(201).json({ review: corrected, corrected: true, persistence: 'local-append-only-journal' });
+  } catch (error) {
+    res.status(error.status || 500).json({
+      error: error.status === 404 ? 'Active review record not found.' : 'Could not append the correction.'
+    });
   }
 });
 
