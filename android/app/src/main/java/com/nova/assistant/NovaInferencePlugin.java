@@ -126,9 +126,10 @@ public class NovaInferencePlugin extends Plugin {
             try {
                 if (handle != activeHandle) throw new IllegalStateException("The active model changed.");
                 String output = NativeLlamaRuntime.nativeGenerate(handle, prompt, maxTokens);
+                if (output == null) throw new IllegalStateException("The model could not process this prompt. Try a shorter prompt or a smaller context.");
                 JSObject result = new JSObject();
-                result.put("text", output == null ? "" : output);
-                result.put("cancelled", output == null);
+                result.put("text", output);
+                result.put("cancelled", output.isEmpty());
                 call.resolve(result);
             } catch (Exception error) {
                 call.reject("Local generation failed: " + safeMessage(error));
