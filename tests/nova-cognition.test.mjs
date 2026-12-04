@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import {
+  NOVA_COGNITION_VERSION, NOVA_WORKING_MEMORY_LIMIT, NOVA_MAX_GOALS,
+  createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal,
+  transitionNOVAGoal, addNOVAEvidence, buildNOVACognitiveFrame,
+  reviewNOVACognitiveOutput
+} from '../server/nova-cognition.js';
+
+const workspace = createNOVAWorkspace({
+  goal: 'Design a safe hybrid cognitive architecture',
+  profile: 'reasoning',
+  now: '2026-12-04T10:00:00.000Z'
+});
+assert.equal(workspace.version, NOVA_COGNITION_VERSION);
+assert.equal(workspace.scope, 'single-request');
+assert.equal(workspace.selfModel.consciousnessStatus.includes('not established'), true);
+
+let next = workspace;
+for (let i = 0; i < NOVA_WORKING_MEMORY_LIMIT + 3; i++) {
+  next = addNOVAWorkingMemory(next, { content: 'observation-' + i, provenance: 'tool-result', confidence: 1.5 });
+}
+assert.equal(next.workingMemory.length, NOVA_WORKING_MEMORY_LIMIT);
+assert.equal(next.workingMemory.at(-1).content, 'observation-' + (NOVA_WORKING_MEMORY_LIMIT + 2));
+assert.equal(next.workingMemory.at(-1).confidence, 1);
+
+next = addNOVAWorkingMemory(next, { content: 'secret-like user content', provenance: 'untrusted' });
+assert.equal(next.workingMemory.at(-1).provenance, 'model-inference');
+
+for (let i = 0; i < NOVA_MAX_GOALS; i++) next = addNOVAGoal(next, { description: 'goal ' + i });
+assert.equal(next.goals.length, NOVA_MAX_GOALS);
+assert.equal(addNOVAGoal(next, { description: 'overflow' }).goals.length, NOVA_MAX_GOALS);
+next = transitionNOVAGoal(next, 'goal-1', 'completed');
+assert.equal(next.goals[1].status, 'completed');
+assert.throws(() => transitionNOVAGoal(next, 'missing', 'completed'), /Goal not found/);
+assert.throws(() => transitionNOVAGoal(next, 'goal-1', 'unknown'), /Unsupported/);
+
+next = addNOVAEvidence(next, {
+  claim: 'The runtime returned model metadata',
+  provenance: 'tool-result',
+  source: 'runtime status endpoint',
+  confidence: 0.9
+});
+assert.equal(next.evidence[0].provenance, 'tool-result');
+
+const frame = buildNOVACognitiveFrame(next);
+assert.match(frame, /PERCEIVE/);
+assert.match(frame, /MODEL/);
+assert.match(frame, /MONITOR/);
+assert.match(frame, /not evidence of consciousness/);
+assert.match(frame, /must not be written to training data/);
+
+const review = reviewNOVACognitiveOutput({
+  response: 'The design uses a request-scoped cognitive workspace.',
+  goal: 'Design a safe hybrid cognitive architecture',
+  usedTools: ['web_search'],
+  confirmedActions: []
+});
+assert.equal(review.completed, true);
+assert.equal(review.checks.find(item => item.id === 'actions-confirmed').passed, true);
+assert.equal(review.uncertainty, 'review-needed');
+
+const emptyReview = reviewNOVACognitiveOutput({ response: '' });
+assert.equal(emptyReview.passed, false);
+console.log('NOVA cognition tests passed.');
