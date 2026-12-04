@@ -749,6 +749,7 @@ window.speechSynthesis?.cancel?.()
       refreshActivity()
 
             if (memoryConsent && !imageToSend && canExtractMemory(content)) {
+        setPendingMemoryActions([])
         void apiFetch('/api/memory/extract', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -767,6 +768,7 @@ window.speechSynthesis?.cancel?.()
         })
           .then(response => response.ok ? response.json() : null)
           .then(result => {
+            if (localStorage.getItem('nova-memory-consent') !== 'true') return
             if (!Array.isArray(result?.actions)) return
             const suggestions = result.actions.filter((action: any) =>
               action &&
