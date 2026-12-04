@@ -21,3 +21,5 @@ may consume compute or provider quota. It does not invoke NOVA tools, access
 user data, or perform external actions.
 
 Tests use injected fake fetch responses and do not contact a model server.
+
+A successful evaluation is also registered by the server's in-process model registry. See `docs/NOVA_MODEL_REGISTRY.md` for how preliminary probe evidence influences research and reasoning model selection.
