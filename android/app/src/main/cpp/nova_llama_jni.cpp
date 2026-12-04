@@ -152,7 +152,8 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
     if (tokenCount <= 0 || static_cast<uint32_t>(tokenCount) >= llama_n_ctx(session->context)) return nullptr;
     tokens.resize(static_cast<size_t>(tokenCount));
 
-    llama_memory_clear(llama_get_memory(session->context), true);\n    llama_sampler_reset(session->sampler);
+    llama_memory_clear(llama_get_memory(session->context), true);
+    llama_sampler_reset(session->sampler);
     llama_batch batch = llama_batch_init(tokenCount, 0, 1);
     if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
         llama_batch_free(batch);
@@ -191,7 +192,7 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
         if (llama_decode(session->context, batch) != 0) break;
     }
     llama_batch_free(batch);
-    if (session->cancelled.load()) return nullptr;
+    if (session->cancelled.load()) return env->NewStringUTF("");
     return toJavaString(env, output);
 }
 
