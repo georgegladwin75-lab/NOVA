@@ -3,6 +3,15 @@ export type MemoryItem = {
   id: string
   content: string
   createdAt: number
+  pinned: boolean
+  importance: 'normal' | 'important'
+  expiresAt: number | null
+}
+
+export type MemorySettings = {
+  pinned?: boolean
+  importance?: 'normal' | 'important'
+  expiresAt?: number | null
 }
 
 const MEMORY_KEY = 'nova-memory'
@@ -29,21 +38,38 @@ function readMemory(): MemoryItem[] {
 
     if (!Array.isArray(data)) return []
 
-    return data.filter(
-      (item): item is MemoryItem =>
+    if (!Array.isArray(data)) return []
+
+    return data
+      .filter(item =>
         item &&
         typeof item.id === 'string' &&
         typeof item.content === 'string' &&
         typeof item.createdAt === 'number' &&
-      isSafeMemoryContent(item.content)
-    )
+        isSafeMemoryContent(item.content)
+      )
+      .map(item => ({
+        id: item.id,
+        content: item.content,
+        createdAt: item.createdAt,
+        pinned: item.pinned === true,
+        importance: item.importance === 'important' ? 'important' as const : 'normal' as const,
+        expiresAt: Number.isFinite(item.expiresAt) && item.expiresAt > 0 ? item.expiresAt : null,
+      }))
   } catch {
     return []
   }
 }
 
 export function getMemories(): MemoryItem[] {
-  return readMemory()
+  const memories = readMemory()
+  const active = memories.filter(memory =>
+    memory.pinned || memory.expiresAt === null || memory.expiresAt > Date.now()
+  )
+  if (active.length !== memories.length) {
+    localStorage.setItem(MEMORY_KEY, JSON.stringify(active))
+  }
+  return active
 }
 
 function normalize(text: string): string {
@@ -74,6 +100,9 @@ export function saveMemory(content: string): MemoryItem {
     id: createId(),
     content: cleanContent,
     createdAt: Date.now(),
+    pinned: false,
+    importance: 'normal',
+    expiresAt: null,
   }
 
   memories.push(memory)
@@ -119,6 +148,29 @@ export function updateMemory(
 
   localStorage.setItem(MEMORY_KEY, JSON.stringify(memories))
 
+  return updated
+}
+
+export function updateMemorySettings(id: string, settings: MemorySettings): MemoryItem {
+  const memories = readMemory()
+  const index = memories.findIndex(item => item.id === id)
+  if (index === -1) throw new Error('Memory not found.')
+
+  const current = memories[index]
+  const expiresAt = settings.expiresAt === undefined
+    ? current.expiresAt
+    : settings.expiresAt
+  if (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {
+    throw new Error('Expiry must be a future date or never.')
+  }
+  const updated: MemoryItem = {
+    ...current,
+    pinned: settings.pinned ?? current.pinned,
+    importance: settings.importance ?? current.importance,
+    expiresAt,
+  }
+  memories[index] = updated
+  localStorage.setItem(MEMORY_KEY, JSON.stringify(memories))
   return updated
 }
 
