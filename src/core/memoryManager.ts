@@ -38,8 +38,6 @@ function readMemory(): MemoryItem[] {
 
     if (!Array.isArray(data)) return []
 
-    if (!Array.isArray(data)) return []
-
     return data
       .filter(item =>
         item &&
