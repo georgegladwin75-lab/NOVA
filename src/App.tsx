@@ -134,6 +134,7 @@ export default function App() {
   const replyHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const replyFadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [input, setInput] = useState('')
+  const hasSavedChatMode = useRef(Boolean(localStorage.getItem('nova-chat-mode')))
   const [chatMode, setChatMode] = useState<'server' | 'local'>(() => localStorage.getItem('nova-chat-mode') === 'local' ? 'local' : 'server')
   const [busy, setBusy] = useState(false)
   const [agentProgress, setAgentProgress] = useState('')
@@ -396,7 +397,7 @@ export default function App() {
 
   useEffect(() => {
     // If the server is unavailable but a phone model is loaded, prefer usable offline chat.
-    if (backendStatus === 'offline' && nativeInferenceStatus?.modelLoaded && !localStorage.getItem('nova-chat-mode')) {
+    if (backendStatus === 'offline' && nativeInferenceStatus?.modelLoaded && !hasSavedChatMode.current) {
       setChatMode('local')
     }
   }, [backendStatus, nativeInferenceStatus?.modelLoaded])
@@ -1328,8 +1329,8 @@ window.speechSynthesis?.cancel?.()
       </nav>
 
       <div className="rx-mode-switch" role="group" aria-label="Chat mode">
-        <button type="button" className={`rx-btn ${chatMode === 'server' ? 'on' : ''}`} onClick={() => setChatMode('server')} disabled={busy}>NOVA Server</button>
-        <button type="button" className={`rx-btn ${chatMode === 'local' ? 'on' : ''}`} onClick={() => setChatMode('local')} disabled={busy || !nativeInferenceStatus?.modelLoaded}>This Phone</button>
+        <button type="button" className={`rx-btn ${chatMode === 'server' ? 'on' : ''}`} onClick={() => { hasSavedChatMode.current = true; setChatMode('server') }} disabled={busy}>NOVA Server</button>
+        <button type="button" className={`rx-btn ${chatMode === 'local' ? 'on' : ''}`} onClick={() => { hasSavedChatMode.current = true; setChatMode('local') }} disabled={busy || !nativeInferenceStatus?.modelLoaded}>This Phone</button>
         <span className="rx-mode-note">{chatMode === 'local' ? 'LOCAL · stays on phone · no web/tools' : 'SERVER · online tools · internet required'}</span>
       </div>
 
