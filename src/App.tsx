@@ -512,7 +512,9 @@ export default function App() {
     if (!memoryImportPreview) return
     let imported = 0
     for (const item of memoryImportPreview) {
-      const before = getMemories().length
+      const current = getMemories()
+      if (current.length >= 500) break
+      const before = current.length
       try {
         saveMemory(item.content)
         if (getMemories().length > before) imported += 1
