@@ -1,6 +1,6 @@
 import { createId } from './core/createId'
 import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl } from './services/api'
-import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, downloadRecommendedOnDeviceModel, cancelOnDeviceModelDownload, addModelDownloadProgressListener, type NovaStoredModel, type ModelDownloadProgress } from './services/onDeviceModels'
+import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, downloadRecommendedOnDeviceModel, cancelOnDeviceModelDownload, addModelDownloadProgressListener, getNativeInferenceStatus, loadNativeModel, generateNativeResponse, cancelNativeGeneration, unloadNativeModel, type NovaStoredModel, type ModelDownloadProgress, type NativeInferenceStatus } from './services/onDeviceModels'
 import {
   type AgentAction,
   type AgentCard,
@@ -188,6 +188,10 @@ export default function App() {
   const [onDeviceModels, setOnDeviceModels] = useState<NovaStoredModel[]>([])
   const [modelStoreMessage, setModelStoreMessage] = useState('')
   const [modelStoreBusy, setModelStoreBusy] = useState(false)
+  const [nativeInferenceStatus, setNativeInferenceStatus] = useState<NativeInferenceStatus | null>(null)
+  const [localTestPrompt, setLocalTestPrompt] = useState('Explain what NOVA can do in one short paragraph.')
+  const [localTestOutput, setLocalTestOutput] = useState('')
+  const [localInferenceBusy, setLocalInferenceBusy] = useState(false)
   const [modelDownloadProgress, setModelDownloadProgress] = useState<ModelDownloadProgress | null>(null)
   const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
   const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
@@ -934,10 +938,65 @@ window.speechSynthesis?.cancel?.()
         getOnDeviceModelStatus(),
         listOnDeviceModels(),
       ])
+      const inference = await getNativeInferenceStatus()
       setOnDeviceModelStatus(status)
       setOnDeviceModels(models)
+      setNativeInferenceStatus(inference)
     } catch (error) {
       setModelStoreMessage(error instanceof Error ? error.message : 'Could not read on-device model storage.')
+    }
+  }
+
+  async function loadLocalModel(model: NovaStoredModel) {
+    setLocalInferenceBusy(true)
+    setLocalTestOutput('')
+    setModelStoreMessage(`Loading ${model.name} into phone memory. This may take a while.`)
+    try {
+      await loadNativeModel(model.id, 2048)
+      const status = await getNativeInferenceStatus()
+      setNativeInferenceStatus(status)
+      setModelStoreMessage(`Loaded ${model.name} locally. Generation runs on this phone.`)
+    } catch (error) {
+      setModelStoreMessage(error instanceof Error ? error.message : 'Could not load the local model.')
+    } finally {
+      setLocalInferenceBusy(false)
+    }
+  }
+
+  async function runLocalModelTest() {
+    setLocalInferenceBusy(true)
+    setLocalTestOutput('')
+    try {
+      const output = await generateNativeResponse(localTestPrompt, 256)
+      setLocalTestOutput(output || '(The model returned an empty response.)')
+    } catch (error) {
+      setModelStoreMessage(error instanceof Error ? error.message : 'Local generation failed.')
+    } finally {
+      setLocalInferenceBusy(false)
+      const status = await getNativeInferenceStatus().catch(() => null)
+      if (status) setNativeInferenceStatus(status)
+    }
+  }
+
+  async function cancelLocalModelTest() {
+    try {
+      await cancelNativeGeneration()
+      setModelStoreMessage('Cancellation requested for local generation.')
+    } catch (error) {
+      setModelStoreMessage(error instanceof Error ? error.message : 'Could not cancel local generation.')
+    }
+  }
+
+  async function unloadLocalModel() {
+    setLocalInferenceBusy(true)
+    try {
+      await unloadNativeModel()
+      setNativeInferenceStatus(await getNativeInferenceStatus())
+      setModelStoreMessage('Local model unloaded from phone memory.')
+    } catch (error) {
+      setModelStoreMessage(error instanceof Error ? error.message : 'Could not unload local model.')
+    } finally {
+      setLocalInferenceBusy(false)
     }
   }
 
@@ -1356,9 +1415,11 @@ window.speechSynthesis?.cancel?.()
                     : onDeviceModelStatus.message}
               </p>
               <p>
-                {onDeviceModelStatus?.runtimeAvailable
-                  ? 'On-device inference runtime is ready.'
-                  : 'Inference engine is not installed yet. Imported models are stored only; they cannot generate replies yet.'}
+                {nativeInferenceStatus?.runtimeAvailable
+                  ? nativeInferenceStatus.modelLoaded
+                    ? `llama.cpp ready · loaded model ${nativeInferenceStatus.activeModelId}`
+                    : 'llama.cpp ready · load a model to generate locally.'
+                  : 'Native inference runtime is unavailable in this build. The model library can still store GGUF files.'}
               </p>
               <button type="button" onClick={() => void downloadRecommendedModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
                 {modelStoreBusy ? 'Working...' : 'Download recommended Qwen model'}
@@ -1378,9 +1439,32 @@ window.speechSynthesis?.cancel?.()
                 <div className="settings-token" key={model.id}>
                   <label>{model.name}</label>
                   <p>{(model.sizeBytes / (1024 ** 3)).toFixed(2)} GB · Stored privately on this phone</p>
-                  <button type="button" onClick={() => void removeOnDeviceModel(model)} disabled={modelStoreBusy}>Delete model</button>
+                  {nativeInferenceStatus?.runtimeAvailable && (
+                    <button type="button" onClick={() => void loadLocalModel(model)} disabled={modelStoreBusy || localInferenceBusy}>
+                      {nativeInferenceStatus.activeModelId === model.id ? 'Loaded for local inference' : 'Load for local inference'}
+                    </button>
+                  )}
+                  <button type="button" onClick={() => void removeOnDeviceModel(model)} disabled={modelStoreBusy || nativeInferenceStatus?.activeModelId === model.id}>Delete model</button>
                 </div>
               ))}
+              {nativeInferenceStatus?.modelLoaded && (
+                <div className="settings-token">
+                  <label>Local model test · stays on this phone</label>
+                  <textarea
+                    value={localTestPrompt}
+                    onChange={event => setLocalTestPrompt(event.target.value)}
+                    rows={3}
+                    maxLength={24000}
+                    placeholder="Enter a prompt for the loaded local model"
+                  />
+                  <button type="button" onClick={() => void runLocalModelTest()} disabled={localInferenceBusy || !localTestPrompt.trim()}>
+                    {localInferenceBusy ? 'Generating...' : 'Generate locally'}
+                  </button>
+                  {localInferenceBusy && <button type="button" onClick={() => void cancelLocalModelTest()}>Cancel generation</button>}
+                  <button type="button" onClick={() => void unloadLocalModel()} disabled={localInferenceBusy}>Unload model from memory</button>
+                  {localTestOutput && <pre className="settings-token">{localTestOutput}</pre>}
+                </div>
+              )}
               {modelStoreMessage && <p>{modelStoreMessage}</p>}
             </div>
           </div>
