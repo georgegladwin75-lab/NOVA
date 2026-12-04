@@ -44,6 +44,9 @@ assert.equal(next.evidence[0].provenance, 'tool-result');
 
 const frame = buildNOVACognitiveFrame(next);
 assert.match(frame, /PERCEIVE/);
+assert.match(frame, /ACTIVE GOALS/);
+assert.match(frame, /BOUNDED WORKING MEMORY/);
+assert.match(frame, /EVIDENCE LEDGER/);
 assert.match(frame, /MODEL/);
 assert.match(frame, /MONITOR/);
 assert.match(frame, /not evidence of consciousness/);
