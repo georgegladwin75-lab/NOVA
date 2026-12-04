@@ -24,5 +24,6 @@ final class NativeLlamaRuntime {
     static native long nativeLoad(String modelPath, int contextSize, int threads);
     static native String nativeGenerate(long handle, String prompt, int maxTokens);
     static native void nativeCancel(long handle);
+    static native void nativeResetCancel(long handle);
     static native void nativeUnload(long handle);
 }
