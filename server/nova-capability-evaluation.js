@@ -14,7 +14,8 @@ function parseAssistantMessage(result) {
 export async function evaluateNOVAModelCapabilities({
   config,
   fetchImpl = globalThis.fetch,
-  timeoutMs = 15000
+  timeoutMs = 15000,
+  onProbeError = null
 } = {}) {
   if (!config || typeof config.url !== 'string' || typeof config.model !== 'string' ||
       !config.url || !config.model) {
@@ -79,7 +80,8 @@ export async function evaluateNOVAModelCapabilities({
       status: passed ? 'passed_once' : 'not_demonstrated',
       ...(response.ok ? {} : { httpStatus: response.status })
     };
-  } catch {
+  } catch (error) {
+    if (typeof onProbeError === 'function') onProbeError({ probe: 'toolCalling', error });
     result.probes.toolCalling = { status: 'probe_error' };
   }
 
@@ -113,7 +115,8 @@ export async function evaluateNOVAModelCapabilities({
       status: passed ? 'passed_once' : 'not_demonstrated',
       ...(response.ok ? {} : { httpStatus: response.status })
     };
-  } catch {
+  } catch (error) {
+    if (typeof onProbeError === 'function') onProbeError({ probe: 'structuredJson', error });
     result.probes.structuredJson = { status: 'probe_error' };
   }
 
