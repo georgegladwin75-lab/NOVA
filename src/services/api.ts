@@ -1,6 +1,30 @@
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || ''
-).replace(/\/+$/, '')
+const ENV_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+const API_BASE_URL_KEY = 'nova-api-base-url'
+
+export function getApiBaseUrl(): string {
+  return (localStorage.getItem(API_BASE_URL_KEY) || ENV_API_BASE_URL).replace(/\/+$/, '')
+}
+
+export function setApiBaseUrl(value: string): void {
+  const trimmed = value.trim()
+  if (!trimmed) {
+    localStorage.removeItem(API_BASE_URL_KEY)
+    return
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    throw new Error('Enter a valid server URL, including https:// or http://.')
+  }
+
+  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('Server URL must use HTTP or HTTPS and cannot contain credentials, query parameters, or a fragment.')
+  }
+
+  localStorage.setItem(API_BASE_URL_KEY, parsed.toString().replace(/\/+$/, ''))
+}
 
 const DEFAULT_TIMEOUT_MS = 60000
 const TOKEN_KEY = 'nova-token'
@@ -15,7 +39,7 @@ export function setApiToken(token: string) {
 }
 
 export function apiUrl(path: string): string {
-  return /^https?:\/\//.test(path) ? path : `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
+  return /^https?:\/\//.test(path) ? path : `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`
 }
 
 export async function apiFetch(
@@ -56,7 +80,7 @@ export async function apiFetch(
     const token = getApiToken()
     if (token) headers.set('x-nova-token', token)
 
-    return await fetch(`${API_BASE_URL}${endpoint}`, {
+    return await fetch(`${getApiBaseUrl()}${endpoint}`, {
       ...options,
       headers,
       signal: controller.signal,
