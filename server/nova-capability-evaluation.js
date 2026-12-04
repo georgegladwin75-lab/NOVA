@@ -20,6 +20,10 @@ export async function evaluateNOVAModelCapabilities({
       !config.url || !config.model) {
     throw new TypeError('A configured model URL and name are required');
   }
+  const endpoint = new URL(config.url);
+  if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.hash) {
+    throw new Error('Invalid model provider endpoint');
+  }
 
   const timestamp = new Date().toISOString();
   const result = {
