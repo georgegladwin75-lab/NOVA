@@ -50,6 +50,7 @@ import {
   deleteMemory,
   clearMemories,
   rankMemoriesForContext,
+  updateMemorySettings,
   type MemoryItem,
 } from './core/memoryManager'
 import {
@@ -1904,6 +1905,51 @@ window.speechSynthesis?.cancel?.()
               ) : (
                 <>
                   <span>{memory.content}</span>
+                  <small>
+                    {memory.pinned ? 'Pinned · ' : ''}
+                    {memory.importance === 'important' ? 'Important · ' : ''}
+                    {memory.expiresAt === null ? 'No expiry' : 'Expires ' + new Date(memory.expiresAt).toLocaleDateString()}
+                  </small>
+                  <div className="memory-controls">
+                    <button
+                      className="clear-chat"
+                      onClick={() => {
+                        updateMemorySettings(memory.id, { pinned: !memory.pinned })
+                        refreshMemories()
+                      }}
+                    >
+                      {memory.pinned ? 'Unpin' : 'Pin'}
+                    </button>
+                    <button
+                      className="clear-chat"
+                      onClick={() => {
+                        updateMemorySettings(memory.id, { importance: memory.importance === 'important' ? 'normal' : 'important' })
+                        refreshMemories()
+                      }}
+                    >
+                      {memory.importance === 'important' ? 'Mark normal' : 'Mark important'}
+                    </button>
+                    <label>
+                      <span>Expiry</span>
+                      <select
+                        key={memory.id + ':' + (memory.expiresAt ?? 'never')}
+                        defaultValue=""
+                        onChange={event => {
+                          const days = Number(event.target.value)
+                          updateMemorySettings(memory.id, {
+                            expiresAt: days === 0 ? null : Date.now() + days * 24 * 60 * 60 * 1000
+                          })
+                          refreshMemories()
+                        }}
+                      >
+                        <option value="" disabled>Set expiry</option>
+                        <option value="0">Never</option>
+                        <option value="7">7 days</option>
+                        <option value="30">30 days</option>
+                        <option value="90">90 days</option>
+                      </select>
+                    </label>
+                  </div>
                   <button className="clear-chat" onClick={() => { setEditingMemoryId(memory.id); setEditingMemoryContent(memory.content); setMemoryEditError('') }}>Edit</button>
                   <button
                     className="clear-chat"
