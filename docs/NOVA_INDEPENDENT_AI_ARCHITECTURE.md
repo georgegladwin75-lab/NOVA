@@ -120,3 +120,11 @@ Never promote one state to another without evidence.
 ### Cognitive research boundary
 
 This architecture implements useful cognitive functions inspired by cognitive science; it does not create or establish subjective experience. NOVA must not claim consciousness, feelings or independent desires. Any future persistent memory must be separately designed with explicit user controls, retention/deletion semantics and privacy review.
+
+### Metacognitive execution integration
+
+- The agent now records bounded tool-event summaries (tool name and execution outcome) in its request-scoped workspace after each tool call.
+- Before each subsequent model round, the system refreshes the cognitive frame so the backend receives updated task memory and tool-state context.
+- Final agent results include a deterministic cognition review object. It validates the response is non-empty, checks tool-ledger shape and requires explicit approval plus a confirmed receipt for any reported consequential action.
+- Goal satisfaction is deliberately marked as not automatically scored; a string-match heuristic is not a reliable semantic evaluator. Human review or a separately validated evaluator is still needed.
+- Tool-event summaries do not copy raw tool output or private content into this workspace. The workspace remains ephemeral and request-scoped.
