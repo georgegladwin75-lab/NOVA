@@ -220,3 +220,7 @@ Master reviewers can correct an active assessment without silently editing its o
 - Import parsing enforces a 100 KiB file limit, the exact format/version, item-count limits, content safety rules and duplicate removal. Invalid files fail closed.
 - The parser returns a previewable list only; callers must obtain user confirmation before writing imported items to local storage. Import does not contact the server, memory model or training pipeline.
 - Backups contain personal memory text in readable JSON. Users should store exported files securely; this format does not encrypt them.
+
+
+- The Memory screen now provides local text search, JSON export, import-file validation and a five-entry preview before confirmation. Restore writes through the existing safe local-memory API, skips duplicates and stops at 500 stored entries.
+- Backup export/import runs in the client only. No backup content is uploaded to the NOVA server or sent to a model. Imported timestamps and IDs are not trusted as database identity; restored entries are re-created locally through the normal save path.
