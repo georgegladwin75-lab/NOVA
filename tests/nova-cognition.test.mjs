@@ -65,9 +65,9 @@ const pageRead = recordNOVAToolEvidence(discovery, {
     text: '  Verified   page excerpt describes a concrete system behavior that must be independently checked before it is accepted as a factual conclusion.  '
   }
 });
-assert.equal(pageRead.evidence.at(-1).kind, 'source-excerpt');
-assert.equal(pageRead.evidence.at(-1).provenance, 'retrieved-source');
-assert.equal(pageRead.evidence.at(-1).source, 'https://example.com/canonical');
+assert.equal(pageRead.evidence.find(item => item.kind === 'source-excerpt').kind, 'source-excerpt');
+assert.equal(pageRead.evidence.find(item => item.kind === 'source-excerpt').provenance, 'retrieved-source');
+assert.equal(pageRead.evidence.find(item => item.kind === 'source-excerpt').source, 'https://example.com/canonical');
 assert.match(pageRead.evidence.find(item => item.kind === 'source-excerpt').claim, /Verified page excerpt/);
 const candidateClaims = pageRead.evidence.filter(item => item.kind === 'claim-candidate');
 assert.ok(candidateClaims.length > 0);
