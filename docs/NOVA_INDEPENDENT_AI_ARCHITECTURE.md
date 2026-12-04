@@ -143,3 +143,9 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - Revoking consent clears pending proposals but does not silently delete previously saved memories; those remain user-manageable in the Memory panel.
 - Existing sensitive-content filters remain defense-in-depth, not a guarantee that every sensitive detail will be detected. Review each proposal before approving it.
 - Memory storage is separate from model training. Personal conversation data is not used to train or update model weights.
+
+### Goal closure and final-response review
+
+- The agent updates the request-scoped primary goal to `completed` only when it produced a response and any requested research-page target was reached; otherwise it marks the goal `deferred`.
+- The cognitive review runs against the final user-facing response after backend research verification text is appended, and its result is returned as `cognitionReview` metadata.
+- The review does not claim to prove semantic correctness; goal satisfaction remains explicitly unscored without a validated evaluator.
