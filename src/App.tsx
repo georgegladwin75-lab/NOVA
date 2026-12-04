@@ -42,6 +42,7 @@ import {
   type PermissionName,
   type PermissionStatus,
 } from './core/permissionManager'
+import { createMemoryBackup, parseMemoryBackup } from './core/memoryBackup'
 import {
   getMemories,
   saveMemory,
@@ -166,6 +167,10 @@ export default function App() {
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null)
   const [editingMemoryContent, setEditingMemoryContent] = useState('')
   const [memoryEditError, setMemoryEditError] = useState('')
+  const [memorySearch, setMemorySearch] = useState('')
+  const [memoryImportPreview, setMemoryImportPreview] = useState<MemoryItem[] | null>(null)
+  const [memoryImportMessage, setMemoryImportMessage] = useState('')
+  const memoryImportInputRef = useRef<HTMLInputElement>(null)
   const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
   const [showMenu, setShowMenu] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -474,6 +479,48 @@ export default function App() {
 
   function refreshMemories() {
     setMemories(getMemories())
+  }
+
+  function exportMemoryBackup() {
+    try {
+      const backup = createMemoryBackup(getMemories())
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'nova-memory-backup.json'
+      link.click()
+      URL.revokeObjectURL(url)
+      setMemoryImportMessage('Backup exported. Store this readable, unencrypted JSON file securely.')
+    } catch {
+      setMemoryImportMessage('Could not create the memory backup.')
+    }
+  }
+
+  async function previewMemoryBackup(file?: File) {
+    if (!file) return
+    try {
+      setMemoryImportPreview(parseMemoryBackup(await file.text()))
+      setMemoryImportMessage('Backup validated. Review the preview before importing.')
+    } catch (error) {
+      setMemoryImportPreview(null)
+      setMemoryImportMessage(error instanceof Error ? error.message : 'Backup could not be read.')
+    }
+  }
+
+  function confirmMemoryImport() {
+    if (!memoryImportPreview) return
+    let imported = 0
+    for (const item of memoryImportPreview) {
+      const before = getMemories().length
+      try {
+        saveMemory(item.content)
+        if (getMemories().length > before) imported += 1
+      } catch { /* Skip invalid item; preserve existing memories. */ }
+    }
+    setMemoryImportPreview(null)
+    setMemoryImportMessage('Imported ' + imported + ' new memories. Existing duplicates were left unchanged.')
+    refreshMemories()
   }
 
   function canExtractMemory(text: string): boolean {
@@ -1736,6 +1783,27 @@ window.speechSynthesis?.cancel?.()
         </div>
 
         <div className="activity-item">
+          <label htmlFor="nova-memory-search">Search saved memories</label>
+          <input id="nova-memory-search" value={memorySearch} onChange={event => setMemorySearch(event.target.value)} placeholder="Search your memories" />
+          <div>
+            <button className="clear-chat" onClick={exportMemoryBackup} disabled={memories.length === 0}>Export backup</button>
+            <button className="clear-chat" onClick={() => memoryImportInputRef.current?.click()}>Choose backup to import</button>
+            <input ref={memoryImportInputRef} type="file" accept="application/json,.json" hidden onChange={event => { void previewMemoryBackup(event.target.files?.[0]); event.target.value = '' }} />
+          </div>
+          {memoryImportMessage && <p role="status">{memoryImportMessage}</p>}
+          {memoryImportPreview && (
+            <div>
+              <strong>Import preview: {memoryImportPreview.length} validated entries</strong>
+              {memoryImportPreview.slice(0, 5).map(item => <p key={item.id}>{item.content}</p>)}
+              {memoryImportPreview.length > 5 && <small>And {memoryImportPreview.length - 5} more entries.</small>}
+              <button className="clear-chat" onClick={confirmMemoryImport}>Confirm import</button>
+              <button className="clear-chat" onClick={() => setMemoryImportPreview(null)}>Cancel</button>
+            </div>
+          )}
+          <small>Imports are only saved after confirmation. Backup files are readable JSON and are not encrypted.</small>
+        </div>
+
+        <div className="activity-item">
           <label>
             <input
               type="checkbox"
@@ -1797,7 +1865,7 @@ window.speechSynthesis?.cancel?.()
         {memories.length === 0 ? (
           <p>No saved memories yet.</p>
         ) : (
-          memories.map(memory => (
+          memories.filter(memory => memory.content.toLowerCase().includes(memorySearch.trim().toLowerCase())).map(memory => (
             <div className="activity-item" key={memory.id}>
               {editingMemoryId === memory.id ? (
                 <>
