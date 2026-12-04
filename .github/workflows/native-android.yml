@@ -2,6 +2,11 @@ name: Build NOVA Android Native Runtime
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/zero-paid-token-ollama
+    paths:
+      - .github/workflows/native-android.yml
 
 permissions:
   contents: read
