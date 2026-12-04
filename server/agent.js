@@ -11,7 +11,7 @@ import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
 import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
 import { requestNOVAChatCompletion } from './nova-model-adapter.js';
 import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
-import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput } from './nova-cognition.js';
+import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
 
 export { FILES_DIR };
 
@@ -596,6 +596,10 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
 
     used = usedModel;
     currentModel = usedModel;
+    cognitiveWorkspace = updateNOVARuntimeProfile(cognitiveWorkspace, {
+      backend: usedModel,
+      availableTools: registeredToolNames
+    });
 
     const activeProvider = String(usedModel || '').split(':')[0];
     if (ctx.lastExchangeProvider && ctx.lastExchangeProvider !== activeProvider) {
