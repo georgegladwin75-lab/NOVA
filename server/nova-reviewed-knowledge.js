@@ -34,12 +34,33 @@ function normalizeClaim(value) {
     .replace(/^[\"']|[\"']$/g, '').replace(/\s+/g, ' ').toLowerCase();
 }
 
+function validStoredEvent(event) {
+  if (event?.type === 'review') {
+    const review = event.review;
+    return !!review && /^[0-9a-f-]{36}$/i.test(review.reviewId || '') &&
+      typeof review.claim === 'string' && review.claim.length >= 20 && review.claim.length <= MAX_CLAIM &&
+      validSource(review.source) &&
+      ['supports', 'contradicts'].includes(review.verdict) &&
+      typeof review.rationale === 'string' && review.rationale.length >= 15 && review.rationale.length <= MAX_RATIONALE &&
+      typeof review.reviewedBy === 'string' && review.reviewedBy.length > 0 && review.reviewedBy.length <= MAX_REVIEWER &&
+      Number.isFinite(Date.parse(review.reviewedAt)) &&
+      Number.isFinite(Date.parse(event.recordedAt));
+  }
+  if (event?.type === 'revoke') {
+    return /^[0-9a-f-]{36}$/i.test(event.reviewId || '') &&
+      typeof event.revokedBy === 'string' && event.revokedBy.length > 0 && event.revokedBy.length <= MAX_REVIEWER &&
+      Number.isFinite(Date.parse(event.revokedAt));
+  }
+  return false;
+}
+
 async function readJournal() {
   try {
     const stat = await fs.stat(STORE_PATH);
     if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error('review_store_size_or_type_invalid');
     const parsed = JSON.parse(await fs.readFile(STORE_PATH, 'utf8'));
-    if (parsed.version !== 1 || !Array.isArray(parsed.events) || parsed.events.length > MAX_EVENTS) {
+    if (parsed.version !== 1 || !Array.isArray(parsed.events) || parsed.events.length > MAX_EVENTS ||
+        !parsed.events.every(validStoredEvent)) {
       throw new Error('review_store_schema_invalid');
     }
     return parsed;
