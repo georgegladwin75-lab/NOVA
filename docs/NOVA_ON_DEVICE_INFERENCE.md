@@ -1,6 +1,6 @@
 # NOVA On-Device Inference — Implementation Plan
 
-Status: **native inference is not implemented. A manual CI workflow now attempts a pinned Android native-library build; that workflow still needs to pass before its output is considered usable.**
+Status: **pinned Android native libraries have compiled successfully. An initial JNI/Capacitor inference bridge and a local model test panel are now implemented in source. The APK pipeline is being updated to package and compile the bridge; no phone-side generation test has passed yet.**
 
 ## Goal
 
@@ -26,7 +26,7 @@ Official references:
 
 ## Native build requirements
 
-The manual workflow `.github/workflows/native-android.yml` checks out the pinned commit, installs Android NDK 27.2.12479018, cross-compiles shared libraries for `arm64-v8a`, checks the installed `libllama.so`, `libggml.so`, and `libggml-base.so`, and uploads a short-lived build artifact. It is deliberately `workflow_dispatch` only: it does not add a long native build to every APK CI run. The first workflow run must be reviewed for actual CMake/install output and any missing runtime dependencies before the libraries are integrated into the APK.
+The workflow `.github/workflows/native-android.yml` has successfully built and uploaded the pinned native libraries. The successful output contains `libllama.so`, `libggml.so`, `libggml-base.so`, and `libggml-cpu.so`. The normal Android APK workflow now independently builds the same pinned upstream revision, stages the four shared libraries and upstream headers, and compiles the app's JNI target as part of APK CI. The first APK build with this integration must pass before the packaged runtime is considered build-verified.
 
 The underlying upstream cross-compile configuration follows this shape:
 
@@ -55,11 +55,11 @@ Do not add global `-march` flags: upstream notes that these raise the baseline i
 
 ## Integration stages
 
-1. **Native library build:** manual, pinned-source CI workflow added; first run and dependency verification are pending. Once verified, package only the required shared libraries into the Android app and test APK size/build memory before enabling it in regular APK CI.
-2. **JNI bridge:** implement a small native interface for model load, one-shot generation, cancellation, and unload. Keep native pointers behind an opaque session ID; never expose raw pointers to JavaScript.
-3. **Capacitor plugin:** expose `getRuntimeStatus`, `loadModel`, `generate`, `cancelGeneration`, and `unloadModel`. Run inference off the UI thread, serialize model access, return bounded errors, and release native resources on lifecycle changes.
+1. **Native library build:** pinned-source CI build passed. The four required shared libraries and upstream headers are staged into the APK build under `jniLibs/arm64-v8a` and `cpp/include`; the Android APK pipeline is now compiling the JNI bridge.
+2. **JNI bridge:** initial implementation added in `android/app/src/main/cpp/nova_llama_jni.cpp`. It loads a GGUF, formats the prompt using the model chat template, tokenizes, decodes and samples, supports cancellation checks between decode steps, and unloads the model. JavaScript sees only opaque native state managed by the Capacitor plugin.
+3. **Capacitor plugin:** initial plugin added as `NovaInferencePlugin`, exposing `getRuntimeStatus`, `loadModel`, `generate`, `cancelGeneration`, and `unloadModel`. Operations are serialized on a background executor, generation is bounded to 512 output tokens, and plugin destruction requests cancellation and unload.
 4. **Model validation:** accept only files in NOVA's private model directory, verify GGUF magic and file readability, and show model metadata before load. A locally calculated SHA-256 is an integrity fingerprint, not publisher authenticity.
-5. **Chat integration:** add an explicit runtime selector (Server / This phone). Do not silently fall back from local inference to a remote provider. Show a clear offline/local status and explain when a feature requires the server.
+5. **Chat integration:** Settings now exposes a local model test panel (load, generate a test prompt, cancel, unload). This is not yet the main chat runtime selector; ordinary chat remains server-backed. Next implement an explicit Server / This phone selector and ensure local mode never silently falls back to a remote provider.
 6. **Device safety:** begin with a small quantized model and conservative context length. Enforce configurable context and output-token limits, provide cancellation, unload on memory pressure, and warn about heat, battery drain, and long-running inference.
 7. **Real-device validation:** test cold load, warm generation, repeated prompts, cancellation, background/foreground transitions, low storage, low memory, and thermal throttling on the target phone before marking the runtime available.
 
@@ -81,4 +81,4 @@ The Realme GT 6 configuration discussed for this project is 16 GB RAM, but that 
 
 ## Current boundary
 
-The Android model store can download, import, list, and delete GGUF files. The new native build workflow has not yet been verified and is not wired into the APK. There is still no llama.cpp JNI bridge, Capacitor inference plugin, or on-device text generation.
+The Android model store can download, import, list, and delete GGUF files. The native libraries compile in CI and the first JNI/Capacitor implementation is present. However, the current bridge and APK integration have not yet been verified by a successful Android APK build with the native libraries, and no real-device generation test has been performed. Do not describe on-device inference as working until the APK builds, the model loads, a response is generated, and an airplane-mode test confirms that local generation makes no server request.
