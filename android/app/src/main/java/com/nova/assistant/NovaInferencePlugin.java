@@ -143,6 +143,7 @@ public class NovaInferencePlugin extends Plugin {
         }
         if (thermalStatus >= 3 && maxTokens > 96) maxTokens = 96;
         else if (thermalStatus >= 2 && maxTokens > 160) maxTokens = 160;
+        final int safeMaxTokens = maxTokens;
         if (!generationActive.compareAndSet(false, true)) {
             call.reject("A local generation is already running.");
             return;
@@ -152,7 +153,7 @@ public class NovaInferencePlugin extends Plugin {
         EXECUTOR.execute(() -> {
             try {
                 if (handle != activeHandle) throw new IllegalStateException("The active model changed.");
-                String output = NativeLlamaRuntime.nativeGenerate(handle, prompt, maxTokens);
+                String output = NativeLlamaRuntime.nativeGenerate(handle, prompt, safeMaxTokens);
                 if (output == null) throw new IllegalStateException("The model could not process this prompt. Try a shorter prompt or a smaller context.");
                 JSObject result = new JSObject();
                 result.put("text", output);
