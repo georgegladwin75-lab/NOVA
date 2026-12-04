@@ -30,6 +30,7 @@ import {
   FILES_DIR,
 } from './server/agent.js'
 import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
+import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
 import { runNOVAModelBenchmark } from './server/nova-benchmark.js'
 import { requestNOVAChatCompletion } from './server/nova-model-adapter.js'
@@ -1362,6 +1363,68 @@ app.get('/api/agent/tasks/:id', (req, res) => {
     result: task.status === 'completed' ? task.result : undefined,
     error: task.status === 'failed' ? task.error : undefined
   });
+});
+
+// Master-authenticated review of an exact candidate claim and its recorded source.
+// Reviews are task-scoped and intentionally expire with the in-memory task.
+app.post('/api/agent/tasks/:id/claims/:claimIndex/review', (req, res) => {
+  if (req.auth?.kind !== 'master') {
+    return res.status(403).json({ error: 'Only the master device can review evidence.' });
+  }
+
+  cleanAgentTasks();
+  const task = agentTasks.get(req.params.id);
+  if (!task || task.status !== 'completed' || !task.result?.claimVerification?.results) {
+    return res.status(404).json({ error: 'Completed task or claim review target not found.' });
+  }
+
+  const index = Number(req.params.claimIndex);
+  const current = task.result.claimVerification.results[index];
+  if (!Number.isInteger(index) || index < 0 || !current) {
+    return res.status(404).json({ error: 'Claim not found.' });
+  }
+
+  const verdict = req.body?.verdict;
+  const rationale = typeof req.body?.rationale === 'string' ? req.body.rationale.trim() : '';
+  const source = typeof req.body?.source === 'string' ? req.body.source.trim() : '';
+  if (!['supports', 'contradicts'].includes(verdict) || rationale.length < 15 || rationale.length > 800) {
+    return res.status(400).json({ error: 'Choose supports or contradicts and provide a 15–800 character rationale.' });
+  }
+  if (!current.candidateSources?.includes(source)) {
+    return res.status(400).json({ error: 'The source must be one of this claim’s recorded candidate sources.' });
+  }
+
+  const priorReviews = current.reviews || [];
+  if (priorReviews.length >= 100) {
+    return res.status(429).json({ error: 'This claim has reached its review limit.' });
+  }
+
+  const review = {
+    claim: current.claim,
+    source,
+    verdict,
+    rationale,
+    reviewedBy: String(req.auth.id || req.auth.name || 'master').slice(0, 100),
+    reviewedAt: new Date().toISOString()
+  };
+  const evidence = current.candidateSources.map(url => ({
+    kind: 'claim-candidate',
+    claim: current.claim,
+    source: url
+  }));
+  const assessment = assessNOVACandidateClaims(evidence, [...priorReviews, review]);
+  const next = assessment.results[0];
+  task.result.claimVerification.results[index] = next;
+  task.updatedAt = Date.now();
+
+  auditLog('API_ACTION', 'POST /api/agent/tasks/:id/claims/:claimIndex/review', {
+    by: review.reviewedBy,
+    taskId: task.id,
+    claimIndex: index,
+    verdict
+  });
+
+  res.status(201).json({ claim: next, reviewRecorded: true, persistence: 'task-memory-only' });
 });
 
 // Sending happens ONLY here, after the user says yes or taps Send in the app.
