@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {
   NOVA_COGNITION_VERSION, NOVA_WORKING_MEMORY_LIMIT, NOVA_MAX_GOALS,
   createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal,
-  transitionNOVAGoal, addNOVAEvidence, recordNOVAToolEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,\n  assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts,
+  transitionNOVAGoal, addNOVAEvidence, recordNOVAToolEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,
+  assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts,
   reviewNOVACognitiveOutput
 } from '../server/nova-cognition.js';
 
