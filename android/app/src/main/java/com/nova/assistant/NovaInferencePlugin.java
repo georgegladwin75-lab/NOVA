@@ -10,13 +10,15 @@ import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import android.os.Build;
+import android.os.PowerManager;
 
 @CapacitorPlugin(name = "NovaInference")
 public class NovaInferencePlugin extends Plugin {
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
-    private static final int DEFAULT_CONTEXT = 2048;
+    private static final int DEFAULT_CONTEXT = 1024;
     private static final int MAX_CONTEXT = 4096;
-    private static final int MAX_OUTPUT_TOKENS = 512;
+    private static final int MAX_OUTPUT_TOKENS = 256;
 
     private volatile long activeHandle = 0L;
     private volatile String activeModelId = "";
@@ -32,6 +34,10 @@ public class NovaInferencePlugin extends Plugin {
         result.put("activeModelId", activeModelId);
         result.put("contextSize", DEFAULT_CONTEXT);
         result.put("maxContextSize", MAX_CONTEXT);
+        int thermalStatus = getThermalStatus();
+        result.put("thermalStatus", thermalStatus);
+        result.put("thermalStatusName", thermalStatusName(thermalStatus));
+        result.put("recommendedThreads", thermalStatus >= 3 ? 1 : 2);
         result.put("message", NativeLlamaRuntime.isAvailable()
                 ? "Native runtime libraries are loaded. Load a GGUF model to begin local inference."
                 : "Native inference libraries are not packaged in this app build.");
@@ -54,7 +60,7 @@ public class NovaInferencePlugin extends Plugin {
             return;
         }
         int contextSize = call.getInt("contextSize", DEFAULT_CONTEXT);
-        int threads = call.getInt("threads", Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 1)));
+        int threads = call.getInt("threads", 2);
         if (contextSize < 512 || contextSize > MAX_CONTEXT || threads < 1 || threads > 8) {
             call.reject("Context size or thread count is outside the safe range.");
             return;
@@ -130,6 +136,13 @@ public class NovaInferencePlugin extends Plugin {
             call.reject("Output limit must be between 1 and 512 tokens.");
             return;
         }
+        int thermalStatus = getThermalStatus();
+        if (thermalStatus >= 4) {
+            call.reject("Phone temperature is too high for local AI generation. Stop using NOVA and let the phone cool before trying again.");
+            return;
+        }
+        if (thermalStatus >= 3 && maxTokens > 96) maxTokens = 96;
+        else if (thermalStatus >= 2 && maxTokens > 160) maxTokens = 160;
         if (!generationActive.compareAndSet(false, true)) {
             call.reject("A local generation is already running.");
             return;
@@ -177,6 +190,28 @@ public class NovaInferencePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("unloaded", true);
         call.resolve(result);
+    }
+
+    private int getThermalStatus() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0;
+        try {
+            PowerManager powerManager = (PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+            return powerManager == null ? 0 : powerManager.getCurrentThermalStatus();
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    private String thermalStatusName(int status) {
+        switch (status) {
+            case 1: return "light";
+            case 2: return "moderate";
+            case 3: return "severe";
+            case 4: return "critical";
+            case 5: return "emergency";
+            case 6: return "shutdown";
+            default: return "normal-or-unavailable";
+        }
     }
 
     private String safeMessage(Exception error) {
