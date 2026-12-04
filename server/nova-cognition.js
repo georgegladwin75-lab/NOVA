@@ -124,10 +124,10 @@ export function buildNOVACognitiveFrame(workspace) {
     ? workspace.goals.map(item => `- [${item.status}] ${item.description}`).join('\n')
     : '- Derive a small, useful plan from the current request; do not invent extra goals.';
   const workingMemory = workspace.workingMemory.length
-    ? workspace.workingMemory.map(item => `- [${item.provenance}]${item.confidence === null ? '' : ` confidence=${item.confidence}`}: ${item.content}`).join('\\n')
+    ? workspace.workingMemory.map(item => `- [${item.provenance}]${item.confidence === null ? '' : ` confidence=${item.confidence}`}: ${item.content}`).join('\n')
     : '- No additional observations recorded yet.';
   const evidence = workspace.evidence.length
-    ? workspace.evidence.map(item => `- [${item.provenance}] ${item.claim}${item.source ? ` (source: ${item.source})` : ''}`).join('\\n')
+    ? workspace.evidence.map(item => `- [${item.provenance}] ${item.claim}${item.source ? ` (source: ${item.source})` : ''}`).join('\n')
     : '- No independently recorded evidence yet.';
   return [
     'NOVA COGNITIVE WORKSPACE (request-scoped; not persistent memory):',
