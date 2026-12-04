@@ -148,15 +148,15 @@ export function addNOVAEvidence(workspace, evidence) {
  */
 export function extractNOVACandidateClaims(text, limit = 5) {
   const safeLimit = Number.isInteger(limit) ? Math.max(0, Math.min(8, limit)) : 5;
-  const normalized = boundedText(text, 12000).replace(/\\s+/g, ' ').trim();
+  const normalized = boundedText(text, 12000).replace(/\s+/g, ' ').trim();
   if (!normalized || safeLimit === 0) return [];
   const sentences = normalized.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
   const candidates = [];
   for (const raw of sentences) {
-    const sentence = raw.trim().replace(/^[-*•\\s]+/, '');
-    const words = sentence.split(/\\s+/).filter(Boolean);
+    const sentence = raw.trim().replace(/^[-*•\s]+/, '');
+    const words = sentence.split(/\s+/).filter(Boolean);
     if (sentence.length < 45 || sentence.length > 280 || words.length < 7 || words.length > 45) continue;
-    if (/^(cookie|privacy|subscribe|sign in|menu|navigation|copyright)\\b/i.test(sentence)) continue;
+    if (/^(cookie|privacy|subscribe|sign in|menu|navigation|copyright)\b/i.test(sentence)) continue;
     if (!/[a-z]/i.test(sentence)) continue;
     if (candidates.includes(sentence)) continue;
     candidates.push(sentence);
