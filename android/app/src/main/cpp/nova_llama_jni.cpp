@@ -88,7 +88,7 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeLoad(
 
     llama_context_params contextParams = llama_context_default_params();
     contextParams.n_ctx = static_cast<uint32_t>(contextSize);
-    contextParams.n_batch = 256;
+    contextParams.n_batch = static_cast<uint32_t>(contextSize);
     contextParams.n_ubatch = 128;
     contextParams.n_threads = threads;
     contextParams.n_threads_batch = threads;
