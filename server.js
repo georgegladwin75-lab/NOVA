@@ -1442,6 +1442,15 @@ app.get('/api/knowledge/reviews', async (req, res) => {
   }
 });
 
+app.get('/api/knowledge/reviews/history', async (req, res) => {
+  if (req.auth?.kind !== 'master') return res.status(403).json({ error: 'Master access required.' });
+  try {
+    res.json({ reviews: await listNOVAReviewedKnowledge({ includeRevoked: true }), persistence: 'local-append-only-journal', training: false });
+  } catch {
+    res.status(503).json({ error: 'Reviewed knowledge history is unavailable.' });
+  }
+});
+
 app.post('/api/knowledge/reviews/:reviewId/correct', async (req, res) => {
   if (req.auth?.kind !== 'master') return res.status(403).json({ error: 'Master access required.' });
   const verdict = req.body?.verdict;
