@@ -1652,6 +1652,7 @@ window.speechSynthesis?.cancel?.()
             className="clear-chat"
             onClick={() => {
               clearMemories()
+              setPendingMemoryActions([])
               refreshMemories()
             }}
           >
