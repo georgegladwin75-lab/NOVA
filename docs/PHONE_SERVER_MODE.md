@@ -13,7 +13,8 @@ This is a target architecture, not a completed feature.
 - The Android app has private GGUF model storage (import/list/delete).
 - The Android app does not yet include llama.cpp, a native inference runtime, or a background inference service.
 - The existing Node backend can call an OpenAI-compatible inference endpoint, but it is not currently packaged as an Android service.
-- The app's API base URL is currently build-time configured; there is no user-facing phone-server pairing flow.
+- The app supports a user-configurable backend URL in Settings, stored locally on the device; a build-time `VITE_API_BASE_URL` remains the default when no override is saved.
+- The URL setting only points the app at an existing reachable backend. It does not deploy a backend, start inference on the phone, or implement device pairing. Use HTTPS for remote connections; plain HTTP may be blocked by Android network security policy.
 - Do not describe model storage as model loading or inference.
 
 ## Implemented milestone: one-tap starter-model download
