@@ -27,7 +27,7 @@ function buildNOVAReviewedKnowledgeContext(records = []) {
       `- [MASTER-REVIEWED ${item.verdict.toUpperCase()}; reviewed ${item.reviewedAt}] ${item.claim}\n  Rationale: ${String(item.rationale || '').slice(0, 500)}\n  Reviewed source: ${item.source}`
     ),
     'Use these only as prior review context. They do not prove truth or current validity; inspect fresh sources for time-sensitive or consequential claims. Preserve the supports/contradicts distinction and cite the source URL when relevant.'
-  ].join('\\n');
+  ].join('\n');
 }
 
 function buildNOVAClaimVerificationContext(evidence, reviews = []) {
