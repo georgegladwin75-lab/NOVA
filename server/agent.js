@@ -12,8 +12,21 @@ import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-en
 import { requestNOVAChatCompletion } from './nova-model-adapter.js';
 import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
 import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, recordNOVAToolEvidence, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
+import { assessNOVACandidateClaims } from './nova-claim-verification.js';
 
 export { FILES_DIR };
+function buildNOVAClaimVerificationContext(evidence) {
+  const assessment = assessNOVACandidateClaims(evidence, []);
+  if (!assessment.results.length) return 'CLAIM VERIFICATION: No candidate claims recorded.';
+  return [
+    'CLAIM VERIFICATION (review-gated; no human reviews supplied for this request):',
+    ...assessment.results.slice(0, 8).map(item =>
+      `- [${item.status}] ${item.claim} — ${item.warning}`
+    ),
+    'Never upgrade a claim to verified based on model confidence, repeated wording, or number of websites.'
+  ].join('\n');
+}
+
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -571,7 +584,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     const work = [...baseWork];
     work[0] = {
       ...work[0],
-      content: String(work[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace))
+      content: String(work[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace) + '\n\n' + buildNOVAClaimVerificationContext(cognitiveWorkspace.evidence))
     };
     work.push(...ctx.lastExchange);
 
@@ -579,7 +592,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     const handoffWork = [...baseWork];
     handoffWork[0] = {
       ...handoffWork[0],
-      content: String(handoffWork[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace))
+      content: String(handoffWork[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace) + '\n\n' + buildNOVAClaimVerificationContext(cognitiveWorkspace.evidence))
     };
 
     if (memory) {
@@ -819,6 +832,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
       finalTaskStatus === 'completed' ? 'completed' : 'deferred'
     );
   }
+  const claimVerification = assessNOVACandidateClaims(cognitiveWorkspace.evidence, []);
   const cognitionReview = reviewNOVACognitiveOutput({
     response: replyText,
     goal: latestUserText,
@@ -830,6 +844,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     reply: replyText, model: used,
     taskStatus: completed && researchComplete ? 'completed' : 'incomplete',
     cognitionReview,
+    claimVerification,
     progress: ctx.progress.slice(-12),
     plans: executionPlans.map(plan => ({
       version: plan.version,
