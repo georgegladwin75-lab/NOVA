@@ -240,3 +240,11 @@ Master reviewers can correct an active assessment without silently editing its o
 - Retrieval ranks pinned memories first, then uses relevance, importance and recency. The current lexical ranking remains a heuristic, not semantic understanding.
 - JSON backup/restore preserves pin, importance and expiry metadata. Old version-1 backups without these fields remain importable and receive safe defaults.
 - Local storage remains unencrypted; export files are readable JSON. Users can still explicitly delete a memory or clear the full memory store.
+
+
+### Reviewed knowledge retrieval
+- NOVA now performs bounded lexical retrieval of up to five active, master-reviewed assessments using the current request text. It ranks claim-token overlap, with review date as a tie-breaker.
+- Retrieved entries are labelled as historical human assessments and include their verdict, rationale, review date and source URL. The system prompt explicitly says these are not facts or proof of current validity, preserves supports/contradicts, and asks for fresh research on time-sensitive or consequential claims.
+- Revoked and superseded records are excluded because retrieval uses the active journal view. If the journal is unavailable or malformed, retrieval fails closed and the agent continues without prior reviewed knowledge.
+- Exact claim/source verification now filters relevant records before applying its 100-review cap, so a relevant review is not hidden behind older unrelated journal entries.
+- Retrieval is lexical, not semantic; it can miss paraphrases and multilingual variants. The review journal is local, append-only and not cryptographically tamper-proof. No reviewed record is used for model training or treated as an automatic truth source.
