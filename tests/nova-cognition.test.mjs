@@ -38,9 +38,13 @@ next = addNOVAEvidence(next, {
   claim: 'The runtime returned model metadata',
   provenance: 'tool-result',
   source: 'runtime status endpoint',
+  kind: 'tool-observation',
+  observedAt: '2026-12-04T10:01:00.000Z',
   confidence: 0.9
 });
 assert.equal(next.evidence[0].provenance, 'tool-result');
+assert.equal(next.evidence[0].kind, 'tool-observation');
+assert.equal(next.evidence[0].observedAt, '2026-12-04T10:01:00.000Z');
 
 next = updateNOVARuntimeProfile(next, { backend: 'ollama:qwen2.5:7b', availableTools: ['web_search', 'fetch_url', 'web_search'] });
 assert.equal(next.selfModel.runtime.verified, true);
@@ -54,6 +58,7 @@ assert.match(frame, /PERCEIVE/);
 assert.match(frame, /ACTIVE GOALS/);
 assert.match(frame, /BOUNDED WORKING MEMORY/);
 assert.match(frame, /EVIDENCE LEDGER/);
+assert.match(frame, /tool-observation \\| tool-result \\| observed: 2026-12-04T10:01:00.000Z/);
 assert.match(frame, /MODEL/);
 assert.match(frame, /MONITOR/);
 assert.match(frame, /not evidence of consciousness/);
