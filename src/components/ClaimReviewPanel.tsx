@@ -116,6 +116,9 @@ export function ReviewedKnowledgePanel() {
   const [reviews, setReviews] = useState<SavedReview[]>([])
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [correctionVerdict, setCorrectionVerdict] = useState<'supports' | 'contradicts'>('supports')
+  const [correctionRationale, setCorrectionRationale] = useState('')
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -133,6 +136,29 @@ export function ReviewedKnowledgePanel() {
   }, [])
 
   useEffect(() => { void refresh() }, [refresh])
+
+  async function correct(review: SavedReview) {
+    if (correctionRationale.trim().length < 15) {
+      setMessage('Write a correction rationale of at least 15 characters.')
+      return
+    }
+    setMessage('')
+    try {
+      const response = await apiFetch(`/api/knowledge/reviews/${encodeURIComponent(review.reviewId)}/correct`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ verdict: correctionVerdict, rationale: correctionRationale })
+      }, 15000)
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'Could not correct this assessment.')
+      setEditingId(null)
+      setCorrectionRationale('')
+      setMessage('Correction saved as a new journal event. The previous assessment remains in history but is no longer reused.')
+      await refresh()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Correction failed.')
+    }
+  }
 
   async function revoke(reviewId: string) {
     if (!window.confirm('Revoke this review? NOVA will stop reusing it. The revocation will remain in the audit history.')) return
@@ -163,6 +189,21 @@ export function ReviewedKnowledgePanel() {
           <p><a href={review.source} target="_blank" rel="noreferrer">{review.source}</a></p>
           <p>{review.rationale}</p>
           <small>Reviewed by {review.reviewedBy} · {new Date(review.reviewedAt).toLocaleString()}</small>
+          {editingId === review.reviewId ? (
+            <div className="nova-review-correction">
+              <label>Corrected assessment</label>
+              <select value={correctionVerdict} onChange={event => setCorrectionVerdict(event.target.value as 'supports' | 'contradicts')}>
+                <option value="supports">Supports this claim</option>
+                <option value="contradicts">Contradicts this claim</option>
+              </select>
+              <label>Why is the previous assessment being corrected? (15–800 characters)</label>
+              <textarea rows={3} maxLength={800} value={correctionRationale} onChange={event => setCorrectionRationale(event.target.value)} />
+              <button type="button" onClick={() => void correct(review)} disabled={correctionRationale.trim().length < 15}>Save correction</button>
+              <button type="button" onClick={() => setEditingId(null)}>Cancel</button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => { setEditingId(review.reviewId); setCorrectionVerdict(review.verdict); setCorrectionRationale('') }}>Correct assessment</button>
+          )}
           <button type="button" onClick={() => void revoke(review.reviewId)}>Revoke review</button>
         </article>
       ))}
