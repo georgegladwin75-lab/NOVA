@@ -569,6 +569,10 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     } catch {}
 
     const work = [...baseWork];
+    work[0] = {
+      ...work[0],
+      content: String(work[0]?.content || '').replace(cognitiveFrame, buildNOVACognitiveFrame(cognitiveWorkspace))
+    };
     work.push(...ctx.lastExchange);
 
     const memory = agentMemory(ctx);
@@ -681,9 +685,11 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
           Object.assign(plan, updatedPlan);
         }
 
-        ctx.toolLedger.push({
-          name,
-          status: !step ? 'failed' : out?.requiresApproval ? 'blocked' : out?.error ? 'failed' : 'succeeded'
+        const toolStatus = !step ? 'failed' : out?.requiresApproval ? 'blocked' : out?.error ? 'failed' : 'succeeded';
+        ctx.toolLedger.push({ name, status: toolStatus });
+        cognitiveWorkspace = addNOVAWorkingMemory(cognitiveWorkspace, {
+          content: `Tool event: ${name} => ${toolStatus}.`,
+          provenance: 'tool-result'
         });
 
         await rememberResearch(name, out, args, ctx);
