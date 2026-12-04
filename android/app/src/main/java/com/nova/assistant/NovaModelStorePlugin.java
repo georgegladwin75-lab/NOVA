@@ -202,6 +202,7 @@ public class NovaModelStorePlugin extends Plugin {
                     throw new IllegalStateException("Not enough free storage. Keep at least 100 MB free after downloading the model.");
                 }
                 temporary = new File(directory, "nova-qwen-download.partial");
+                if (!temporary.exists() && !temporary.createNewFile()) throw new IllegalStateException("Could not prepare a resumable download file.");
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
                 long downloaded = temporary.isFile() ? temporary.length() : 0L;
                 if (downloaded > MAX_RECOMMENDED_MODEL_BYTES || downloaded + STORAGE_RESERVE_BYTES > available) {
@@ -232,7 +233,7 @@ public class NovaModelStorePlugin extends Plugin {
                     if (total > MAX_RECOMMENDED_MODEL_BYTES || (total > 0 && total + STORAGE_RESERVE_BYTES > available)) {
                         throw new IllegalStateException("The model is larger than the safe download limit or available storage.");
                     }
-                    if (downloaded > 0 && total > 0) {
+                    if (downloaded > 0) {
                         String contentRange = connection.getHeaderField("Content-Range");
                         if (contentRange == null || !contentRange.startsWith("bytes " + downloaded + "-")) {
                             throw new IllegalStateException("The model host returned an invalid resume range.");
