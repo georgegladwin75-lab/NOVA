@@ -11,7 +11,7 @@ import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
 import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
 import { requestNOVAChatCompletion } from './nova-model-adapter.js';
 import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
-import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
+import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
 
 export { FILES_DIR };
 
@@ -729,13 +729,6 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
         'You can ask me to continue from here.'
       ].join('\n');
 
-  const cognitionReview = reviewNOVACognitiveOutput({
-    response: reply,
-    goal: latestUserText,
-    toolLedger: ctx.toolLedger,
-    confirmedActions: []
-  });
-
   const verifiedPages = ctx.verifiedPages || [];
   const failedAttempts = ctx.researchFailures || [];
   const requestedCount = ctx.requestedPageCount;
@@ -812,6 +805,25 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     if (ctx.cards.length < 6) ctx.cards.push(verificationCard);
     else ctx.cards[5] = verificationCard;
   }
+
+  const finalTaskStatus = completed && researchComplete ? 'completed' : 'deferred';
+  cognitiveWorkspace = {
+    ...cognitiveWorkspace,
+    task: { ...cognitiveWorkspace.task, status: finalTaskStatus }
+  };
+  if (cognitiveWorkspace.goals.some(goal => goal.id === 'primary-goal')) {
+    cognitiveWorkspace = transitionNOVAGoal(
+      cognitiveWorkspace,
+      'primary-goal',
+      finalTaskStatus === 'completed' ? 'completed' : 'deferred'
+    );
+  }
+  const cognitionReview = reviewNOVACognitiveOutput({
+    response: replyText,
+    goal: latestUserText,
+    toolLedger: ctx.toolLedger,
+    confirmedActions: []
+  });
 
   return {
     reply: replyText, model: used,
