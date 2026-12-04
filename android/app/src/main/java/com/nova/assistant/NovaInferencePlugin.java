@@ -19,6 +19,7 @@ public class NovaInferencePlugin extends Plugin {
     private static final int MAX_OUTPUT_TOKENS = 512;
 
     private volatile long activeHandle = 0L;
+    private volatile String activeModelId = "";
     private final AtomicBoolean generationActive = new AtomicBoolean(false);
 
     @PluginMethod
@@ -27,6 +28,7 @@ public class NovaInferencePlugin extends Plugin {
         result.put("runtimeAvailable", NativeLlamaRuntime.isAvailable());
         result.put("runtime", NativeLlamaRuntime.isAvailable() ? "llama.cpp" : "not_installed");
         result.put("modelLoaded", activeHandle != 0L);
+        result.put("activeModelId", activeModelId);
         result.put("contextSize", DEFAULT_CONTEXT);
         result.put("maxContextSize", MAX_CONTEXT);
         result.put("message", NativeLlamaRuntime.isAvailable()
@@ -81,6 +83,7 @@ public class NovaInferencePlugin extends Plugin {
                     newHandle = NativeLlamaRuntime.nativeLoad(model.getAbsolutePath(), contextSize, threads);
                     if (newHandle == 0L) throw new IllegalStateException("llama.cpp could not load this GGUF model.");
                     activeHandle = newHandle;
+                    activeModelId = id;
                     JSObject result = new JSObject();
                     result.put("loaded", true);
                     result.put("modelId", id);
@@ -152,6 +155,7 @@ public class NovaInferencePlugin extends Plugin {
         }
         long handle = activeHandle;
         activeHandle = 0L;
+        activeModelId = "";
         if (handle != 0L && NativeLlamaRuntime.isAvailable()) {
             EXECUTOR.execute(() -> NativeLlamaRuntime.nativeUnload(handle));
         }
@@ -170,6 +174,7 @@ public class NovaInferencePlugin extends Plugin {
     protected void handleOnDestroy() {
         long handle = activeHandle;
         activeHandle = 0L;
+        activeModelId = "";
         if (handle != 0L && NativeLlamaRuntime.isAvailable()) {
             NativeLlamaRuntime.nativeCancel(handle);
             EXECUTOR.execute(() -> NativeLlamaRuntime.nativeUnload(handle));
