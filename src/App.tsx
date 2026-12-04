@@ -163,6 +163,8 @@ export default function App() {
   const [memoryPrivacyNotice, setMemoryPrivacyNotice] = useState('')
   const [memoryDraft, setMemoryDraft] = useState('')
   const [memoryDraftError, setMemoryDraftError] = useState('')
+  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null)
+  const [editingMemoryContent, setEditingMemoryContent] = useState('')
   const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
   const [showMenu, setShowMenu] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -1796,16 +1798,46 @@ window.speechSynthesis?.cancel?.()
         ) : (
           memories.map(memory => (
             <div className="activity-item" key={memory.id}>
-              <span>{memory.content}</span>
-              <button
-                className="clear-chat"
-                onClick={() => {
-                  deleteMemory(memory.id)
-                  refreshMemories()
-                }}
-              >
-                Delete
-              </button>
+              {editingMemoryId === memory.id ? (
+                <>
+                  <textarea
+                    value={editingMemoryContent}
+                    maxLength={200}
+                    rows={2}
+                    onChange={event => setEditingMemoryContent(event.target.value)}
+                  />
+                  <button
+                    className="clear-chat"
+                    onClick={() => {
+                      try {
+                        updateMemory(memory.id, editingMemoryContent)
+                        setEditingMemoryId(null)
+                        setEditingMemoryContent('')
+                        refreshMemories()
+                      } catch {
+                        setMemoryDraftError('This edit is empty, too long, duplicated, or appears to contain sensitive information.')
+                      }
+                    }}
+                  >
+                    Save edit
+                  </button>
+                  <button className="clear-chat" onClick={() => { setEditingMemoryId(null); setEditingMemoryContent('') }}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  <span>{memory.content}</span>
+                  <button className="clear-chat" onClick={() => { setEditingMemoryId(memory.id); setEditingMemoryContent(memory.content); setMemoryDraftError('') }}>Edit</button>
+                  <button
+                    className="clear-chat"
+                    onClick={() => {
+                      deleteMemory(memory.id)
+                      refreshMemories()
+                    }}
+                  >
+                    Delete
+                  </button>
+                </>
+              )}
             </div>
           ))
         )}
