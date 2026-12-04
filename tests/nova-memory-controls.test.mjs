@@ -46,7 +46,10 @@ try {
   assert.equal(JSON.parse(localStorage.getItem('nova-memory')).some(item => item.id === expiring.id), false)
 
   const pinnedExpiring = saveMemory('Keep this pinned reminder.')
-  updateMemorySettings(pinnedExpiring.id, { pinned: true, expiresAt: Date.now() - 1 })
+  updateMemorySettings(pinnedExpiring.id, { pinned: true, expiresAt: Date.now() + 60_000 })
+  const pinnedRaw = JSON.parse(localStorage.getItem('nova-memory'))
+  pinnedRaw.find(item => item.id === pinnedExpiring.id).expiresAt = Date.now() - 1
+  localStorage.setItem('nova-memory', JSON.stringify(pinnedRaw))
   assert.equal(getMemories().some(item => item.id === pinnedExpiring.id), true)
   updateMemorySettings(pinnedExpiring.id, { pinned: false })
   assert.equal(getMemories().some(item => item.id === pinnedExpiring.id), false)
