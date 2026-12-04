@@ -1364,7 +1364,7 @@ window.speechSynthesis?.cancel?.()
         </section>
       )}
       {showKnowledge && (
-        <div className="activity-panel">
+        <div className="nova-knowledge-shell">
           <div className="chat-heading">
             <h3>Knowledge review</h3>
             <button className="panel-close" onClick={() => setShowKnowledge(false)}>×</button>
