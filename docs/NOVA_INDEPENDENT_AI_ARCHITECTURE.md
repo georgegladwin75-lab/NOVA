@@ -128,3 +128,9 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 - Final agent results include a deterministic cognition review object. It validates the response is non-empty, checks tool-ledger shape and requires explicit approval plus a confirmed receipt for any reported consequential action.
 - Goal satisfaction is deliberately marked as not automatically scored; a string-match heuristic is not a reliable semantic evaluator. Human review or a separately validated evaluator is still needed.
 - Tool-event summaries do not copy raw tool output or private content into this workspace. The workspace remains ephemeral and request-scoped.
+
+### Runtime self-model
+
+- The cognitive workspace records the actual provider/model identifier returned by the inference adapter only after a successful response, plus the names of tools registered by the application for that agent request.
+- The first model call is explicitly marked unverified; generated text cannot establish runtime identity. Provider metadata and the application tool registry are the source of truth.
+- This is operational self-monitoring, not introspection into model weights or evidence of consciousness.
