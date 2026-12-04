@@ -239,11 +239,11 @@ export async function searchNOVAReviewedKnowledge(query, limit = 5) {
   const reviews = await listNOVAReviewedKnowledge();
   const ranked = [];
   for (const review of reviews) {
-    const haystack = [review.claim, review.rationale, review.source].join(' ').toLowerCase();
-    const matched = terms.filter(term => haystack.includes(term));
+    const haystackTerms = new Set(searchTerms([review.claim, review.rationale, review.source].join(' ')));
+    const claimTerms = new Set(searchTerms(review.claim));
+    const matched = terms.filter(term => haystackTerms.has(term));
     if (!matched.length) continue;
-    const claimText = review.claim.toLowerCase();
-    const claimMatches = terms.filter(term => claimText.includes(term)).length;
+    const claimMatches = terms.filter(term => claimTerms.has(term)).length;
     const score = (claimMatches * 3) + matched.length / terms.length;
     ranked.push({ review, score, matchedTerms: matched.length });
   }
