@@ -205,3 +205,8 @@ This architecture implements useful cognitive functions inspired by cognitive sc
 
 - The agent now reads the active journal at task start and supplies those review records to claim assessment. A persisted review can affect a new task only when both the normalized claim text and the exact source URL match that task's own evidence ledger. A different source remains unverified.
 - If the journal cannot be read or validated, the agent continues without persisted reviews (fail-closed). Revoked records are excluded from the active listing and therefore cannot be reused.
+
+
+### Corrections to reviewed evidence
+
+Master reviewers can correct an active assessment without silently editing its original record. NOVA appends a replacement assessment and a supersede event in one journal write. The prior assessment remains in history and is excluded from active retrieval; the replacement carries a new review ID, reviewer identity, timestamp, verdict and rationale. Revocation remains a separate append-only action. These events are local audit history, not training data or proof that a claim is true. The correction workflow does not authenticate source truth or establish reviewer expertise; API access is restricted to the master credential.
