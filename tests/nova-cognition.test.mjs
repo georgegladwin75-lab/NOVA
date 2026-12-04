@@ -34,12 +34,14 @@ next = transitionNOVAGoal(next, 'goal-1', 'completed');
 assert.equal(next.goals[0].status, 'completed');
 assert.deepEqual(transitionNOVAGoal(next, 'goal-1', 'completed'), next);
 assert.throws(() => transitionNOVAGoal(next, 'goal-1', 'active'), /Invalid goal transition/);
-next = addNOVAGoal(next, { id: 'recoverable-goal', description: 'Recover a blocked task' });
-next = transitionNOVAGoal(next, 'recoverable-goal', 'blocked');
-assert.equal(next.goals.at(-1).status, 'blocked');
-next = transitionNOVAGoal(next, 'recoverable-goal', 'active');
-next = transitionNOVAGoal(next, 'recoverable-goal', 'completed');
-assert.equal(next.goals.at(-1).status, 'completed');
+let recoveryWorkspace = addNOVAGoal(createNOVAWorkspace(), {
+  id: 'recoverable-goal', description: 'Recover a blocked task'
+});
+recoveryWorkspace = transitionNOVAGoal(recoveryWorkspace, 'recoverable-goal', 'blocked');
+assert.equal(recoveryWorkspace.goals[0].status, 'blocked');
+recoveryWorkspace = transitionNOVAGoal(recoveryWorkspace, 'recoverable-goal', 'active');
+recoveryWorkspace = transitionNOVAGoal(recoveryWorkspace, 'recoverable-goal', 'completed');
+assert.equal(recoveryWorkspace.goals[0].status, 'completed');
 assert.throws(() => transitionNOVAGoal(next, 'missing', 'completed'), /Goal not found/);
 assert.throws(() => transitionNOVAGoal(next, 'goal-1', 'unknown'), /Unsupported/);
 
