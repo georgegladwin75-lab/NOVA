@@ -30,7 +30,7 @@ for (let i = 0; i < NOVA_MAX_GOALS; i++) next = addNOVAGoal(next, { description:
 assert.equal(next.goals.length, NOVA_MAX_GOALS);
 assert.equal(addNOVAGoal(next, { description: 'overflow' }).goals.length, NOVA_MAX_GOALS);
 next = transitionNOVAGoal(next, 'goal-1', 'completed');
-assert.equal(next.goals[1].status, 'completed');
+assert.equal(next.goals[0].status, 'completed');
 assert.throws(() => transitionNOVAGoal(next, 'missing', 'completed'), /Goal not found/);
 assert.throws(() => transitionNOVAGoal(next, 'goal-1', 'unknown'), /Unsupported/);
 
