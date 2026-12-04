@@ -1,0 +1,148 @@
+/**
+ * NOVA reviewed-knowledge journal.
+ * Stores only explicit master-reviewed claim assessments, never chat transcripts.
+ * Append-only events make corrections/revocations auditable. This is local server
+ * storage, not encrypted cloud sync and not model-training data.
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { DATA_DIR } from './paths.js';
+
+const STORE_PATH = path.resolve(process.env.NOVA_REVIEW_STORE_PATH || path.join(DATA_DIR, 'nova-reviewed-knowledge.json'));
+const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_EVENTS = 5000;
+const MAX_CLAIM = 500;
+const MAX_RATIONALE = 800;
+const MAX_REVIEWER = 100;
+let writeQueue = Promise.resolve();
+
+function validSource(value) {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && !!url.hostname;
+  } catch { return false; }
+}
+
+function clean(value, max) {
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+}
+
+function normalizeClaim(value) {
+  return clean(value, MAX_CLAIM)
+    .replace(/^UNVERIFIED CANDIDATE CLAIM \(machine-extracted; not fact-checked\):\s*/i, '')
+    .replace(/^[\"']|[\"']$/g, '').replace(/\s+/g, ' ').toLowerCase();
+}
+
+async function readJournal() {
+  try {
+    const stat = await fs.stat(STORE_PATH);
+    if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error('review_store_size_or_type_invalid');
+    const parsed = JSON.parse(await fs.readFile(STORE_PATH, 'utf8'));
+    if (parsed.version !== 1 || !Array.isArray(parsed.events) || parsed.events.length > MAX_EVENTS) {
+      throw new Error('review_store_schema_invalid');
+    }
+    return parsed;
+  } catch (error) {
+    if (error.code === 'ENOENT') return { version: 1, events: [] };
+    throw error;
+  }
+}
+
+async function writeJournal(journal) {
+  const payload = JSON.stringify(journal, null, 2);
+  if (Buffer.byteLength(payload, 'utf8') > MAX_BYTES || journal.events.length > MAX_EVENTS) {
+    const error = new Error('review_store_limit_reached');
+    error.status = 507;
+    throw error;
+  }
+  await fs.mkdir(path.dirname(STORE_PATH), { recursive: true });
+  const temp = STORE_PATH + '.' + process.pid + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    await fs.writeFile(temp, payload, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    await fs.rename(temp, STORE_PATH);
+  } catch (error) {
+    await fs.rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+function enqueue(operation) {
+  const next = writeQueue.then(operation, operation);
+  writeQueue = next.catch(() => {});
+  return next;
+}
+
+function activeFrom(events) {
+  const active = new Map();
+  for (const event of events) {
+    if (event.type === 'review') active.set(event.review.reviewId, event.review);
+    if (event.type === 'revoke') active.delete(event.reviewId);
+  }
+  return [...active.values()];
+}
+
+export async function appendNOVAReviewedKnowledge(input) {
+  const review = {
+    reviewId: crypto.randomUUID(),
+    claim: normalizeClaim(input?.claim),
+    source: clean(input?.source, 1000),
+    verdict: input?.verdict,
+    rationale: clean(input?.rationale, MAX_RATIONALE),
+    reviewedBy: clean(input?.reviewedBy, MAX_REVIEWER),
+    reviewedAt: clean(input?.reviewedAt, 40)
+  };
+  if (review.claim.length < 20 || !validSource(review.source) ||
+      !['supports', 'contradicts'].includes(review.verdict) ||
+      review.rationale.length < 15 || !review.reviewedBy ||
+      !Number.isFinite(Date.parse(review.reviewedAt))) {
+    const error = new Error('invalid_review_record');
+    error.status = 400;
+    throw error;
+  }
+  return enqueue(async () => {
+    const journal = await readJournal();
+    journal.events.push({ type: 'review', recordedAt: new Date().toISOString(), review });
+    await writeJournal(journal);
+    return { ...review };
+  });
+}
+
+export async function revokeNOVAReviewedKnowledge(reviewId, actor) {
+  const id = clean(reviewId, 80);
+  const by = clean(actor, MAX_REVIEWER);
+  if (!id || !by) {
+    const error = new Error('invalid_revocation');
+    error.status = 400;
+    throw error;
+  }
+  return enqueue(async () => {
+    const journal = await readJournal();
+    const active = activeFrom(journal.events);
+    if (!active.some(item => item.reviewId === id)) {
+      const error = new Error('review_not_found');
+      error.status = 404;
+      throw error;
+    }
+    journal.events.push({
+      type: 'revoke', reviewId: id, revokedBy: by,
+      revokedAt: new Date().toISOString()
+    });
+    await writeJournal(journal);
+    return { reviewId: id, revoked: true };
+  });
+}
+
+export async function listNOVAReviewedKnowledge({ includeRevoked = false } = {}) {
+  const journal = await readJournal();
+  if (!includeRevoked) return activeFrom(journal.events);
+  const reviews = new Map();
+  for (const event of journal.events) {
+    if (event.type === 'review') reviews.set(event.review.reviewId, { ...event.review, revoked: false });
+    if (event.type === 'revoke' && reviews.has(event.reviewId)) {
+      reviews.set(event.reviewId, { ...reviews.get(event.reviewId), revoked: true,
+        revokedBy: event.revokedBy, revokedAt: event.revokedAt });
+    }
+  }
+  return [...reviews.values()];
+}
