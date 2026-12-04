@@ -31,6 +31,7 @@ import {
 } from './server/agent.js'
 import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
+import { registerNOVAModelEvaluation, listNOVAModelRegistry } from './server/nova-model-registry.js'
 import {
   googleConfigured,
   googleConnected,
@@ -399,6 +400,12 @@ app.get('/api/model/status', async (req, res) => {
 });
 
 
+
+// Authenticated view of models evaluated during this server process.
+app.get('/api/model/registry', (req, res) => {
+  res.json({ version: '0.1.0', persistence: 'in-memory', models: listNOVAModelRegistry() });
+});
+
 // Explicit, authenticated model evaluation. The probe tool is a local stub and is never executed.
 app.post('/api/model/evaluate', async (req, res) => {
   const provider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase();
@@ -414,7 +421,8 @@ app.post('/api/model/evaluate', async (req, res) => {
       },
       timeoutMs: 15000
     });
-    return res.json(result);
+    const registered = registerNOVAModelEvaluation(result);
+    return res.json({ ...result, registry: registered });
   } catch {
     return res.status(500).json({ error: 'Model capability evaluation could not be started.' });
   }
