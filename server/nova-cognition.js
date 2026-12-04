@@ -123,10 +123,15 @@ export function addNOVAEvidence(workspace, evidence) {
   if (!workspace || !Array.isArray(workspace.evidence)) throw new TypeError('A valid NOVA workspace is required');
   if (!evidence || typeof evidence !== 'object') throw new TypeError('Evidence must be an object');
   const provenance = PROVENANCE.has(evidence.provenance) ? evidence.provenance : 'model-inference';
+  const allowedKinds = new Set(['user-claim', 'search-discovery', 'source-excerpt', 'tool-observation', 'model-inference']);
+  const kind = allowedKinds.has(evidence.kind) ? evidence.kind : 'tool-observation';
+  const observedAt = boundedText(evidence.observedAt || new Date().toISOString(), 40);
   const item = {
+    kind,
     claim: boundedText(evidence.claim, 500),
     provenance,
     source: boundedText(evidence.source, 1000),
+    observedAt,
     confidence: Number.isFinite(evidence.confidence) ? Math.max(0, Math.min(1, evidence.confidence)) : null
   };
   if (!item.claim.trim()) return workspace;
@@ -147,7 +152,7 @@ export function buildNOVACognitiveFrame(workspace) {
     ? workspace.workingMemory.map(item => `- [${item.provenance}]${item.confidence === null ? '' : ` confidence=${item.confidence}`}: ${item.content}`).join('\n')
     : '- No additional observations recorded yet.';
   const evidence = workspace.evidence.length
-    ? workspace.evidence.map(item => `- [${item.provenance}] ${item.claim}${item.source ? ` (source: ${item.source})` : ''}`).join('\n')
+    ? workspace.evidence.map(item => `- [${item.kind || 'tool-observation'} | ${item.provenance} | observed: ${item.observedAt || 'time unknown'}]${item.confidence === null || item.confidence === undefined ? '' : ` confidence=${item.confidence}`}: ${item.claim}${item.source ? ` (source: ${item.source})` : ''}`).join('\\n')
     : '- No independently recorded evidence yet.';
   return [
     'NOVA COGNITIVE WORKSPACE (request-scoped; not persistent memory):',
