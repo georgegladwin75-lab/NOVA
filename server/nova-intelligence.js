@@ -5,7 +5,8 @@
  * reasoning or make unsupported models capable of vision/tool use.
  */
 
-export const NOVA_INTELLIGENCE_VERSION = '0.1.0';
+export const NOVA_INTELLIGENCE_VERSION = '0.2.0';
+import { selectNOVAModelFromRegistry } from './nova-model-registry.js';
 
 export const NOVA_TASK_PROFILES = Object.freeze({
   general: {
@@ -52,7 +53,8 @@ function latestUserText(messages = []) {
 export function selectNOVAIntelligenceProfile({
   messages = [],
   hasImage = false,
-  env = process.env
+  env = process.env,
+  registryModels = []
 } = {}) {
   const text = latestUserText(messages);
   let profile = 'general';
@@ -76,14 +78,17 @@ export function selectNOVAIntelligenceProfile({
       : (env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct')
   ).trim();
 
-  const preferredModel = explicit || general || (provider + ':' + localModel);
+  const registered = selectNOVAModelFromRegistry(profile, registryModels);
+  const preferredModel = explicit || general || registered || (provider + ':' + localModel);
 
   return Object.freeze({
     profile,
     description: profileConfig.description,
     capabilities: [...profileConfig.capabilities],
     preferredModel,
-    configuredOverride: Boolean(explicit || general)
+    configuredOverride: Boolean(explicit || general),
+    registrySelected: Boolean(!explicit && !general && registered),
+    selectionEvidence: registered && !explicit && !general ? 'capability_probe_passed_once' : 'configured_default_or_override'
   });
 }
 
