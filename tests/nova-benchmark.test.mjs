@@ -29,7 +29,7 @@ const partial = await runNOVAModelBenchmark({
 });
 assert.equal(partial.results[0].successfulRuns, 0);
 assert.equal(partial.results[0].successRate, 0);
-assert.equal(partial.results[0].repeatableOutput, false);
+assert.equal(partial.results[0].repeatableOutput, false);\n\nconst wrongAnswer = await runNOVAModelBenchmark({\n  models: ['ollama:wrong'], runs: 2,\n  runSample: async () => 'I cannot follow that exact instruction.'\n});\nassert.equal(wrongAnswer.results[0].successfulRuns, 0);\nassert.equal(wrongAnswer.results[0].successRate, 0);
 
 await assert.rejects(() => runNOVAModelBenchmark({
   models: ['groq:paid'], runSample: async () => 'x'
