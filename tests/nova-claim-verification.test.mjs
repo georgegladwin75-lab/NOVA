@@ -42,6 +42,18 @@ assert.equal(forged.acceptedReviewCount, 0);
 assert.equal(forged.rejectedReviewCount, 5);
 assert.equal(forged.results[0].status, 'unverified');
 
+
+const persistedReview = {
+  ...support, reviewId: '00000000-0000-4000-8000-000000000001'
+};
+const persistedExactMatch = assessNOVACandidateClaims(evidence, [persistedReview]);
+assert.equal(persistedExactMatch.results[0].status, 'supported-by-reviewed-evidence');
+const persistedDifferentSource = assessNOVACandidateClaims(evidence, [{
+  ...persistedReview, source: 'https://different.example/unrelated'
+}]);
+assert.equal(persistedDifferentSource.results[0].status, 'unverified',
+  'persisted reviews must not transfer to a source absent from the current evidence ledger');
+
 const empty = assessNOVACandidateClaims(null, null);
 assert.deepEqual(empty.results, []);
 console.log('NOVA claim verification tests passed.');
