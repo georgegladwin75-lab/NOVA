@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   NOVA_COGNITION_VERSION, NOVA_WORKING_MEMORY_LIMIT, NOVA_MAX_GOALS,
   createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal,
-  transitionNOVAGoal, addNOVAEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,
+  transitionNOVAGoal, addNOVAEvidence, recordNOVAToolEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,
   reviewNOVACognitiveOutput
 } from '../server/nova-cognition.js';
 
@@ -45,6 +45,33 @@ next = addNOVAEvidence(next, {
 assert.equal(next.evidence[0].provenance, 'tool-result');
 assert.equal(next.evidence[0].kind, 'tool-observation');
 assert.equal(next.evidence[0].observedAt, '2026-12-04T10:01:00.000Z');
+const discovery = recordNOVAToolEvidence(workspace, {
+  name: 'web_search',
+  args: { query: 'NOVA architecture' },
+  out: { results: [{ title: 'Candidate', url: 'https://example.com', snippet: 'unverified snippet' }] }
+});
+assert.equal(discovery.evidence[0].kind, 'search-discovery');
+assert.equal(discovery.evidence[0].provenance, 'tool-result');
+assert.match(discovery.evidence[0].claim, /unverified/);
+
+const pageRead = recordNOVAToolEvidence(discovery, {
+  name: 'fetch_url',
+  args: { url: 'https://example.com/page' },
+  out: {
+    url: 'https://example.com/page',
+    canonicalUrl: 'https://example.com/canonical',
+    title: 'Example page',
+    text: '  Verified   page excerpt  '
+  }
+});
+assert.equal(pageRead.evidence.at(-1).kind, 'source-excerpt');
+assert.equal(pageRead.evidence.at(-1).provenance, 'retrieved-source');
+assert.equal(pageRead.evidence.at(-1).source, 'https://example.com/canonical');
+assert.match(pageRead.evidence.at(-1).claim, /Verified page excerpt/);
+assert.equal(recordNOVAToolEvidence(workspace, {
+  name: 'web_search', out: { error: 'network failure', results: [] }
+}), workspace);
+
 
 next = updateNOVARuntimeProfile(next, { backend: 'ollama:qwen2.5:7b', availableTools: ['web_search', 'fetch_url', 'web_search'] });
 assert.equal(next.selfModel.runtime.verified, true);
