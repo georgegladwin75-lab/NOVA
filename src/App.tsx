@@ -1429,7 +1429,9 @@ window.speechSynthesis?.cancel?.()
                   <label>Model download progress</label>
                   <p>
                     {modelDownloadProgress.totalBytes > 0
-                      ? `${modelDownloadProgress.percent.toFixed(1)}% · `${(modelDownloadProgress.downloadedBytes / (1024 ** 3)).toFixed(2)} / `${(modelDownloadProgress.totalBytes / (1024 ** 3)).toFixed(2)} GB`
+                      ? modelDownloadProgress.percent.toFixed(1) + '% · ' +
+                        (modelDownloadProgress.downloadedBytes / (1024 ** 3)).toFixed(2) + ' / ' +
+                        (modelDownloadProgress.totalBytes / (1024 ** 3)).toFixed(2) + ' GB'
                       : 'Preparing secure download...'}
                   </p>
                   {typeof modelDownloadProgress.bytesPerSecond === 'number' && (
