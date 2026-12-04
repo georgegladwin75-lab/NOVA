@@ -32,6 +32,7 @@ import {
 import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
+import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
 import { runNOVAModelBenchmark } from './server/nova-benchmark.js'
 import { requestNOVAChatCompletion } from './server/nova-model-adapter.js'
@@ -810,23 +811,16 @@ app.post('/api/memory/extract', async (req, res) => {
     if (memoryProvider === 'groq' && !process.env.GROQ_API_KEY) {
       return res.status(503).json({ actions: [] })
     }
-    if (!['ollama', 'groq'].includes(memoryProvider)) {
-      return res.status(503).json({ actions: [], error: 'memory_provider_unavailable' })
+    if (!canProcessMemoryExtraction({ provider: memoryProvider, cloudConsent })) {
+      const unavailable = !['ollama', 'groq'].includes(memoryProvider)
+      return res.status(unavailable ? 503 : 403).json({
+        actions: [], error: unavailable ? 'memory_provider_unavailable' : 'cloud_consent_required'
+      })
     }
-    if (memoryProvider === 'groq' && cloudConsent !== true) {
-      return res.status(403).json({ actions: [], error: 'cloud_consent_required' })
-    }
 
-    const blocked = /(password|passcode|api[_ -]?key|secret|token|otp|medical|health|diagnos|medication|bank|credit.?card|debit.?card|financial|account.?number|address|phone|email|precise.?location|aadhaar|passport)/i
-    const containsSensitiveData = value => blocked.test(value) ||
-      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(value) ||
-      /(?:\+?\d[\d .()-]{8,}\d)/.test(value) ||
-      /\b\d{12}\b/.test(value)
-
-    const safeMessages = messages.filter(message => !containsSensitiveData(message))
-
+    const safeMessages = messages.filter(message => !containsSensitiveMemoryData(message))
     const safeExisting = existingMemories.filter(m =>
-      m.content.trim() && !containsSensitiveData(m.content)
+      m.content.trim() && !containsSensitiveMemoryData(m.content)
     )
 
     const memoryUrl = memoryProvider === 'groq'
@@ -915,7 +909,7 @@ If nothing qualifies, return {"actions": []}.`
           typeof action.content !== 'string' ||
           !action.content.trim() ||
           action.content.length > 200 ||
-          containsSensitiveData(action.content)
+          containsSensitiveMemoryData(action.content)
         ) continue
 
         if (action.type === 'add') {
