@@ -127,6 +127,7 @@ public class NovaInferencePlugin extends Plugin {
             call.reject("A local generation is already running.");
             return;
         }
+        NativeLlamaRuntime.nativeResetCancel(handle);
         call.setKeepAlive(true);
         EXECUTOR.execute(() -> {
             try {
