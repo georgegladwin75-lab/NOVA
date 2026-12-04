@@ -25,6 +25,34 @@ NovaSession * fromHandle(jlong handle) {
     return reinterpret_cast<NovaSession *>(static_cast<intptr_t>(handle));
 }
 
+jstring toJavaString(JNIEnv * env, const std::string & utf8) {
+    std::vector<jchar> utf16;
+    for (size_t i = 0; i < utf8.size();) {
+        const unsigned char first = static_cast<unsigned char>(utf8[i]);
+        uint32_t codepoint = 0;
+        size_t width = 1;
+        if (first < 0x80) codepoint = first;
+        else if ((first & 0xE0) == 0xC0 && i + 1 < utf8.size()) {
+            codepoint = ((first & 0x1F) << 6) | (static_cast<unsigned char>(utf8[i + 1]) & 0x3F); width = 2;
+        } else if ((first & 0xF0) == 0xE0 && i + 2 < utf8.size()) {
+            codepoint = ((first & 0x0F) << 12) | ((static_cast<unsigned char>(utf8[i + 1]) & 0x3F) << 6) |
+                        (static_cast<unsigned char>(utf8[i + 2]) & 0x3F); width = 3;
+        } else if ((first & 0xF8) == 0xF0 && i + 3 < utf8.size()) {
+            codepoint = ((first & 0x07) << 18) | ((static_cast<unsigned char>(utf8[i + 1]) & 0x3F) << 12) |
+                        ((static_cast<unsigned char>(utf8[i + 2]) & 0x3F) << 6) |
+                        (static_cast<unsigned char>(utf8[i + 3]) & 0x3F); width = 4;
+        } else { codepoint = 0xFFFD; }
+        i += width;
+        if (codepoint <= 0xFFFF) utf16.push_back(static_cast<jchar>(codepoint));
+        else if (codepoint <= 0x10FFFF) {
+            codepoint -= 0x10000;
+            utf16.push_back(static_cast<jchar>(0xD800 + (codepoint >> 10)));
+            utf16.push_back(static_cast<jchar>(0xDC00 + (codepoint & 0x3FF)));
+        } else utf16.push_back(static_cast<jchar>(0xFFFD));
+    }
+    return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
+}
+
 std::string toUtf8(JNIEnv * env, jstring value) {
     if (value == nullptr) return {};
     const char * chars = env->GetStringUTFChars(value, nullptr);
@@ -124,7 +152,7 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
     if (tokenCount <= 0 || static_cast<uint32_t>(tokenCount) >= llama_n_ctx(session->context)) return nullptr;
     tokens.resize(static_cast<size_t>(tokenCount));
 
-    llama_sampler_reset(session->sampler);
+    llama_memory_clear(llama_get_memory(session->context), true);\n    llama_sampler_reset(session->sampler);
     llama_batch batch = llama_batch_init(tokenCount, 0, 1);
     if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
         llama_batch_free(batch);
@@ -146,7 +174,7 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
 
     std::string output;
     const llama_token eos = llama_vocab_eos(vocab);
-    for (int32_t step = 0; step < maxTokens && !session->cancelled.load(); ++step) {
+    for (int32_t step = 0; step < maxTokens && tokenCount + step < static_cast<int32_t>(llama_n_ctx(session->context)) && !session->cancelled.load(); ++step) {
         const llama_token token = llama_sampler_sample(session->sampler, session->context, -1);
         if (llama_vocab_is_eog(vocab, token) || token == eos) break;
         char piece[1024];
@@ -164,7 +192,7 @@ Java_com_nova_assistant_NativeLlamaRuntime_nativeGenerate(
     }
     llama_batch_free(batch);
     if (session->cancelled.load()) return nullptr;
-    return env->NewStringUTF(output.c_str());
+    return toJavaString(env, output);
 }
 
 extern "C" JNIEXPORT void JNICALL
