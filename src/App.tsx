@@ -1815,7 +1815,7 @@ window.speechSynthesis?.cancel?.()
               <button className="clear-chat" onClick={() => setMemoryImportPreview(null)}>Cancel</button>
             </div>
           )}
-          <small>Imports are only saved after confirmation. Backup files are readable JSON and are not encrypted.</small>
+          <small>Imports are only saved after confirmation. Backup files are readable JSON and are not encrypted. Pinned memories are kept even after their expiry date until you unpin or delete them.</small>
         </div>
 
         <div className="activity-item">
