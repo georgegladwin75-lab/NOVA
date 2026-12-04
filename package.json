@@ -14,7 +14,7 @@
     "test:nova-cognition": "node tests/nova-cognition.test.mjs",
     "test:nova-claim-verification": "node tests/nova-claim-verification.test.mjs",
     "test:nova-intelligence": "node tests/nova-intelligence.test.mjs",
-    "test:nova": "npm run test:nova-core && npm run test:nova-cognition && npm run test:nova-claim-verification && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-model-adapter && npm run test:nova-runtime && npm run test:nova-capability-evaluation && npm run test:nova-model-registry && npm run test:nova-benchmark && npm run test:nova-evaluation && npm run test:nova-native-bridge",
+    "test:nova": "npm run test:nova-core && npm run test:nova-cognition && npm run test:nova-claim-verification && npm run test:nova-reviewed-knowledge && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-model-adapter && npm run test:nova-runtime && npm run test:nova-capability-evaluation && npm run test:nova-model-registry && npm run test:nova-benchmark && npm run test:nova-evaluation && npm run test:nova-native-bridge",
     "test:nova-agent-engine": "node tests/nova-agent-engine.test.mjs",
     "test:nova-model-adapter": "node tests/nova-model-adapter.test.mjs",
     "test:nova-runtime": "node tests/nova-runtime.test.mjs",
@@ -22,7 +22,8 @@
     "test:nova-model-registry": "node tests/nova-model-registry.test.mjs",
     "test:nova-benchmark": "node tests/nova-benchmark.test.mjs",
     "test:nova-evaluation": "node tests/nova-evaluation.test.mjs",
-    "test:nova-native-bridge": "node tests/nova-native-bridge.test.mjs"
+    "test:nova-native-bridge": "node tests/nova-native-bridge.test.mjs",
+    "test:nova-reviewed-knowledge": "node tests/nova-reviewed-knowledge.test.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
