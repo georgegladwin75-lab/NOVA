@@ -22,6 +22,12 @@ function validEvent(event) {
     KINDS.includes(event.kind) && STATUSES.includes(event.status) &&
     Number.isSafeInteger(event.at) && event.at >= 0;
 }
+function validEventInput(event) {
+  return event && typeof event === 'object' && !Array.isArray(event) &&
+    typeof event.id === 'string' && event.id.length > 0 && event.id.length <= 120 &&
+    KINDS.includes(event.kind) && STATUSES.includes(event.status) &&
+    Number.isSafeInteger(event.at) && event.at >= 0;
+}
 function validStore(value) {
   return value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).every(key => ['version', 'events'].includes(key)) &&
@@ -56,7 +62,7 @@ async function appendEvent(event) {
 
 /** Metadata-only journal: never store action parameters, phone numbers, titles or descriptions. */
 export function recordNOVAPhoneAction(event) {
-  if (!validEvent(event)) throw new Error('Invalid NOVA phone-action history event');
+  if (!validEventInput(event)) throw new Error('Invalid NOVA phone-action history event');
   return serializeNOVAFileWrite(HISTORY_PATH, async () => {
     await appendEvent(event);
     return { recorded: true };
