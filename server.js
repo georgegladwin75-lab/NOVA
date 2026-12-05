@@ -1884,6 +1884,6 @@ app.get('/oauth/google/callback', async (req, res) => {
   }
 })
 
-app.listen(process.env.PORT || 3001, '127.0.0.1', () => {
+app.listen(process.env.PORT || 3001, '0.0.0.0', () => {
   console.log('NOVA backend running on http://127.0.0.1:3001')
 })
