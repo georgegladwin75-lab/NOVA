@@ -9,7 +9,7 @@ let queue = Promise.resolve();
 
 function validEvent(event) {
   return event && typeof event.id === 'string' && event.id.length <= 120 &&
-    ['started', 'sent', 'failed', 'interrupted'].includes(event.status) &&
+    ['started', 'sent', 'handoff_ready', 'failed', 'interrupted'].includes(event.status) &&
     ['email', 'sms', 'whatsapp'].includes(event.kind) &&
     Number.isSafeInteger(event.at) && event.at >= 0 &&
     Number.isInteger(event.attachmentCount) && event.attachmentCount >= 0 &&
