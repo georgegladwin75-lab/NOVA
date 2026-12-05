@@ -40,6 +40,8 @@ export async function approveNOVADraftWithApproval({
 
   approving.add(id);
   let sendStarted = false;
+  let outcomeRecorded = false;
+  let outcomeStatus = null;
   try {
     const consumed = await consumeNOVAActionApproval(approvalToken, {
       stepId: id,
@@ -59,18 +61,23 @@ export async function approveNOVADraftWithApproval({
     await recordOutcome({ id, kind: draft.kind, status: 'started', at: Date.now(), attachmentCount: (draft.attachments || []).length });
     sendStarted = true;
     const result = await sendApproved(draft);
-    await recordOutcome({ id, kind: draft.kind, status: 'sent', at: Date.now(), attachmentCount: (draft.attachments || []).length });
+    // A link handoff opens a compose flow; it is not proof the user sent anything.
+    outcomeStatus = result?.mode === 'sent' ? 'sent' : 'handoff_ready';
+    await recordOutcome({ id, kind: draft.kind, status: outcomeStatus, at: Date.now(), attachmentCount: (draft.attachments || []).length });
+    outcomeRecorded = true;
     await deletePendingDraft(id);
     return result;
   } catch (error) {
     if (pending.has(id)) {
-      const status = sendStarted ? 'interrupted' : 'failed';
-      await recordOutcome({ id, kind: draft.kind, status, at: Date.now(), attachmentCount: (draft.attachments || []).length }).catch(() => {});
+      const status = sendStarted ? (outcomeRecorded ? outcomeStatus : 'interrupted') : 'failed';
+      if (!outcomeRecorded) {
+        await recordOutcome({ id, kind: draft.kind, status, at: Date.now(), attachmentCount: (draft.attachments || []).length }).catch(() => {});
+      }
       await savePendingDraft(id, {
         ...draft,
         state: status,
         approvalToken: undefined,
-        ...(sendStarted ? { interruptionReason: 'The outbound transport ended without a confirmed result; do not retry automatically.' } : {})
+        ...(sendStarted && !outcomeRecorded ? { interruptionReason: 'The outbound transport ended without a confirmed result; do not retry automatically.' } : {})
       });
     }
     throw error;
