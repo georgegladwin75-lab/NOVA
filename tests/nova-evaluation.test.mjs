@@ -104,6 +104,12 @@ const failedSuite = await runNOVAEvaluationSuite({
 assert.equal(failedSuite.results[0].status, 'execution_error');
 assert.equal(JSON.stringify(failedSuite).includes('private provider response'), false);
 assert.equal(failedSuite.summary.executionErrors, 1);
+const timedOutSuite = await runNOVAEvaluationSuite({
+  suite: { version: '0.1.0', tasks: [base] },
+  timeoutMs: 1000,
+  runTask: async () => new Promise(() => {})
+});
+assert.equal(timedOutSuite.results[0].status, 'execution_error');
 await assert.rejects(
   () => runNOVAEvaluationSuite({ suite: { version: '0.1.0', tasks: [base] }, runTask: async () => '96', concurrency: 9 }),
   /concurrency/
