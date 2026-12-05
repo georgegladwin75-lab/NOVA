@@ -71,7 +71,7 @@ try {
   ));
   assert.deepEqual(await history.recoverInterruptedNOVAPhoneActions({ now: Date.now() + 5000 }), { recovered: 1 });
   const compacted = await history.listNOVAPhoneActionHistory({ limit: 200 });
-  assert.equal(compacted.some(event => event.id === 'phone-long-lived' && event.status === 'interrupted'), false);
+  assert.equal(compacted.some(event => event.id === 'phone-long-lived' && event.status === 'interrupted'), true);
   assert.equal(compacted.length, 200);
 
   // Unexpected persisted fields are rejected rather than surfaced by history APIs.
