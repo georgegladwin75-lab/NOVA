@@ -27,7 +27,7 @@ jobs:
           node --input-type=module -e '
             const value = process.env.BACKEND_URL || "";
             const url = new URL(value);
-            if (url.protocol !== "https:" || url.username || url.password || url.hash ||
+            if (url.protocol !== "https:" || url.username || url.password || url.hash || url.search || url.pathname !== "/" ||
                 url.hostname === "ci.invalid" || url.hostname === "localhost" ||
                 url.hostname === "127.0.0.1") {
               throw new Error("A real public HTTPS NOVA backend URL is required.");
