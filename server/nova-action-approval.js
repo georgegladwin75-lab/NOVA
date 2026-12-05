@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DATA_DIR } from './paths.js';
+import { readNOVAJsonFile, writeNOVAJsonFile, serializeNOVAFileWrite } from './nova-journal-store.js';
 import { normalizeNOVAToolArguments } from './nova-agent-engine.js';
 
 const TOKEN_VERSION = 1;
@@ -54,43 +54,17 @@ function validReceiptStore(value) {
     );
 }
 
-async function readReceipts() {
-  try {
-    const stat = await fs.stat(RECEIPT_PATH);
-    if (!stat.isFile() || stat.size > MAX_RECEIPT_BYTES) {
-      throw new Error('approval_receipt_store_size_or_type_invalid');
-    }
-    const parsed = JSON.parse(await fs.readFile(RECEIPT_PATH, 'utf8'));
-    if (!validReceiptStore(parsed)) throw new Error('approval_receipt_store_schema_invalid');
-    return parsed;
-  } catch (error) {
-    if (error.code === 'ENOENT') return { version: 1, receipts: [] };
-    throw error;
-  }
+function readReceipts() {
+  return readNOVAJsonFile(RECEIPT_PATH, {
+    maxBytes: MAX_RECEIPT_BYTES,
+    validate: validReceiptStore,
+    emptyValue: () => ({ version: 1, receipts: [] })
+  });
 }
 
-async function writeReceipts(store) {
-  const payload = JSON.stringify(store);
-  if (Buffer.byteLength(payload, 'utf8') > MAX_RECEIPT_BYTES ||
-      store.receipts.length > MAX_RECEIPTS) {
-    throw new Error('approval_receipt_store_limit_reached');
-  }
-  await fs.mkdir(path.dirname(RECEIPT_PATH), { recursive: true, mode: 0o700 });
-  const temp = RECEIPT_PATH + '.' + process.pid + '.' + randomBytes(8).toString('hex') + '.tmp';
-  try {
-    await fs.writeFile(temp, payload, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-    await fs.rename(temp, RECEIPT_PATH);
-    await fs.chmod(RECEIPT_PATH, 0o600);
-  } catch (error) {
-    await fs.rm(temp, { force: true }).catch(() => {});
-    throw error;
-  }
-}
-
-function serializeReceiptWrite(operation) {
-  const next = receiptQueue.then(operation, operation);
-  receiptQueue = next.catch(() => {});
-  return next;
+function writeReceipts(store) {
+  if (store.receipts.length > MAX_RECEIPTS) throw new Error('approval_receipt_store_limit_reached');
+  return writeNOVAJsonFile(RECEIPT_PATH, store, MAX_RECEIPT_BYTES);
 }
 
 /**
@@ -174,14 +148,14 @@ export function verifyNOVAActionApproval(token, {
 }
 
 /**
- * Durable one-time consumption for a single server process. The receipt is
- * persisted before success is returned. Corrupt/unwritable storage fails closed.
- * The serialized queue is not a cross-process or distributed lock.
+ * Durable one-time consumption with a shared per-file in-process write queue.
+ * The receipt is persisted before success is returned. Corrupt/unwritable storage
+ * fails closed. This is not a cross-process or distributed lock.
  */
 export async function consumeNOVAActionApproval(token, expected) {
   const checked = verifyNOVAActionApproval(token, expected);
   if (!checked.valid) return checked;
-  return serializeReceiptWrite(async () => {
+  return serializeNOVAFileWrite(RECEIPT_PATH, async () => {
     try {
       const now = expected?.now ?? Date.now();
       const store = await readReceipts();
