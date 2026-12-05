@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { TOOLS } from '../server/tools.js';
 import {
   NOVA_CORE_VERSION, NOVA_DATA_POLICY, NOVA_AUTONOMY,
   getNOVAIdentityPrompt, classifyNOVAAction
@@ -22,5 +23,17 @@ assert.equal(classifyNOVAAction('create_pdf').tier, 'local-output');
 assert.equal(classifyNOVAAction('send_email').requiresApproval, true);
 assert.equal(classifyNOVAAction('delete_user_file').requiresApproval, true);
 assert.equal(classifyNOVAAction('unregistered_future_tool').requiresApproval, true);
+
+// Every tool exposed to the model must have an explicit policy classification.
+// Unknown or newly-added tools are not silently treated as safe.
+for (const tool of TOOLS) {
+  const name = tool?.function?.name;
+  assert.equal(typeof name, 'string', 'registered tool must have a name');
+  const policy = classifyNOVAAction(name);
+  assert.ok(['read', 'prepare', 'local-output'].includes(policy.tier),
+    `registered tool ${name} needs an explicit safe classification or a dedicated approval route`);
+  assert.equal(policy.allowedWithoutApproval, true,
+    `registered tool ${name} must be explicitly safe for autonomous execution`);
+}
 
 console.log('NOVA core policy tests passed.');
