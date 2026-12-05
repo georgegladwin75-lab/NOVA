@@ -18,6 +18,7 @@ on:
       - tests/nova-task-scheduler.test.mjs
       - server/nova-phone-action-history.js
       - tests/nova-phone-action-history.test.mjs
+      - tests/nova-research-history.test.mjs
   workflow_dispatch:
 
 permissions:
