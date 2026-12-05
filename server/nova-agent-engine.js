@@ -176,7 +176,13 @@ export function transitionNOVAPlanStep(plan, stepId, nextStatus, detail = '') {
 }
 
 export function canRetryNOVAPlanStep(step) {
-  return Boolean(step && step.status === 'failed' && step.attempts < NOVA_MAX_STEP_RETRIES);
+  return Boolean(
+    step &&
+    step.status === 'failed' &&
+    Number.isSafeInteger(step.attempts) &&
+    step.attempts >= 1 &&
+    step.attempts < NOVA_MAX_STEP_RETRIES
+  );
 }
 
 /**
@@ -191,6 +197,9 @@ export function retryNOVAPlanStep(plan, stepId) {
   const current = plan.steps[index];
   if (!canRetryNOVAPlanStep(current)) {
     throw new Error('Plan step is not eligible for retry');
+  }
+  if (plan.steps.some((step, i) => i !== index && step.status === 'running')) {
+    throw new Error('A plan cannot queue a retry while another step is running');
   }
 
   const steps = plan.steps.map((step, i) => i === index ? {
