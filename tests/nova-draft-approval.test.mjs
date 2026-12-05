@@ -105,7 +105,7 @@ try {
     });
     await assert.rejects(() => approveNOVADraftWithApproval(deps), /transport outcome unknown/);
     assert.equal(calls.send, 1);
-    assert.equal(pending.get(deps.id).state, 'failed');
+    assert.equal(pending.get(deps.id).state, 'interrupted');
     assert.equal(pending.get(deps.id).approvalToken, undefined);
   }
   console.log('NOVA outbound draft approval boundary tests passed.');
