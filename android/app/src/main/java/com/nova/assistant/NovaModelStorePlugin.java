@@ -35,8 +35,13 @@ public class NovaModelStorePlugin extends Plugin {
     private static final long MAX_MODEL_BYTES = 12L * 1024L * 1024L * 1024L;
     private static final long STORAGE_RESERVE_BYTES = 100L * 1024L * 1024L;
     private static final long MAX_RECOMMENDED_MODEL_BYTES = 2L * 1024L * 1024L * 1024L;
+    private static final String RECOMMENDED_MODEL_REVISION =
+            "dd26da440ef0330c47919d1ecae0966d24022222";
+    private static final String RECOMMENDED_MODEL_SHA256 =
+            "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e";
     private static final String RECOMMENDED_MODEL_URL =
-            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
+            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/" +
+            RECOMMENDED_MODEL_REVISION + "/qwen2.5-1.5b-instruct-q4_k_m.gguf";
     private static final String RECOMMENDED_MODEL_NAME = "Qwen2.5-1.5B-Instruct Q4_K_M";
     private static final ExecutorService DOWNLOAD_EXECUTOR = Executors.newSingleThreadExecutor();
     private final AtomicBoolean cancelDownload = new AtomicBoolean(false);
@@ -284,22 +289,33 @@ public class NovaModelStorePlugin extends Plugin {
                         throw new IllegalStateException("Downloaded file does not have a valid GGUF header.");
                     }
                 }
+                StringBuilder hash = new StringBuilder();
+                for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value));
+                String actualSha256 = hash.toString();
+                if (!RECOMMENDED_MODEL_SHA256.equalsIgnoreCase(actualSha256)) {
+                    if (!temporary.delete()) {
+                        throw new IllegalStateException("Model checksum mismatch; could not remove the rejected partial download.");
+                    }
+                    temporary = null;
+                    preferences.edit().remove(preferenceKey).apply();
+                    throw new IllegalStateException("Downloaded model failed the pinned Hugging Face SHA-256 check and was discarded.");
+                }
                 String id = "nova-" + UUID.randomUUID().toString() + ".gguf";
                 File destination = new File(directory, id);
                 if (!temporary.renameTo(destination)) throw new IllegalStateException("Could not finish installing the downloaded model.");
                 temporary = null;
-                getContext().getSharedPreferences("nova_model_store", 0).edit().remove("recommended_download_etag").apply();
-                StringBuilder hash = new StringBuilder();
-                for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value));
+                preferences.edit().remove(preferenceKey).apply();
                 getContext().getSharedPreferences("nova_model_store", 0).edit().putString(id, RECOMMENDED_MODEL_NAME + ".gguf").apply();
                 JSObject model = new JSObject();
                 model.put("id", id);
                 model.put("name", RECOMMENDED_MODEL_NAME + ".gguf");
                 model.put("sizeBytes", downloaded);
-                model.put("sha256", hash.toString());
+                model.put("sha256", actualSha256);
                 model.put("source", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF");
+                model.put("revision", RECOMMENDED_MODEL_REVISION);
                 model.put("license", "Apache-2.0");
-                model.put("publisherChecksumVerified", false);
+                model.put("sourceChecksumVerified", true);
+                model.put("publisherSignatureVerified", false);
                 JSObject result = new JSObject();
                 result.put("cancelled", false);
                 result.put("model", model);
