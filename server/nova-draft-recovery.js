@@ -1,5 +1,5 @@
 const VALID_KINDS = new Set(['email', 'sms', 'whatsapp']);
-const TERMINAL_STATES = new Set(['failed', 'interrupted', 'sent', 'cancelled', 'expired']);
+const TERMINAL_STATES = new Set(['failed', 'interrupted', 'sent', 'handoff_ready', 'cancelled', 'expired']);
 const MAX_RECORDS = 500;
 
 function validDraftRecord(draft) {
