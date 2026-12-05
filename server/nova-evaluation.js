@@ -179,13 +179,21 @@ export async function runNOVAEvaluationSuite({
       const task = suite.tasks[index];
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let abortListener;
+      const timeout = new Promise((resolve, reject) => {
+        abortListener = () => reject(new Error('Evaluation task timed out'));
+        controller.signal.addEventListener('abort', abortListener, { once: true });
+      });
       try {
-        const response = await runTask({
-          taskId: task.id,
-          capability: task.capability,
-          prompt: task.prompt,
-          signal: controller.signal
-        });
+        const response = await Promise.race([
+          Promise.resolve().then(() => runTask({
+            taskId: task.id,
+            capability: task.capability,
+            prompt: task.prompt,
+            signal: controller.signal
+          })),
+          timeout
+        ]);
         results[index] = evaluateNOVATask(task, response);
       } catch {
         results[index] = {
@@ -196,6 +204,7 @@ export async function runNOVAEvaluationSuite({
         };
       } finally {
         clearTimeout(timer);
+        if (abortListener) controller.signal.removeEventListener('abort', abortListener);
       }
     }
   }
