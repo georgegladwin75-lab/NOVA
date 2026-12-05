@@ -14,7 +14,6 @@ const RECEIPT_PATH = path.resolve(
   process.env.NOVA_APPROVAL_RECEIPTS_PATH ||
   path.join(DATA_DIR, 'nova-action-approval-receipts.json')
 );
-let receiptQueue = Promise.resolve();
 
 function secretBytes(secret) {
   const value = secret ?? process.env.NOVA_APPROVAL_SECRET;
