@@ -98,7 +98,8 @@ export async function requestNOVAChatCompletion({
   tools = null,
   maxTokens = 1200,
   fetchImpl = globalThis.fetch,
-  timeoutMs = 40000
+  timeoutMs = 40000,
+  signal
 } = {}) {
   if (!PROVIDERS[provider]) throw new Error('Unsupported NOVA model provider');
   if (!config || typeof config.url !== 'string' || typeof config.model !== 'string') {
@@ -127,14 +128,20 @@ export async function requestNOVAChatCompletion({
     ...(tools?.length ? { tools, tool_choice: 'auto' } : {})
   };
 
+  if (signal?.aborted) {
+    throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
+  }
   const timeoutSignal = typeof globalThis.AbortSignal?.timeout === 'function'
     ? globalThis.AbortSignal.timeout(timeoutMs)
     : undefined;
+  const requestSignal = signal && timeoutSignal && typeof globalThis.AbortSignal?.any === 'function'
+    ? globalThis.AbortSignal.any([signal, timeoutSignal])
+    : signal || timeoutSignal;
   const response = await fetchImpl(config.url, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-    ...(timeoutSignal ? { signal: timeoutSignal } : {})
+    ...(requestSignal ? { signal: requestSignal } : {})
   });
 
   const raw = await response.text();
