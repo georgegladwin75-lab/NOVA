@@ -34,7 +34,7 @@ function normalizeClaim(value) {
 }
 
 function validReview(review) {
-  return !!review && /^[0-9a-f-]{36}$/i.test(review.reviewId || '') &&
+  return hasExactKeys(review, ['reviewId', 'claim', 'source', 'verdict', 'rationale', 'reviewedBy', 'reviewedAt']) && /^[0-9a-f-]{36}$/i.test(review.reviewId || '') &&
     typeof review.claim === 'string' && review.claim.length >= 20 && review.claim.length <= MAX_CLAIM &&
     typeof review.source === 'string' && review.source.length >= 1 && review.source.length <= 1000 && validSource(review.source) &&
     ['supports', 'contradicts'].includes(review.verdict) &&
