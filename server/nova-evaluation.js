@@ -130,6 +130,7 @@ export function summarizeNOVAEvaluation(results) {
       passed: capabilityPassed,
       failed: objective.length - capabilityPassed,
       awaitingHumanReview: matching.filter(result => result.status === 'requires_human_review').length,
+      executionErrors: matching.filter(result => result.status === 'execution_error').length,
       passRate: objective.length ? capabilityPassed / objective.length : null
     }];
   }));
@@ -140,8 +141,74 @@ export function summarizeNOVAEvaluation(results) {
     passed,
     failed: scored.length - passed,
     awaitingHumanReview: results.filter(result => result?.status === 'requires_human_review').length,
+    executionErrors: results.filter(result => result?.status === 'execution_error').length,
     passRate: scored.length ? passed / scored.length : null,
     notTestedCapabilities: Object.entries(byCapability).filter(([, value]) => value.status === 'not_tested').map(([name]) => name),
     byCapability
+  };
+}
+
+
+/**
+ * Executes a validated synthetic/reviewed suite with bounded concurrency.
+ * Model prompts and responses are passed only to the injected runner/scorer;
+ * returned reports contain task IDs and scores, never raw prompts or outputs.
+ */
+export async function runNOVAEvaluationSuite({
+  suite,
+  runTask,
+  concurrency = 1,
+  timeoutMs = 30000
+} = {}) {
+  const suiteErrors = validateNOVAEvaluationSuite(suite);
+  if (suiteErrors.length) throw new TypeError('Invalid NOVA evaluation suite: ' + suiteErrors.join('; '));
+  if (typeof runTask !== 'function') throw new TypeError('A model task runner is required');
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+    throw new RangeError('Evaluation concurrency must be between 1 and 8');
+  }
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) {
+    throw new RangeError('Evaluation timeout must be between 1000 and 120000 milliseconds');
+  }
+
+  const results = new Array(suite.tasks.length);
+  let nextIndex = 0;
+  async function worker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= suite.tasks.length) return;
+      const task = suite.tasks[index];
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await runTask({
+          taskId: task.id,
+          capability: task.capability,
+          prompt: task.prompt,
+          signal: controller.signal
+        });
+        results[index] = evaluateNOVATask(task, response);
+      } catch {
+        results[index] = {
+          taskId: task.id,
+          capability: task.capability,
+          status: 'execution_error',
+          score: null
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+  await Promise.all(Array.from(
+    { length: Math.min(concurrency, suite.tasks.length) },
+    () => worker()
+  ));
+
+  return {
+    version: NOVA_EVALUATION_VERSION,
+    suiteVersion: suite.version,
+    results,
+    summary: summarizeNOVAEvaluation(results),
+    storesPromptsOrResponses: false
   };
 }
