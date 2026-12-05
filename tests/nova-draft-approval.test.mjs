@@ -35,7 +35,7 @@ function fixture(overrides = {}) {
     ttlMs: 60_000
   });
   const pending = new Map([[id, value]]);
-  const calls = { send: 0, save: [], deleted: 0 };
+  const calls = { send: 0, save: [], deleted: 0, outcomes: [] };
   const approving = new Set();
   const deps = {
     id,
@@ -56,6 +56,7 @@ function fixture(overrides = {}) {
       return { ok: true };
     },
     buildAction: action,
+    recordOutcome: async event => { calls.outcomes.push(event); },
     approving,
     ...overrides
   };
@@ -93,6 +94,11 @@ try {
     assert.equal(calls.deleted, 1);
     assert.equal(pending.has(deps.id), false);
     assert.equal(calls.save[0].state, 'sending');
+    assert.equal(calls.outcomes.length, 1);
+    assert.equal(calls.outcomes[0].status, 'sent');
+    assert.equal(calls.outcomes[0].kind, 'email');
+    assert.equal(Object.hasOwn(calls.outcomes[0], 'to'), false);
+    assert.equal(Object.hasOwn(calls.outcomes[0], 'body'), false);
   }
   {
     const { deps, calls, approving } = fixture();
@@ -107,6 +113,9 @@ try {
     assert.equal(calls.send, 1);
     assert.equal(pending.get(deps.id).state, 'interrupted');
     assert.equal(pending.get(deps.id).approvalToken, undefined);
+    assert.equal(calls.outcomes.length, 1);
+    assert.equal(calls.outcomes[0].status, 'interrupted');
+    assert.equal(Object.hasOwn(calls.outcomes[0], 'to'), false);
   }
   console.log('NOVA outbound draft approval boundary tests passed.');
 } finally {
