@@ -60,9 +60,27 @@ await waitFor(() => completed.length === 5);
 assert.equal(peak, 2);
 assert.equal(errors.length, 0);
 
+const cancellation = createNOVAAgentTaskScheduler({ maxConcurrent: 1, maxQueued: 2 });
+let releaseBlocker;
+let cancelledTaskRan = false;
+assert.equal(cancellation.enqueue({ id: 'blocker' }, () =>
+  new Promise(resolve => { releaseBlocker = resolve; })), true);
+await waitFor(() => cancellation.getSnapshot().active === 1);
+assert.equal(cancellation.enqueue({ id: 'cancel-before-start' }, async () => {
+  cancelledTaskRan = true;
+}), true);
+assert.equal(cancellation.cancel('cancel-before-start'), true);
+assert.equal(cancellation.cancel('cancel-before-start'), false);
+assert.deepEqual(cancellation.getSnapshot(), {
+  active: 1, queued: 0, maxConcurrent: 1, maxQueued: 2
+});
+releaseBlocker();
+await waitFor(() => cancellation.getSnapshot().active === 0);
+assert.equal(cancelledTaskRan, false, 'cancelled queued work must never execute');
+
 const recovery = createNOVAAgentTaskScheduler({
   maxConcurrent: 1,
-  onError: error => errors.push(error.message)
+  onError: (error, task) => errors.push({ message: error.message, taskId: task?.id })
 });
 let recovered = false;
 assert.equal(recovery.enqueue({ id: 'bad' }, async () => { throw new Error('expected failure'); }), true);
