@@ -119,10 +119,6 @@ try {
     assert.equal(calls.outcomes[1].status, 'interrupted');
     assert.equal(Object.hasOwn(calls.outcomes[0], 'to'), false);
   }
-  console.log('NOVA outbound draft approval boundary tests passed.');
-} finally {
-  await fs.rm(directory, { recursive: true, force: true });
-}
 
 {
   let sendCalled = false;
@@ -139,4 +135,9 @@ try {
   assert.equal(sendCalled, false, 'transport must not start unless the start record is durable');
   assert.equal(pending.get(deps.id).state, 'failed');
   assert.equal(outcomeCalls, 2, 'failed attempt should be recorded after start journaling fails');
+}
+
+  console.log('NOVA outbound draft approval boundary tests passed.');
+} finally {
+  await fs.rm(directory, { recursive: true, force: true });
 }
