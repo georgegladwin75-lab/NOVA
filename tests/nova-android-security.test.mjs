@@ -26,7 +26,7 @@ assert.match(modelPlugin, /RECOMMENDED_MODEL_SHA256\.equalsIgnoreCase\(actualSha
 assert.match(modelPlugin, /publisherSignatureVerified\", false/);
 assert.ok(modelPlugin.includes('file.getName() + ".sha256"'));
 assert.ok(modelPlugin.includes('id + ".sourceChecksumVerified"'));
-assert.ok(modelPlugin.includes('id + ".sourceChecksumVerified"'));
+assert.ok(modelPlugin.includes('file.getName() + ".source"'));
 assert.match(app, /Source checksum: verified against pinned Hugging Face metadata/);
 assert.doesNotMatch(app, /publisher checksum was not verified/);
 assert.match(modelTypes, /revision\?: string/);
