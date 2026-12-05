@@ -27,6 +27,7 @@ jobs:
         with:
           ref: feature/zero-paid-token-ollama
           token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -71,4 +72,6 @@ jobs:
             exit 0
           fi
           git commit -m "fix: remediate audited npm dependencies"
+          git fetch origin feature/zero-paid-token-ollama
+          git rebase origin/feature/zero-paid-token-ollama
           git push origin HEAD:feature/zero-paid-token-ollama
