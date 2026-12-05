@@ -1223,9 +1223,13 @@ const MAX_TASKS = 50;
 
 function cleanAgentTasks() {
   const now = Date.now();
+  let changed = false;
 
   for (const [id, task] of agentTasks) {
-    if (shouldExpireNOVAAgentTask(task, now, TASK_TTL)) agentTasks.delete(id);
+    if (shouldExpireNOVAAgentTask(task, now, TASK_TTL)) {
+      agentTasks.delete(id);
+      changed = true;
+    }
   }
 
   while (agentTasks.size >= MAX_TASKS) {
@@ -1234,7 +1238,10 @@ function cleanAgentTasks() {
 
     if (!removable) break;
     agentTasks.delete(removable[0]);
+    changed = true;
   }
+
+  if (changed) void persistAgentTaskState();
 }
 
 // Start a task and return immediately.
