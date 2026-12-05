@@ -122,6 +122,12 @@ export async function loadNOVAAgentTasks(now = Date.now()) {
       parsed.tasks.length > MAX_TASKS || !parsed.tasks.every(isValidRecord)) {
     throw new Error('NOVA task store has an invalid schema');
   }
+  // Task IDs are Map keys in the runtime. Duplicate IDs in a restored file
+  // would silently overwrite an earlier task and make its history ambiguous.
+  const taskIds = new Set(parsed.tasks.map(record => record.id));
+  if (taskIds.size !== parsed.tasks.length) {
+    throw new Error('NOVA task store contains duplicate task IDs');
+  }
 
   return parsed.tasks.map(record => {
     const lostResult = record.status === 'completed';
