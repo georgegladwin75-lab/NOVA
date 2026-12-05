@@ -62,6 +62,26 @@ try {
     ok: false, reason: 'session-invalid-or-expired'
   });
 
+  // Active records survive history compaction even when hundreds of later terminal events arrive.
+  const longLived = await history.createNOVAPhoneActionSession({ id: 'phone-long-lived', kind: 'timer' });
+  await Promise.all(Array.from({ length: 600 }, (_, index) =>
+    history.recordNOVAPhoneAction({
+      id: 'terminal-' + index, kind: 'open_app', status: 'completed', at: Date.now() + index
+    })
+  ));
+  assert.deepEqual(await history.recoverInterruptedNOVAPhoneActions({ now: Date.now() + 5000 }), { recovered: 1 });
+  const compacted = await history.listNOVAPhoneActionHistory({ limit: 200 });
+  assert.equal(compacted.some(event => event.id === 'phone-long-lived' && event.status === 'interrupted'), false);
+  assert.equal(compacted.length, 200);
+
+  // Unexpected persisted fields are rejected rather than surfaced by history APIs.
+  const historyFile = path.join(directory, 'data', 'nova-phone-action-history.json');
+  await fs.writeFile(historyFile, JSON.stringify({
+    version: 1,
+    events: [{ id: 'bad', kind: 'call', status: 'completed', at: Date.now(), phoneNumber: '+15551234567' }]
+  }));
+  await assert.rejects(() => history.listNOVAPhoneActionHistory(), /journal_schema_invalid/);
+
   const terminalToken = await history.createNOVAPhoneActionSession({ id: 'phone-terminal-restart', kind: 'open_app' });
   await history.advanceNOVAPhoneActionSession({ token: terminalToken, status: 'failed' });
   assert.deepEqual(await history.recoverInterruptedNOVAPhoneActions(), { recovered: 0 });
