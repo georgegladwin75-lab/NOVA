@@ -18,11 +18,13 @@ function isValidRecord(record) {
     typeof record.id === 'string' && record.id.length > 0 && record.id.length <= 80 &&
     VALID_STATUSES.has(record.status) &&
     Number.isFinite(record.createdAt) && Number.isFinite(record.updatedAt) &&
+    record.createdAt <= record.updatedAt &&
     Array.isArray(record.progress) && record.progress.length <= 20 &&
     record.progress.every(item =>
       item && typeof item === 'object' && !Array.isArray(item) &&
       typeof item.stage === 'string' && SAFE_STAGE.test(item.stage) &&
-      Number.isFinite(item.time)
+      Number.isFinite(item.time) && item.time >= record.createdAt &&
+      item.time <= record.updatedAt
     )
   );
 }
@@ -31,7 +33,8 @@ function toStoredRecord(task) {
   if (!task || typeof task !== 'object' || Array.isArray(task) ||
       typeof task.id !== 'string' || task.id.length < 1 || task.id.length > 80 ||
       !VALID_STATUSES.has(task.status) ||
-      !Number.isFinite(task.createdAt) || !Number.isFinite(task.updatedAt)) {
+      !Number.isFinite(task.createdAt) || !Number.isFinite(task.updatedAt) ||
+      task.createdAt > task.updatedAt) {
     throw new Error('NOVA task store received an invalid task record');
   }
 
@@ -42,7 +45,8 @@ function toStoredRecord(task) {
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     progress: progress.map(item => {
-      if (!item || typeof item !== 'object' || !Number.isFinite(item.time)) {
+      if (!item || typeof item !== 'object' || !Number.isFinite(item.time) ||
+          item.time < task.createdAt || item.time > task.updatedAt) {
         throw new Error('NOVA task store received invalid progress metadata');
       }
       const stage = typeof item.stage === 'string' && SAFE_STAGE.test(item.stage)
