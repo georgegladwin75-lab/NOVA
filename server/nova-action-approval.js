@@ -4,7 +4,7 @@ import { normalizeNOVAToolArguments } from './nova-agent-engine.js';
 const TOKEN_VERSION = 1;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const MAX_TTL_MS = 15 * 60 * 1000;
-const PROCESS_SECRET = randomBytes(32);
+const PROCESS_SECRET = randomBytes(32);\nconst consumedNonces = new Set();\nconst MAX_CONSUMED_NONCES = 10000;
 
 function secretBytes(secret) {
   const value = secret ?? process.env.NOVA_APPROVAL_SECRET;
@@ -105,4 +105,20 @@ export function verifyNOVAActionApproval(token, {
   } catch {
     return { valid: false, reason: 'invalid-approval' };
   }
+}
+
+/**
+ * In-process one-time consumption. A production/multi-instance deployment
+ * must replace this volatile set with an atomic durable receipt store.
+ */
+export function consumeNOVAActionApproval(token, expected) {
+  const checked = verifyNOVAActionApproval(token, expected);
+  if (!checked.valid) return checked;
+  const { nonce } = checked.binding;
+  if (consumedNonces.has(nonce)) return { valid: false, reason: 'approval-already-used' };
+  if (consumedNonces.size >= MAX_CONSUMED_NONCES) {
+    return { valid: false, reason: 'approval-receipt-capacity-reached' };
+  }
+  consumedNonces.add(nonce);
+  return { ...checked, consumed: true };
 }
