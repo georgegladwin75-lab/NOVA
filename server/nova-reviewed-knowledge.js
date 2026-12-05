@@ -36,7 +36,7 @@ function normalizeClaim(value) {
 function validReview(review) {
   return !!review && /^[0-9a-f-]{36}$/i.test(review.reviewId || '') &&
     typeof review.claim === 'string' && review.claim.length >= 20 && review.claim.length <= MAX_CLAIM &&
-    validSource(review.source) &&
+    typeof review.source === 'string' && review.source.length >= 1 && review.source.length <= 1000 && validSource(review.source) &&
     ['supports', 'contradicts'].includes(review.verdict) &&
     typeof review.rationale === 'string' && review.rationale.length >= 15 && review.rationale.length <= MAX_RATIONALE &&
     typeof review.reviewedBy === 'string' && review.reviewedBy.length > 0 && review.reviewedBy.length <= MAX_REVIEWER &&
@@ -62,14 +62,51 @@ function validStoredEvent(event) {
   return false;
 }
 
+
+function hasExactKeys(value, expected) {
+  return value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === expected.length &&
+    expected.every(key => Object.hasOwn(value, key));
+}
+
+function validJournal(parsed) {
+  if (!hasExactKeys(parsed, ['version', 'events']) ||
+      parsed.version !== 1 || !Array.isArray(parsed.events) ||
+      parsed.events.length > MAX_EVENTS) return false;
+
+  const reviews = new Map();
+  const active = new Set();
+  for (const event of parsed.events) {
+    if (event?.type === 'review') {
+      if (!hasExactKeys(event, ['type', 'recordedAt', 'review']) ||
+          !validStoredEvent(event) || reviews.has(event.review.reviewId)) return false;
+      reviews.set(event.review.reviewId, event.review);
+      active.add(event.review.reviewId);
+      continue;
+    }
+    if (event?.type === 'revoke') {
+      if (!hasExactKeys(event, ['type', 'reviewId', 'revokedBy', 'revokedAt']) ||
+          !validStoredEvent(event) || !active.has(event.reviewId)) return false;
+      active.delete(event.reviewId);
+      continue;
+    }
+    if (event?.type === 'supersede') {
+      if (!hasExactKeys(event, ['type', 'reviewId', 'replacementReviewId', 'supersededBy', 'supersededAt']) ||
+          !validStoredEvent(event) || !active.has(event.reviewId) ||
+          !active.has(event.replacementReviewId)) return false;
+      active.delete(event.reviewId);
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
 async function readJournal() {
   return readNOVAJsonFile(STORE_PATH, {
     maxBytes: MAX_BYTES,
     emptyValue: () => ({ version: 1, events: [] }),
-    validate: parsed => parsed?.version === 1 &&
-      Array.isArray(parsed.events) &&
-      parsed.events.length <= MAX_EVENTS &&
-      parsed.events.every(validStoredEvent)
+    validate: validJournal
   });
 }
 
