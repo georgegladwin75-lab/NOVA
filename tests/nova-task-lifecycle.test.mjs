@@ -5,7 +5,8 @@ function task(status = 'running') {
   return {
     id: 'task-123',
     status,
-    updatedAt: 1,
+    createdAt: 1,
+    updatedAt: 9999999999999,
     progress: [],
     controller: new AbortController()
   };
@@ -18,6 +19,9 @@ assert.deepEqual(cancelled.body, { taskId: 'task-123', status: 'cancelling' });
 assert.equal(active.controller.signal.aborted, true);
 assert.equal(active.status, 'cancelling');
 assert.equal(active.progress.at(-1).stage, 'cancelling');
+assert.equal(active.progress.at(-1).time, active.updatedAt);
+assert.equal(active.updatedAt, 9999999999999,
+  'cancellation must not move the task clock backwards');
 
 const repeated = cancelNOVAAgentTask(active, { kind: 'master' });
 assert.equal(repeated.statusCode, 409);
