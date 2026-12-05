@@ -64,6 +64,10 @@ let failed = transitionNOVAPlanStep(
 );
 assert.equal(canRetryNOVAPlanStep(failed.steps[0]), true);
 assert.equal(canRetryNOVAPlanStep({ ...failed.steps[0], attempts: 2 }), false);
+assert.equal(canRetryNOVAPlanStep({ ...failed.steps[0], attempts: -1 }), false);
+assert.equal(canRetryNOVAPlanStep({ ...failed.steps[0], attempts: 0 }), false);
+assert.equal(canRetryNOVAPlanStep({ ...failed.steps[0], attempts: 1.5 }), false);
+assert.equal(canRetryNOVAPlanStep({ ...failed.steps[0], attempts: '1' }), false);
 const retryQueued = retryNOVAPlanStep(failed, 'retry-me');
 assert.equal(retryQueued.status, 'planned');
 assert.equal(retryQueued.steps[0].status, 'pending');
@@ -74,6 +78,21 @@ assert.equal(retryRunning.steps[0].attempts, 2);
 const retryFailed = transitionNOVAPlanStep(retryRunning, 'retry-me', 'failed', 'Still unavailable');
 assert.equal(canRetryNOVAPlanStep(retryFailed.steps[0]), false);
 assert.throws(() => retryNOVAPlanStep(retryFailed, 'retry-me'), /not eligible/);
+
+let concurrent = createNOVAExecutionPlan({
+  registeredToolNames: ['web_search', 'fetch_url'],
+  proposedCalls: [
+    { id: 'failed-step', function: { name: 'web_search', arguments: '{}' } },
+    { id: 'running-step', function: { name: 'fetch_url', arguments: '{}' } }
+  ]
+});
+concurrent = transitionNOVAPlanStep(concurrent, 'failed-step', 'running');
+concurrent = transitionNOVAPlanStep(concurrent, 'failed-step', 'failed', 'Temporary failure');
+concurrent = transitionNOVAPlanStep(concurrent, 'running-step', 'running');
+assert.throws(
+  () => retryNOVAPlanStep(concurrent, 'failed-step'),
+  /another step is running/
+);
 
 const overflow = createNOVAExecutionPlan({
   registeredToolNames: ['web_search'],
