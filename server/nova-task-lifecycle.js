@@ -16,7 +16,7 @@ export function cancelNOVAAgentTask(task, auth) {
   }
 
   task.status = 'cancelling';
-  task.updatedAt = Date.now();
+  task.updatedAt = Math.max(Date.now(), task.createdAt || 0, task.updatedAt || 0);
   task.controller.abort();
   task.progress ||= [];
   task.progress.push({
