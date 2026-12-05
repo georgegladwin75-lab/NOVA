@@ -35,6 +35,7 @@ import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { loadNOVAAgentTasks, persistNOVAAgentTasks } from './server/nova-agent-task-store.js'
+import { appendNOVAAgentTaskProgress } from './server/nova-task-progress.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
@@ -1343,41 +1344,34 @@ app.post('/api/agent', async (req, res) => {
           onProgress: update => {
             if (!update || typeof update.message !== 'string') return;
 
-            const progressTime = touchAgentTask(task);
-            task.progress.push({
+            appendNOVAAgentTaskProgress(task, {
               stage: String(update.stage || 'working').slice(0, 40),
-              message: update.message.slice(0, 160),
-              time: progressTime
+              message: update.message
             });
-
-            task.progress = task.progress.slice(-20);
             void persistAgentTaskState();
           }
         });
 
         if (task.controller.signal.aborted) {
           task.status = 'cancelled';
-          task.progress.push({
+          appendNOVAAgentTaskProgress(task, {
             stage: 'cancelled',
-            message: 'NOVA stopped the task after cancellation.',
-            time: touchAgentTask(task)
+            message: 'NOVA stopped the task after cancellation.'
           });
         } else {
           task.result = result;
           task.status = 'completed';
-          task.progress.push({
+          appendNOVAAgentTaskProgress(task, {
             stage: 'completed',
-            message: 'NOVA finished the task.',
-            time: touchAgentTask(task)
+            message: 'NOVA finished the task.'
           });
         }
       } catch (error) {
         if (task.controller.signal.aborted || error?.name === 'AbortError') {
           task.status = 'cancelled';
-          task.progress.push({
+          appendNOVAAgentTaskProgress(task, {
             stage: 'cancelled',
-            message: 'NOVA stopped the task after cancellation.',
-            time: touchAgentTask(task)
+            message: 'NOVA stopped the task after cancellation.'
           });
           await persistAgentTaskState();
           return;
@@ -1391,10 +1385,9 @@ app.post('/api/agent', async (req, res) => {
         console.error('[NOVA task] Failed:', error.message);
         task.status = 'failed';
         task.error = 'NOVA could not complete this task. Please try again.';
-        task.progress.push({
+        appendNOVAAgentTaskProgress(task, {
           stage: 'failed',
-          message: task.error,
-          time: touchAgentTask(task)
+          message: task.error
         });
       }
 
