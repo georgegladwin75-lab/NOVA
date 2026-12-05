@@ -54,6 +54,22 @@ const summary = summarizeNOVAEvaluation([
 ]);
 assert.deepEqual(summary, {
   version: '0.1.0', total: 3, objectivelyScored: 2, passed: 1, failed: 1,
-  awaitingHumanReview: 1, passRate: 0.5
+  awaitingHumanReview: 1, passRate: 0.5,
+  byCapability: {
+    reasoning: {
+      total: 3, objectivelyScored: 2, passed: 1, failed: 1,
+      awaitingHumanReview: 1, passRate: 0.5
+    }
+  }
 });
+assert.deepEqual(validateNOVAEvaluationTask({
+  ...base, id: 'nova.eval.memory', capability: 'memory'
+}), []);
+assert.deepEqual(validateNOVAEvaluationTask({
+  ...base, id: 'nova.eval.planning', capability: 'planning'
+}), []);
+assert.equal(summarizeNOVAEvaluation([
+  { taskId: 'm1', capability: 'memory', status: 'passed' },
+  { taskId: 'p1', capability: 'planning', status: 'failed' }
+]).byCapability.memory.passRate, 1);
 console.log('NOVA evaluation tests passed.');
