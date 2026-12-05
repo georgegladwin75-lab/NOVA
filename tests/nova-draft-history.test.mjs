@@ -22,6 +22,16 @@ try {
   assert.equal(events[0].status, 'handoff_ready');
   assert.equal(Object.hasOwn(events[0], 'to'), false);
   assert.equal(Object.hasOwn(events[0], 'body'), false);
+  // Concurrent writes from independently imported modules must not overwrite one another.
+  const parallelDraftHistory = await import('../server/nova-draft-history.js?parallel-writer=1');
+  await Promise.all(Array.from({ length: 30 }, (_, index) =>
+    (index % 2 ? recordNOVADraftAction : parallelDraftHistory.recordNOVADraftAction)({
+      id: 'parallel-draft-' + index, kind: 'sms', status: 'started', at: 3000 + index, attachmentCount: 0
+    })
+  ));
+  const parallelEvents = await listNOVADraftActionHistory({ limit: 100 });
+  assert.equal(parallelEvents.filter(event => event.id.startsWith('parallel-draft-')).length, 30);
+
   assert.throws(() => recordNOVADraftAction({
     id: 'draft-c', kind: 'email', status: 'pending', at: 3000, attachmentCount: 0
   }), /Invalid NOVA draft history event/);
