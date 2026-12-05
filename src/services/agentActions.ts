@@ -28,6 +28,7 @@ export type AgentAction = {
   kind: 'alarm' | 'timer' | 'calendar_event' | 'open_app' | 'call'
   summary: string
   params: Record<string, unknown>
+  approvalToken: string
 }
 
 export type DraftResult = { spoken: string; text: string }
