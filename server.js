@@ -34,6 +34,7 @@ import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
 import { consumeNOVAActionApproval } from './server/nova-action-approval.js'
+import { createNOVAPhoneActionSession, advanceNOVAPhoneActionSession, listNOVAPhoneActionHistory } from './server/nova-phone-action-history.js'
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { loadNOVAAgentTasks, persistNOVAAgentTasks } from './server/nova-agent-task-store.js'
 import { appendNOVAAgentTaskProgress } from './server/nova-task-progress.js'
@@ -1780,9 +1781,39 @@ app.post('/api/phone-action/authorize', async (req, res) => {
     if (!result.valid) {
       return res.status(403).json({ error: 'This phone-action approval is invalid, expired, changed or already used.' })
     }
-    res.json({ ok: true, authorized: true })
+    const sessionToken = await createNOVAPhoneActionSession({ id, kind })
+    res.json({ ok: true, authorized: true, sessionToken })
   } catch (error) {
-    res.status(503).json({ error: 'Phone-action approval is unavailable. Nothing was executed.' })
+    res.status(503).json({ error: 'Phone-action approval or audit storage is unavailable. Nothing was executed.' })
+  }
+})
+
+app.post('/api/phone-action/progress', async (req, res) => {
+  try {
+    const { sessionToken, status } = req.body || {}
+    if (typeof sessionToken !== 'string' || !['started', 'completed', 'failed', 'handoff_ready'].includes(status)) {
+      return res.status(400).json({ error: 'A valid phone-action session and status are required.' })
+    }
+    const result = await advanceNOVAPhoneActionSession({ token: sessionToken, status })
+    if (!result.ok) return res.status(403).json({ error: 'Phone-action session is invalid or the status transition is not allowed.' })
+    return res.json({ ok: true })
+  } catch {
+    return res.status(503).json({ error: 'Phone-action history is unavailable.' })
+  }
+})
+
+app.get('/api/phone-actions/history', async (req, res) => {
+  if (req.auth?.kind !== 'master') {
+    return res.status(403).json({ error: 'Only the master device can view phone-action history.' })
+  }
+  const limit = req.query?.limit === undefined ? 100 : Number(req.query.limit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+    return res.status(400).json({ error: 'limit must be an integer from 1 to 200.' })
+  }
+  try {
+    return res.json({ events: await listNOVAPhoneActionHistory({ limit }) })
+  } catch {
+    return res.status(503).json({ error: 'Phone-action history is temporarily unavailable.' })
   }
 })
 
