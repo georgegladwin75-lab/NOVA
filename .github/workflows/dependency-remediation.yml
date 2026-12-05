@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/dependency-remediation.yml
       - package.json
+      - server/package.json
 
 permissions:
   contents: write
