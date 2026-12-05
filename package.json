@@ -14,7 +14,7 @@
     "test:nova-cognition": "node tests/nova-cognition.test.mjs",
     "test:nova-claim-verification": "node tests/nova-claim-verification.test.mjs",
     "test:nova-intelligence": "node tests/nova-intelligence.test.mjs",
-    "test:nova": "npm run test:nova-core && npm run test:nova-cognition && npm run test:nova-claim-verification && npm run test:nova-reviewed-knowledge && npm run test:nova-memory-policy && npm run test:nova-memory-backup && npm run test:nova-memory-ranking && npm run test:nova-memory-controls && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-action-approval && npm run test:nova-draft-approval && npm run test:nova-draft-history && npm run test:nova-draft-history-route && npm run test:nova-draft-recovery && npm run test:nova-model-adapter && npm run test:nova-runtime && npm run test:nova-capability-evaluation && npm run test:nova-model-registry && npm run test:nova-benchmark && npm run test:nova-evaluation && npm run test:nova-native-bridge && npm run test:nova-task-lifecycle && npm run test:nova-task-retention && npm run test:nova-agent-task-store && npm run test:nova-task-progress && npm run test:nova-task-scheduler",
+    "test:nova": "npm run test:nova-core && npm run test:nova-cognition && npm run test:nova-claim-verification && npm run test:nova-reviewed-knowledge && npm run test:nova-memory-policy && npm run test:nova-memory-backup && npm run test:nova-memory-ranking && npm run test:nova-memory-controls && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-action-approval && npm run test:nova-draft-approval && npm run test:nova-draft-history && npm run test:nova-draft-history-route && npm run test:nova-draft-recovery && npm run test:nova-model-adapter && npm run test:nova-runtime && npm run test:nova-capability-evaluation && npm run test:nova-model-registry && npm run test:nova-benchmark && npm run test:nova-evaluation && npm run test:nova-native-bridge && npm run test:nova-task-lifecycle && npm run test:nova-task-retention && npm run test:nova-agent-task-store && npm run test:nova-task-progress && npm run test:nova-task-scheduler && npm run test:nova-phone-action-history",
     "test:nova-agent-engine": "node tests/nova-agent-engine.test.mjs",
     "test:nova-model-adapter": "node tests/nova-model-adapter.test.mjs",
     "test:nova-runtime": "node tests/nova-runtime.test.mjs",
@@ -37,7 +37,8 @@
     "test:nova-task-retention": "node tests/nova-task-retention.test.mjs",
     "test:nova-agent-task-store": "node tests/nova-agent-task-store.test.mjs",
     "test:nova-task-progress": "node tests/nova-task-progress.test.mjs",
-    "test:nova-task-scheduler": "node tests/nova-task-scheduler.test.mjs"
+    "test:nova-task-scheduler": "node tests/nova-task-scheduler.test.mjs",
+    "test:nova-phone-action-history": "node tests/nova-phone-action-history.test.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
