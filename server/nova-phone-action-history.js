@@ -15,13 +15,32 @@ const TERMINAL_STATUSES = new Set(['completed', 'failed', 'handoff_ready', 'inte
 const KINDS = ['alarm', 'timer', 'calendar_event', 'open_app', 'call'];
 
 function validEvent(event) {
-  return event && typeof event.id === 'string' && event.id.length <= 120 &&
+  return event && typeof event === 'object' && !Array.isArray(event) &&
+    Object.keys(event).every(key => ['id', 'kind', 'status', 'at'].includes(key)) &&
+    ['id', 'kind', 'status', 'at'].every(key => Object.hasOwn(event, key)) &&
+    typeof event.id === 'string' && event.id.length > 0 && event.id.length <= 120 &&
     KINDS.includes(event.kind) && STATUSES.includes(event.status) &&
     Number.isSafeInteger(event.at) && event.at >= 0;
 }
 function validStore(value) {
-  return value?.version === 1 && Array.isArray(value.events) &&
+  return value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).every(key => ['version', 'events'].includes(key)) &&
+    Object.hasOwn(value, 'version') && Object.hasOwn(value, 'events') &&
+    value.version === 1 && Array.isArray(value.events) &&
     value.events.length <= MAX_EVENTS && value.events.every(validEvent);
+}
+
+function compactEvents(events) {
+  const latest = new Map();
+  for (const event of events) latest.set(event.id, event);
+  const active = [...latest.values()].filter(event =>
+    event.status === 'approved' || event.status === 'started'
+  );
+  if (active.length > MAX_EVENTS) throw new Error('phone_action_history_active_capacity_reached');
+  const activeIds = new Set(active.map(event => event.id));
+  const recent = events.filter(event => !activeIds.has(event.id));
+  return [...recent.slice(-(MAX_EVENTS - active.length)), ...active]
+    .sort((a, b) => a.at - b.at);
 }
 function readStore() {
   return readNOVAJsonFile(HISTORY_PATH, {
@@ -31,7 +50,7 @@ function readStore() {
 async function appendEvent(event) {
   const store = await readStore();
   store.events.push({ id: event.id, kind: event.kind, status: event.status, at: event.at });
-  store.events = store.events.slice(-MAX_EVENTS);
+  store.events = compactEvents(store.events);
   await writeNOVAJsonFile(HISTORY_PATH, store, MAX_BYTES);
 }
 
@@ -63,7 +82,7 @@ export function recoverInterruptedNOVAPhoneActions({ now = Date.now() } = {}) {
     }
     if (interrupted.length) {
       store.events.push(...interrupted);
-      store.events = store.events.slice(-MAX_EVENTS);
+      store.events = compactEvents(store.events);
       await writeNOVAJsonFile(HISTORY_PATH, store, MAX_BYTES);
     }
     sessions.clear();
