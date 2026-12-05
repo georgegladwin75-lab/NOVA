@@ -14,7 +14,7 @@ import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-regis
 import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, recordNOVAToolEvidence, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
 import { assessNOVACandidateClaims } from './nova-claim-verification.js';
 import { listNOVAReviewedKnowledge, searchNOVAReviewedKnowledge } from './nova-reviewed-knowledge.js';
-import { consumeNOVAActionApproval } from './nova-action-approval.js';
+import { approveNOVADraftWithApproval } from './nova-draft-approval.js';
 
 export { FILES_DIR };
 
@@ -891,61 +891,17 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
 const approvingDrafts = new Set();
 
 export async function approveDraft({ id, approvalToken }) {
-  await waitForPendingDrafts();
-  const d = pending.get(id);
-
-  if (!d || d.state !== 'pending' || d.expires <= Date.now()) {
-    const e = new Error('Draft expired, interrupted or already used');
-    e.status = 404;
-    throw e;
-  }
-
-  if (typeof approvalToken !== 'string' || !approvalToken || approvalToken !== d.approvalToken) {
-    const e = new Error('A valid approval for this exact draft is required. Prepare a new draft and approve it again.');
-    e.status = 403;
-    throw e;
-  }
-
-  if (approvingDrafts.has(id)) {
-    const e = new Error('This draft is already being processed');
-    e.status = 409;
-    throw e;
-  }
-
-  approvingDrafts.add(id);
-
-  try {
-    // Consume the exact-draft approval before sending. Never automatically retry an uncertain send.
-    const consumed = await consumeNOVAActionApproval(approvalToken, {
-      stepId: id,
-      toolName: 'send_draft',
-      args: buildNOVAOutboundDraftAction(d)
-    });
-    if (!consumed.valid || consumed.consumed !== true) {
-      const e = new Error('This draft approval is invalid, expired, or already used. Prepare a new draft.');
-      e.status = 403;
-      throw e;
-    }
-    await savePendingDraft(id, { ...d, state: 'sending' });
-
-    console.log(`[NOVA] APPROVED by user: ${d.kind} to ${d.to}`);
-    const result = await sendApproved(d);
-
-    await deletePendingDraft(id);
-    auditLog('DRAFT_APPROVED', `${d.kind} to ${maskTo(d.to)}`, {
-      kind: d.kind,
-      mode: result?.mode,
-      attachments: (d.attachments || []).length
-    });
-    return result;
-  } catch (error) {
-    if (pending.has(id)) {
-      await savePendingDraft(id, { ...d, state: 'failed' });
-    }
-    throw error;
-  } finally {
-    approvingDrafts.delete(id);
-  }
+  return approveNOVADraftWithApproval({
+    id,
+    approvalToken,
+    pending,
+    waitForPendingDrafts,
+    savePendingDraft,
+    deletePendingDraft,
+    sendApproved,
+    buildAction: buildNOVAOutboundDraftAction,
+    approving: approvingDrafts
+  });
 }
 
 export async function cancelDraft(id) {
