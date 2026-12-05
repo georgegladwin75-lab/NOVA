@@ -63,6 +63,15 @@ try {
   await fs.writeFile(filePath, '{broken');
   await assert.rejects(() => loadNOVAAgentTasks(600), /corrupt/);
 
+  await fs.writeFile(filePath, JSON.stringify({
+    version: 1,
+    tasks: [
+      { id: 'duplicate', status: 'queued', createdAt: 1, updatedAt: 1, progress: [] },
+      { id: 'duplicate', status: 'failed', createdAt: 2, updatedAt: 2, progress: [] }
+    ]
+  }));
+  await assert.rejects(() => loadNOVAAgentTasks(650), /duplicate task IDs/);
+
   await fs.rm(filePath);
   await fs.symlink(path.join(temp, 'outside.json'), filePath);
   await assert.rejects(() => loadNOVAAgentTasks(700), /regular file/);
