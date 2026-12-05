@@ -20,6 +20,7 @@ export type AgentDraft = {
   subject: string
   body: string
   attachments?: string[]
+  approvalToken: string
 }
 
 export type AgentAction = {
@@ -37,7 +38,7 @@ export async function sendDraft(draft: AgentDraft): Promise<DraftResult> {
     const response = await apiFetch('/api/approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: draft.id }),
+      body: JSON.stringify({ id: draft.id, approvalToken: draft.approvalToken }),
     })
     const payload = await response.json()
     if (!response.ok) throw new Error(payload.error || 'Could not send.')
