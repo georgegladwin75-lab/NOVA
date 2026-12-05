@@ -22,6 +22,8 @@ on:
       - tests/nova-persistent-store.test.mjs
       - server/nova-evaluation.js
       - tests/nova-evaluation.test.mjs
+      - tests/nova-android-security.test.mjs
+      - package.json
       - package-lock.json
       - server/package-lock.json
       - server/package.json
