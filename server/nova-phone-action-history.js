@@ -11,7 +11,8 @@ const SESSION_TTL_MS = 15 * 60 * 1000;
 let queue = Promise.resolve();
 const sessions = new Map();
 
-const STATUSES = ['approved', 'started', 'completed', 'failed', 'handoff_ready'];
+const STATUSES = ['approved', 'started', 'completed', 'failed', 'handoff_ready', 'interrupted'];
+const TERMINAL_STATUSES = new Set(['completed', 'failed', 'handoff_ready', 'interrupted']);
 const KINDS = ['alarm', 'timer', 'calendar_event', 'open_app', 'call'];
 
 function validEvent(event) {
@@ -69,6 +70,39 @@ export function recordNOVAPhoneAction(event) {
   });
 }
 
+/**
+ * Reconcile non-terminal records after a process restart.
+ * An approved/started action may or may not have reached the device; never retry it.
+ * The latest record per ID is used, making repeated startup recovery idempotent.
+ */
+export function recoverInterruptedNOVAPhoneActions({ now = Date.now() } = {}) {
+  if (!Number.isSafeInteger(now) || now < 0) throw new Error('Invalid recovery timestamp');
+  return serialize(async () => {
+    const store = await readStore();
+    const latest = new Map();
+    for (const event of store.events) latest.set(event.id, event);
+    const interrupted = [];
+    for (const event of latest.values()) {
+      if (event.status === 'approved' || event.status === 'started') {
+        interrupted.push({
+          id: event.id,
+          kind: event.kind,
+          status: 'interrupted',
+          at: Math.max(now, event.at)
+        });
+      }
+    }
+    if (interrupted.length) {
+      store.events.push(...interrupted);
+      store.events = store.events.slice(-MAX_EVENTS);
+      await writeStore(store);
+    }
+    // Session tokens are process-local; clear defensively before accepting new actions.
+    sessions.clear();
+    return { recovered: interrupted.length };
+  });
+}
+
 export async function listNOVAPhoneActionHistory({ limit = 100 } = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
     throw new Error('History limit must be between 1 and 200');
@@ -85,8 +119,8 @@ export async function createNOVAPhoneActionSession({ id, kind }) {
   for (const [key, value] of sessions) if (value.expiresAt <= now) sessions.delete(key);
   if (sessions.size >= MAX_ACTIVE) throw new Error('Phone-action session capacity reached');
   const token = crypto.randomBytes(32).toString('base64url');
-  sessions.set(token, { id, kind, state: 'approved', expiresAt: now + SESSION_TTL_MS });
   await recordNOVAPhoneAction({ id, kind, status: 'approved', at: now });
+  sessions.set(token, { id, kind, state: 'approved', expiresAt: now + SESSION_TTL_MS });
   return token;
 }
 
@@ -103,6 +137,6 @@ export async function advanceNOVAPhoneActionSession({ token, status }) {
   if (!allowed[session.state]?.includes(status)) return { ok: false, reason: 'invalid-transition' };
   await recordNOVAPhoneAction({ id: session.id, kind: session.kind, status, at: Date.now() });
   session.state = status;
-  if (['completed', 'failed', 'handoff_ready'].includes(status)) sessions.delete(token);
+  if (TERMINAL_STATUSES.has(status)) sessions.delete(token);
   return { ok: true };
 }
