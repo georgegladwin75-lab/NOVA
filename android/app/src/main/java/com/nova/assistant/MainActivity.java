@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaDevicePlugin.class);
         registerPlugin(NovaModelStorePlugin.class);
         registerPlugin(NovaInferencePlugin.class);
+        registerPlugin(NovaPhoneServerPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
