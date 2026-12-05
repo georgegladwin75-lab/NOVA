@@ -9,6 +9,7 @@ process.env.STORAGE_DIR = temp;
 try {
   const { loadNOVAAgentTasks, persistNOVAAgentTasks } =
     await import('../server/nova-agent-task-store.js?task-store-test');
+  const parallelTaskStore = await import('../server/nova-agent-task-store.js?task-store-parallel');
 
   const tasks = [
     {
@@ -101,7 +102,7 @@ try {
     persistNOVAAgentTasks([{
       id: 'concurrent-first', status: 'queued', createdAt: 10, updatedAt: 10, progress: []
     }]),
-    persistNOVAAgentTasks([{
+    parallelTaskStore.persistNOVAAgentTasks([{
       id: 'concurrent-second', status: 'queued', createdAt: 20, updatedAt: 20, progress: []
     }])
   ]);
