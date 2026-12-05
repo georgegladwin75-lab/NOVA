@@ -22,9 +22,9 @@ try {
   assert.equal(events[0].status, 'interrupted');
   assert.equal(Object.hasOwn(events[0], 'to'), false);
   assert.equal(Object.hasOwn(events[0], 'body'), false);
-  await assert.rejects(() => recordNOVADraftAction({
+  assert.throws(() => recordNOVADraftAction({
     id: 'draft-c', kind: 'email', status: 'pending', at: 3000, attachmentCount: 0
-  }));
+  }), /Invalid NOVA draft history event/);
   await assert.rejects(() => listNOVADraftActionHistory({ limit: 201 }));
   console.log('NOVA outbound draft history tests passed.');
 } finally {
