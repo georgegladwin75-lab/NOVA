@@ -43,6 +43,12 @@ android {
         }
 
         release {
+            def requiredSigningEnv = ['NOVA_KEYSTORE_PATH', 'NOVA_KEYSTORE_PASSWORD', 'NOVA_KEY_ALIAS', 'NOVA_KEY_PASSWORD']
+            def missingSigningEnv = requiredSigningEnv.findAll { !System.getenv(it) }
+            if (!missingSigningEnv.isEmpty()) {
+                throw new GradleException('Release signing is required. Missing environment variables: ' + missingSigningEnv.join(', '))
+            }
+            signingConfig signingConfigs.novaPermanent
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
