@@ -52,7 +52,7 @@ try {
   assert.deepEqual(await history.advanceNOVAPhoneActionSession({ token: startedToken, status: 'started' }), { ok: true });
 
   const recovery = await history.recoverInterruptedNOVAPhoneActions({ now: Date.now() + 1000 });
-  assert.deepEqual(recovery, { recovered: 2 });
+  assert.deepEqual(recovery, { recovered: 3 }, 'all latest approved/started action IDs must be interrupted');
   events = await history.listNOVAPhoneActionHistory();
   assert.equal(events.filter(x => x.status === 'interrupted').length, 2);
   assert.equal(events.find(x => x.id === 'phone-approved-restart')?.status, 'interrupted');
