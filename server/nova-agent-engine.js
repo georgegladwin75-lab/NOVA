@@ -125,7 +125,7 @@ export function createNOVAExecutionPlan({
       toolCallId: String(call?.id || id),
       description: toolName ? `Run ${toolName}` : 'Invalid tool proposal',
       toolName,
-      args: validArgs ? args : {},
+      args: normalized.valid ? args : {},
       tier: policy.tier,
       status: blockedReason ? 'blocked' : 'pending',
       attempts: 0,
