@@ -80,6 +80,30 @@ try {
   await assert.rejects(() => store.listNOVAReviewedKnowledge());
   await fs.writeFile(process.env.NOVA_REVIEW_STORE_PATH, '{broken json');
   await assert.rejects(() => store.listNOVAReviewedKnowledge());
+
+  await fs.writeFile(process.env.NOVA_REVIEW_STORE_PATH, JSON.stringify({
+    version: 1,
+    events: [{
+      type: 'review', recordedAt: new Date().toISOString(),
+      review: { ...base, reviewId: '11111111-1111-4111-8111-111111111111',
+        unexpectedPrivateField: 'must be rejected' }
+    }]
+  }));
+  await assert.rejects(() => store.listNOVAReviewedKnowledge(),
+    /journal_schema_invalid/);
+
+  await fs.writeFile(process.env.NOVA_REVIEW_STORE_PATH, JSON.stringify({
+    version: 1,
+    events: [{
+      type: 'supersede',
+      reviewId: '11111111-1111-4111-8111-111111111111',
+      replacementReviewId: '22222222-2222-4222-8222-222222222222',
+      supersededBy: 'master-test',
+      supersededAt: new Date().toISOString()
+    }]
+  }));
+  await assert.rejects(() => store.listNOVAReviewedKnowledge(),
+    /journal_schema_invalid/);
   console.log('NOVA reviewed knowledge persistence tests passed.');
 } finally {
   await fs.rm(directory, { recursive: true, force: true });
