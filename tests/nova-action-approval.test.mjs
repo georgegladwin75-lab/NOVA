@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import {
-  createNOVAActionApproval,
-  verifyNOVAActionApproval,
-  consumeNOVAActionApproval
-} from '../server/nova-action-approval.js';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'nova-action-approval-'));
+process.env.NOVA_APPROVAL_RECEIPTS_PATH = path.join(directory, 'receipts.json');
+const approval = await import('../server/nova-action-approval.js');
 
 const secret = 'test-secret-that-is-at-least-32-bytes-long';
 const action = {
@@ -14,39 +16,56 @@ const action = {
   ttlMs: 60_000,
   secret
 };
-const token = createNOVAActionApproval(action);
-const valid = verifyNOVAActionApproval(token, { ...action, now: 1_000_001 });
-assert.equal(valid.valid, true);
-assert.equal(valid.binding.stepId, 'step-2');
 
-assert.equal(verifyNOVAActionApproval(token, {
-  ...action, args: { ...action.args, to: 'attacker@example.org' }, now: 1_000_001
-}).reason, 'action-arguments-mismatch');
-assert.equal(verifyNOVAActionApproval(token, {
-  ...action, toolName: 'delete_file', now: 1_000_001
-}).reason, 'action-identity-mismatch');
-assert.equal(verifyNOVAActionApproval(token, {
-  ...action, stepId: 'step-3', now: 1_000_001
-}).reason, 'action-identity-mismatch');
-assert.equal(verifyNOVAActionApproval(token, {
-  ...action, now: 1_060_000
-}).reason, 'expired-or-invalid-time');
-assert.equal(verifyNOVAActionApproval(token + 'tampered', {
-  ...action, now: 1_000_001
-}).valid, false);
-assert.equal(verifyNOVAActionApproval('not-a-token', action).valid, false);
-assert.throws(() => createNOVAActionApproval({ ...action, ttlMs: 60 * 60 * 1000 }), /lifetime/);
-assert.throws(() => createNOVAActionApproval({ ...action, secret: 'short' }), /32 bytes/);
-assert.throws(() => createNOVAActionApproval({ ...action, args: { constructor: { prototype: {} } } }), /invalid tool arguments/);
+try {
+  const token = approval.createNOVAActionApproval(action);
+  const valid = approval.verifyNOVAActionApproval(token, { ...action, now: 1_000_001 });
+  assert.equal(valid.valid, true);
+  assert.equal(valid.binding.stepId, 'step-2');
 
-console.log('NOVA exact-action approval binding tests passed.');
+  assert.equal(approval.verifyNOVAActionApproval(token, {
+    ...action, args: { ...action.args, to: 'attacker@example.org' }, now: 1_000_001
+  }).reason, 'action-arguments-mismatch');
+  assert.equal(approval.verifyNOVAActionApproval(token, {
+    ...action, toolName: 'delete_file', now: 1_000_001
+  }).reason, 'action-identity-mismatch');
+  assert.equal(approval.verifyNOVAActionApproval(token, {
+    ...action, stepId: 'step-3', now: 1_000_001
+  }).reason, 'action-identity-mismatch');
+  assert.equal(approval.verifyNOVAActionApproval(token, {
+    ...action, now: 1_060_000
+  }).reason, 'expired-or-invalid-time');
+  assert.equal(approval.verifyNOVAActionApproval(token + 'tampered', {
+    ...action, now: 1_000_001
+  }).valid, false);
+  assert.equal(approval.verifyNOVAActionApproval('not-a-token', action).valid, false);
+  assert.throws(() => approval.createNOVAActionApproval({ ...action, ttlMs: 60 * 60 * 1000 }), /lifetime/);
+  assert.throws(() => approval.createNOVAActionApproval({ ...action, secret: 'short' }), /32 bytes/);
+  assert.throws(() => approval.createNOVAActionApproval({ ...action, args: { constructor: { prototype: {} } } }), /invalid tool arguments/);
 
-const oneTimeToken = createNOVAActionApproval({ ...action, stepId: 'one-time-step' });
-const consumed = consumeNOVAActionApproval(oneTimeToken, {
-  ...action, stepId: 'one-time-step', now: 1_000_001
-});
-assert.equal(consumed.valid, true);
-assert.equal(consumed.consumed, true);
-assert.equal(consumeNOVAActionApproval(oneTimeToken, {
-  ...action, stepId: 'one-time-step', now: 1_000_002
-}).reason, 'approval-already-used');
+  const oneTimeToken = approval.createNOVAActionApproval({ ...action, stepId: 'one-time-step' });
+  const expected = { ...action, stepId: 'one-time-step', now: 1_000_001 };
+  const consumed = await approval.consumeNOVAActionApproval(oneTimeToken, expected);
+  assert.equal(consumed.valid, true);
+  assert.equal(consumed.consumed, true);
+  assert.equal((await approval.consumeNOVAActionApproval(oneTimeToken, {
+    ...expected, now: 1_000_002
+  })).reason, 'approval-already-used');
+
+  // A fresh module instance simulates a server process restart. The persisted
+  // receipt must still reject replay while the approval token remains valid.
+  const restarted = await import('../server/nova-action-approval.js?restart=1');
+  assert.equal((await restarted.consumeNOVAActionApproval(oneTimeToken, {
+    ...expected, now: 1_000_003
+  })).reason, 'approval-already-used');
+
+  const corruptToken = approval.createNOVAActionApproval({ ...action, stepId: 'corrupt-store' });
+  await fs.writeFile(process.env.NOVA_APPROVAL_RECEIPTS_PATH, '{broken json');
+  assert.equal((await approval.consumeNOVAActionApproval(corruptToken, {
+    ...action, stepId: 'corrupt-store', now: 1_000_004
+  })).reason, 'approval-receipt-store-unavailable');
+
+  console.log('NOVA exact-action approval and durable receipt tests passed.');
+} finally {
+  await fs.rm(directory, { recursive: true, force: true });
+}
