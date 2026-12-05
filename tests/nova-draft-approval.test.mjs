@@ -94,9 +94,10 @@ try {
     assert.equal(calls.deleted, 1);
     assert.equal(pending.has(deps.id), false);
     assert.equal(calls.save[0].state, 'sending');
-    assert.equal(calls.outcomes.length, 1);
-    assert.equal(calls.outcomes[0].status, 'sent');
-    assert.equal(calls.outcomes[0].kind, 'email');
+    assert.equal(calls.outcomes.length, 2);
+    assert.equal(calls.outcomes[0].status, 'started');
+    assert.equal(calls.outcomes[1].status, 'sent');
+    assert.equal(calls.outcomes[1].kind, 'email');
     assert.equal(Object.hasOwn(calls.outcomes[0], 'to'), false);
     assert.equal(Object.hasOwn(calls.outcomes[0], 'body'), false);
   }
@@ -113,11 +114,29 @@ try {
     assert.equal(calls.send, 1);
     assert.equal(pending.get(deps.id).state, 'interrupted');
     assert.equal(pending.get(deps.id).approvalToken, undefined);
-    assert.equal(calls.outcomes.length, 1);
-    assert.equal(calls.outcomes[0].status, 'interrupted');
+    assert.equal(calls.outcomes.length, 2);
+    assert.equal(calls.outcomes[0].status, 'started');
+    assert.equal(calls.outcomes[1].status, 'interrupted');
     assert.equal(Object.hasOwn(calls.outcomes[0], 'to'), false);
   }
   console.log('NOVA outbound draft approval boundary tests passed.');
 } finally {
   await fs.rm(directory, { recursive: true, force: true });
+}
+
+{
+  let sendCalled = false;
+  let outcomeCalls = 0;
+  const { deps, calls, pending } = fixture({
+    sendApproved: async () => { sendCalled = true; },
+    recordOutcome: async event => {
+      outcomeCalls++;
+      if (event.status === 'started') throw new Error('journal unavailable');
+      calls.outcomes.push(event);
+    }
+  });
+  await assert.rejects(() => approveNOVADraftWithApproval(deps), /journal unavailable/);
+  assert.equal(sendCalled, false, 'transport must not start unless the start record is durable');
+  assert.equal(pending.get(deps.id).state, 'failed');
+  assert.equal(outcomeCalls, 2, 'failed attempt should be recorded after start journaling fails');
 }
