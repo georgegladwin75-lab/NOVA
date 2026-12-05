@@ -35,7 +35,7 @@ assert.equal(paired.status, 'running');
 const missing = cancelNOVAAgentTask(null, { kind: 'master' });
 assert.equal(missing.statusCode, 404);
 
-for (const status of ['completed', 'failed', 'cancelled']) {
+for (const status of ['completed', 'failed', 'cancelled', 'interrupted', 'expired']) {
   const finished = task(status);
   const result = cancelNOVAAgentTask(finished, { kind: 'master' });
   assert.equal(result.statusCode, 409);
