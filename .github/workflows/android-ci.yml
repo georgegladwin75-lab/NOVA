@@ -133,14 +133,14 @@ jobs:
       - name: Generate ephemeral CI-only release signing key
         run: |
           keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/nova-ci-release.jks" \
-            -storepass ci-only-store-password -keypass ci-only-key-password \
+            -storepass ci-only-store-password -keypass ci-only-store-password \
             -alias nova-ci -dname "CN=NOVA CI Only" -keyalg RSA -keysize 2048 -validity 2
           chmod 600 "$RUNNER_TEMP/nova-ci-release.jks"
           {
             echo "NOVA_KEYSTORE_PATH=$RUNNER_TEMP/nova-ci-release.jks"
             echo "NOVA_KEYSTORE_PASSWORD=ci-only-store-password"
             echo "NOVA_KEY_ALIAS=nova-ci"
-            echo "NOVA_KEY_PASSWORD=ci-only-key-password"
+            echo "NOVA_KEY_PASSWORD=ci-only-store-password"
           } >> "$GITHUB_ENV"
 
       - name: Compile and verify release variant with ephemeral key
