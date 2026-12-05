@@ -81,6 +81,7 @@ try {
     events: [{ id: 'bad', kind: 'call', status: 'completed', at: Date.now(), phoneNumber: '+15551234567' }]
   }));
   await assert.rejects(() => history.listNOVAPhoneActionHistory(), /journal_schema_invalid/);
+  await fs.writeFile(historyFile, JSON.stringify({ version: 1, events: [] }));
 
   const terminalToken = await history.createNOVAPhoneActionSession({ id: 'phone-terminal-restart', kind: 'open_app' });
   await history.advanceNOVAPhoneActionSession({ token: terminalToken, status: 'failed' });
