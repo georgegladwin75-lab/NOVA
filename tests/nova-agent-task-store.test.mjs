@@ -40,6 +40,23 @@ try {
   assert.match(file, /"stage":"working"/);
   assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
 
+  const oversizedTasks = Array.from({ length: 50 }, (_, index) => ({
+    id: `large-${index}`,
+    status: 'running',
+    createdAt: 1,
+    updatedAt: 100,
+    progress: Array.from({ length: 20 }, () => ({
+      stage: 'a'.repeat(40),
+      time: 50
+    }))
+  }));
+  await assert.rejects(
+    () => persistNOVAAgentTasks(oversizedTasks),
+    /exceeds its size limit/
+  );
+  assert.equal(await fs.readFile(filePath, 'utf8'), file,
+    'an oversized snapshot must not replace the last valid snapshot');
+
   const restored = await loadNOVAAgentTasks(500);
   assert.equal(restored.length, 3);
   assert.equal(restored[0].status, 'interrupted');
