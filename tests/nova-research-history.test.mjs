@@ -5,7 +5,8 @@ import path from 'node:path';
 
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'nova-research-history-'));
 process.env.STORAGE_DIR = directory;
-const historyPath = path.join(directory, 'research-history.json');
+const historyPath = path.join(directory, 'data', 'research-history.json');
+await fs.mkdir(path.dirname(historyPath), { recursive: true });
 const legacy = [{
   id: 'legacy-search',
   timestamp: '2026-12-01T10:00:00.000Z',
