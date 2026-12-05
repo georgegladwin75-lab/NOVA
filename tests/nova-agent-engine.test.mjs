@@ -7,10 +7,12 @@ import {
 
 assert.equal(NOVA_AGENT_ENGINE_VERSION, '0.1.0');
 
-const safeArgs = normalizeNOVAToolArguments('{"query":"hello","limit":3,"filters":{"recent":true}}');
+const sourceArgs = { query: 'hello', limit: 3, filters: { recent: true } };
+const safeArgs = normalizeNOVAToolArguments(sourceArgs);
 assert.equal(safeArgs.valid, true);
-assert.deepEqual(safeArgs.args, { query: 'hello', limit: 3, filters: { recent: true } });
-assert.notEqual(safeArgs.args, JSON.parse('{"query":"hello"}'));
+assert.deepEqual(safeArgs.args, sourceArgs);
+assert.notEqual(safeArgs.args, sourceArgs);
+assert.notEqual(safeArgs.args.filters, sourceArgs.filters);
 assert.equal(normalizeNOVAToolArguments('{broken').valid, false);
 assert.equal(normalizeNOVAToolArguments('[]').valid, false);
 assert.equal(normalizeNOVAToolArguments('{"__proto__":{"polluted":true}}').valid, false);
