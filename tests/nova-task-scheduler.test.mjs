@@ -90,3 +90,20 @@ assert.deepEqual(errors, [{ message: 'expected failure', taskId: 'bad' }]);
 assert.equal(recovery.getSnapshot().active, 0);
 
 console.log('NOVA task scheduler tests passed.');
+
+const observerFailure = createNOVAAgentTaskScheduler({
+  maxConcurrent: 1,
+  onError: () => { throw new Error('observer failure'); }
+});
+let ranAfterObserverFailure = false;
+assert.equal(observerFailure.enqueue({ id: 'observer-bad' }, async () => {
+  throw new Error('task failure');
+}), true);
+assert.equal(observerFailure.enqueue({ id: 'after-observer-bad' }, async () => {
+  ranAfterObserverFailure = true;
+}), true);
+await waitFor(() => ranAfterObserverFailure);
+assert.deepEqual(observerFailure.getSnapshot(), {
+  active: 0, queued: 0, maxConcurrent: 1, maxQueued: 48
+});
+
