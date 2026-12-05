@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DATA_DIR } from './paths.js';
@@ -86,6 +87,10 @@ async function writeSnapshot(records) {
 
 export function persistNOVAAgentTasks(tasks) {
   const records = Array.from(tasks || [], toStoredRecord).slice(-MAX_TASKS);
+  const ids = new Set(records.map(record => record.id));
+  if (ids.size !== records.length) {
+    return Promise.reject(new Error('NOVA task store contains duplicate task IDs'));
+  }
   const operation = writeQueue.then(() => writeSnapshot(records));
   writeQueue = operation.catch(() => {});
   return operation;
@@ -100,18 +105,27 @@ export function persistNOVAAgentTasks(tasks) {
  */
 export async function loadNOVAAgentTasks(now = Date.now()) {
   let raw;
+  let handle;
   try {
-    const info = await fs.lstat(STORE_PATH);
-    if (!info.isFile() || info.isSymbolicLink()) {
+    // O_NOFOLLOW closes the lstat/readFile race: a symlink swapped in after
+    // a separate metadata check must never redirect the task-store read.
+    handle = await fs.open(STORE_PATH, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0));
+    const info = await handle.stat();
+    if (!info.isFile()) {
       throw new Error('NOVA task store is not a regular file');
     }
     if (info.size > MAX_STORE_BYTES) {
       throw new Error('NOVA task store exceeds its size limit');
     }
-    raw = await fs.readFile(STORE_PATH);
+    raw = await handle.readFile();
   } catch (error) {
     if (error?.code === 'ENOENT') return [];
+    if (error?.code === 'ELOOP') {
+      throw new Error('NOVA task store is not a regular file');
+    }
     throw error;
+  } finally {
+    if (handle) await handle.close().catch(() => {});
   }
   if (raw.byteLength > MAX_STORE_BYTES) {
     throw new Error('NOVA task store exceeds its size limit');
