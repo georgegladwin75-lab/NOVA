@@ -1228,8 +1228,8 @@ async function persistAgentTaskState() {
 }
 const MAX_TASKS = 50;
 const agentTaskScheduler = createNOVAAgentTaskScheduler({
-  maxConcurrent: 2,
-  maxQueued: 48,
+  maxConcurrent: 1,
+  maxQueued: 49,
   onError: async (error, task) => {
     console.error('[NOVA task scheduler] Unhandled task error:', error?.message || error);
     if (!task || isTerminalNOVAAgentTask(task)) return;
