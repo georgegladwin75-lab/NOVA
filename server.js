@@ -1212,6 +1212,17 @@ const dailyWeather = {
 // ---------- Background agent task manager ----------
 const restoredAgentTasks = await loadNOVAAgentTasks();
 const agentTasks = new Map(restoredAgentTasks.map(task => [task.id, task]));
+// Persist the recovery barrier before accepting new work. A later restart must
+// never mistake pre-restart queued/running work for work eligible to resume.
+if (restoredAgentTasks.some(task => task.status === 'interrupted')) {
+  try {
+    await persistNOVAAgentTasks(restoredAgentTasks);
+  } catch (error) {
+    // The in-memory state remains interrupted (never resumable). Report the
+    // durability issue without replaying any task or side effect.
+    console.error('[NOVA task store] Could not persist restart recovery markers:', error.message);
+  }
+}
 const TASK_TTL = 30 * 60 * 1000;
 
 function touchAgentTask(task) {
