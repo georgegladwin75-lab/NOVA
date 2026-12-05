@@ -28,7 +28,11 @@ export function cancelNOVAAgentTask(task, auth) {
   return { statusCode: 200, body: { taskId: task.id, status: task.status } };
 }
 
-const TERMINAL_TASK_STATES = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'expired']);
+export const TERMINAL_NOVA_TASK_STATES = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'expired']);
+
+export function isTerminalNOVAAgentTask(task) {
+  return Boolean(task && TERMINAL_NOVA_TASK_STATES.has(task.status));
+}
 
 /**
  * Active work must not disappear merely because its last progress update is old.
@@ -37,7 +41,7 @@ const TERMINAL_TASK_STATES = new Set(['completed', 'failed', 'cancelled', 'inter
 export function shouldExpireNOVAAgentTask(task, now = Date.now(), ttlMs = 30 * 60 * 1000) {
   return Boolean(
     task &&
-    TERMINAL_TASK_STATES.has(task.status) &&
+    isTerminalNOVAAgentTask(task) &&
     Number.isFinite(task.updatedAt) &&
     Number.isFinite(now) &&
     Number.isFinite(ttlMs) &&
