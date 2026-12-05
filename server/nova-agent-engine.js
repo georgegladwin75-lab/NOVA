@@ -11,6 +11,80 @@ export const NOVA_MAX_PLAN_STEPS = 8;
 export const NOVA_MAX_STEP_RETRIES = 2;
 
 const TERMINAL = new Set(['succeeded', 'failed', 'blocked']);
+export const NOVA_MAX_TOOL_ARGUMENT_BYTES = 64 * 1024;
+export const NOVA_MAX_TOOL_ARGUMENT_DEPTH = 12;
+export const NOVA_MAX_TOOL_ARGUMENT_NODES = 2000;
+const UNSAFE_ARGUMENT_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+
+export function normalizeNOVAToolArguments(rawArgs) {
+  let source = rawArgs;
+  if (typeof rawArgs === 'string') {
+    if (Buffer.byteLength(rawArgs, 'utf8') > NOVA_MAX_TOOL_ARGUMENT_BYTES) {
+      return { valid: false, args: {}, reason: 'Tool arguments exceed the size limit' };
+    }
+    try { source = JSON.parse(rawArgs || '{}'); }
+    catch { return { valid: false, args: {}, reason: 'Tool arguments are not valid JSON' }; }
+  } else {
+    try {
+      const encoded = JSON.stringify(rawArgs);
+      if (typeof encoded !== 'string' || Buffer.byteLength(encoded, 'utf8') > NOVA_MAX_TOOL_ARGUMENT_BYTES) {
+        return { valid: false, args: {}, reason: 'Tool arguments exceed the size limit' };
+      }
+    } catch {
+      return { valid: false, args: {}, reason: 'Tool arguments must be serializable data' };
+    }
+  }
+
+  if (!source || typeof source !== 'object' || Array.isArray(source)) {
+    return { valid: false, args: {}, reason: 'Tool arguments must be a JSON object' };
+  }
+
+  let nodes = 0;
+  const ancestors = new WeakSet();
+  function copy(value, depth) {
+    nodes += 1;
+    if (nodes > NOVA_MAX_TOOL_ARGUMENT_NODES) throw new Error('Tool arguments contain too many values');
+    if (depth > NOVA_MAX_TOOL_ARGUMENT_DEPTH) throw new Error('Tool arguments are nested too deeply');
+    if (value === null || typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      if (value.length > 32768) throw new Error('Tool argument string exceeds the size limit');
+      return value;
+    }
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value)) throw new Error('Tool arguments contain a non-finite number');
+      return value;
+    }
+    if (typeof value !== 'object') throw new Error('Tool arguments contain an unsupported value');
+    if (ancestors.has(value)) throw new Error('Tool arguments contain a circular reference');
+    ancestors.add(value);
+    try {
+      if (Array.isArray(value)) {
+        if (value.length > 500) throw new Error('Tool argument array exceeds the size limit');
+        return value.map(item => copy(item, depth + 1));
+      }
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new Error('Tool arguments must contain plain objects only');
+      }
+      const result = {};
+      const entries = Object.entries(value);
+      for (const [key, item] of entries) {
+        if (UNSAFE_ARGUMENT_KEYS.has(key)) throw new Error('Tool arguments contain an unsafe property name');
+        if (key.length > 256) throw new Error('Tool argument property name exceeds the size limit');
+        result[key] = copy(item, depth + 1);
+      }
+      return result;
+    } finally {
+      ancestors.delete(value);
+    }
+  }
+
+  try {
+    return { valid: true, args: copy(source, 0), reason: '' };
+  } catch (error) {
+    return { valid: false, args: {}, reason: String(error.message || 'Invalid tool arguments').slice(0, 160) };
+  }
+}
 
 export function createNOVAExecutionPlan({
   goal = '',
@@ -31,21 +105,17 @@ export function createNOVAExecutionPlan({
 
     const toolName = String(call?.function?.name || '').trim();
     const rawArgs = call?.function?.arguments;
-    let args = {};
-    if (typeof rawArgs === 'string') {
-      try { args = JSON.parse(rawArgs || '{}'); }
-      catch { args = null; }
-    } else if (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) {
-      args = rawArgs;
-    }
+    const normalized = normalizeNOVAToolArguments(
+      rawArgs === undefined || rawArgs === null ? '{}' : rawArgs
+    );
+    const args = normalized.args;
 
     const registeredTool = registered.has(toolName);
     const policy = classifyNOVAAction(toolName);
-    const validArgs = Boolean(args && typeof args === 'object' && !Array.isArray(args));
     const blockedReason = !registeredTool
       ? 'Tool is not registered'
-      : !validArgs
-        ? 'Tool arguments are not valid JSON object data'
+      : !normalized.valid
+        ? normalized.reason
         : !policy.allowedWithoutApproval
           ? 'Tool requires explicit approval or has not been reviewed'
           : '';
