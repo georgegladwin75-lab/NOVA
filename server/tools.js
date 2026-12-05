@@ -17,6 +17,7 @@ import ExcelJS from 'exceljs';
 import pptxgenjs from 'pptxgenjs';
 import { fileURLToPath } from 'node:url';
 import { createNOVAActionApproval } from './nova-action-approval.js';
+import { recoverNOVADraftRecords } from './nova-draft-recovery.js';
 
 export { FILES_DIR };
 const env = process.env;
@@ -31,22 +32,16 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const pendingReady = (async () => {
   const saved = await readPersistentJson('pending-drafts.json', {});
-  const now = Date.now();
+  const recovered = recoverNOVADraftRecords(saved);
+  for (const [id, draft] of Object.entries(recovered.records)) {
+    pending.set(id, draft);
+  }
 
-  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-    for (const [id, draft] of Object.entries(saved)) {
-      if (
-        draft &&
-        draft.state === 'pending' &&
-        ['email', 'sms', 'whatsapp'].includes(draft.kind) &&
-        typeof draft.to === 'string' &&
-        typeof draft.body === 'string' &&
-        Number.isFinite(draft.expires) &&
-        draft.expires > now
-      ) {
-        pending.set(id, draft);
-      }
-    }
+  if (recovered.recoveredInterrupted > 0) {
+    console.warn(`[NOVA] Recovered ${recovered.recoveredInterrupted} interrupted draft(s). They will not be retried automatically.`);
+  }
+  if (recovered.discarded > 0) {
+    console.warn(`[NOVA] Discarded ${recovered.discarded} invalid draft record(s) during recovery.`);
   }
 
   await writePersistentJson(
