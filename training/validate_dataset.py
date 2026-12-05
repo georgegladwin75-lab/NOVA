@@ -10,14 +10,17 @@ from pathlib import Path
 
 ALLOWED_ROLES = {"system", "user", "assistant"}
 REQUIRED_CHECKS = {"factuality", "safety", "duplicates", "contamination"}
+MAX_DATASET_BYTES = 50 * 1024 * 1024
+MAX_LINE_BYTES = 1024 * 1024
+MAX_RECORDS = 100_000
 
 
 def valid_timestamp(value):
     if not isinstance(value, str) or not value.strip():
         return False
     try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return True
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.tzinfo is not None and parsed.utcoffset() is not None
     except ValueError:
         return False
 
@@ -54,6 +57,15 @@ def validate_record(record, line_number, seen_ids):
         for field in ("source_url", "license", "attribution"):
             if not isinstance(record.get(field), str) or not record[field].strip():
                 errors.append(f"public_licensed records require {field}")
+        source_url = record.get("source_url")
+        if isinstance(source_url, str) and source_url.strip():
+            try:
+                from urllib.parse import urlparse
+                parsed_url = urlparse(source_url)
+                if parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username or parsed_url.password:
+                    errors.append("source_url must be a public HTTPS URL without embedded credentials")
+            except ValueError:
+                errors.append("source_url must be a valid public HTTPS URL")
         if record.get("license_reviewed") is not True:
             errors.append("license_reviewed must be true after human license review")
 
@@ -96,6 +108,13 @@ def main():
     if not args.jsonl.is_file():
         print(f"ERROR: file not found: {args.jsonl}", file=sys.stderr)
         return 2
+    try:
+        if args.jsonl.stat().st_size > MAX_DATASET_BYTES:
+            print("ERROR: dataset exceeds the 50 MiB validation limit", file=sys.stderr)
+            return 2
+    except OSError as exc:
+        print(f"ERROR: cannot inspect dataset: {exc}", file=sys.stderr)
+        return 2
 
     seen_ids = set()
     errors = []
@@ -104,8 +123,14 @@ def main():
 
     with args.jsonl.open("r", encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, 1):
+            if len(line.encode("utf-8")) > MAX_LINE_BYTES:
+                errors.append(f"line {line_number}: record exceeds the 1 MiB line limit")
+                continue
             if not line.strip():
                 continue
+            if line_number > MAX_RECORDS:
+                errors.append(f"line {line_number}: dataset exceeds the {MAX_RECORDS} line limit")
+                break
             try:
                 record = json.loads(line)
             except json.JSONDecodeError as exc:
