@@ -1766,6 +1766,9 @@ app.post('/api/sentinel/repairs/:id/rollback', requireSelfRepair, async (req, re
 });
 
 app.post('/api/phone-action/authorize', async (req, res) => {
+  if (req.auth?.kind !== 'master') {
+    return res.status(403).json({ error: 'Only the master device can authorize phone actions.' })
+  }
   try {
     const { id, kind, params, approvalToken } = req.body || {}
     if (typeof id !== 'string' || typeof kind !== 'string' ||
