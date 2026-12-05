@@ -118,11 +118,37 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon -PVERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
 
-      - name: Verify APK exists and is non-empty
+      - name: Verify debug APK signature and alignment
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          sha256sum "$APK"
           ls -lh "$APK"
+
+      - name: Generate ephemeral CI-only release signing key
+        run: |
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/nova-ci-release.jks" \
+            -storepass ci-only-store-password -keypass ci-only-key-password \
+            -alias nova-ci -dname "CN=NOVA CI Only" -keyalg RSA -keysize 2048 -validity 2
+          chmod 600 "$RUNNER_TEMP/nova-ci-release.jks"
+          {
+            echo "NOVA_KEYSTORE_PATH=$RUNNER_TEMP/nova-ci-release.jks"
+            echo "NOVA_KEYSTORE_PASSWORD=ci-only-store-password"
+            echo "NOVA_KEY_ALIAS=nova-ci"
+            echo "NOVA_KEY_PASSWORD=ci-only-key-password"
+          } >> "$GITHUB_ENV"
+
+      - name: Compile and verify release variant with ephemeral key
+        working-directory: android
+        run: |
+          ./gradlew assembleRelease --no-daemon -PVERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          sha256sum "$APK"
 
       - name: Upload CI debug APK
         uses: actions/upload-artifact@v4
