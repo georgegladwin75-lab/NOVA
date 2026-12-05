@@ -4,8 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'nova-draft-history-'));
-process.env.NOVA_DATA_DIR = directory;
-process.env.DATA_DIR = directory;
+process.env.STORAGE_DIR = directory;
 const { recordNOVADraftAction, listNOVADraftActionHistory } =
   await import('../server/nova-draft-history.js');
 
