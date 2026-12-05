@@ -23,5 +23,7 @@ for (const secret of ['NOVA_KEYSTORE_BASE64', 'NOVA_KEYSTORE_PASSWORD', 'NOVA_KE
   assert.ok(releaseWorkflow.includes(secret), 'release workflow must consume ' + secret);
 }
 assert.match(releaseWorkflow, /backend_url:[\s\S]*?required: true/);
+assert.match(releaseWorkflow, /\/api\/status/);
+assert.match(releaseWorkflow, /body\?\.online !== true/);
 assert.match(releaseWorkflow, /npm audit --audit-level=low/);
 console.log('NOVA Android privacy and production release-gate tests passed.');
