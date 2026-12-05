@@ -57,9 +57,7 @@ export function recoverNOVADraftRecords(saved, now = Date.now()) {
     }
 
     if (TERMINAL_STATES.has(original.state)) {
-      records[id] = original.state === 'interrupted'
-        ? { ...original, approvalToken: undefined }
-        : original;
+      records[id] = { ...original, approvalToken: undefined };
       continue;
     }
 
