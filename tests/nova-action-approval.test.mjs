@@ -92,6 +92,16 @@ try {
     stepId: 'phone-alarm-1', toolName: 'phone_action', args: phoneAction
   })).reason, 'approval-already-used');
 
+  // Duplicate module instances must share one atomic in-process consumption queue.
+  const concurrentToken = approval.createNOVAActionApproval({ ...action, stepId: 'concurrent-one-time' });
+  const concurrentExpected = { ...action, stepId: 'concurrent-one-time', now: 1_000_005 };
+  const concurrentResults = await Promise.all([
+    approval.consumeNOVAActionApproval(concurrentToken, concurrentExpected),
+    restarted.consumeNOVAActionApproval(concurrentToken, concurrentExpected)
+  ]);
+  assert.equal(concurrentResults.filter(result => result.consumed === true).length, 1);
+  assert.equal(concurrentResults.filter(result => result.reason === 'approval-already-used').length, 1);
+
   const corruptToken = approval.createNOVAActionApproval({ ...action, stepId: 'corrupt-store' });
   await fs.writeFile(process.env.NOVA_APPROVAL_RECEIPTS_PATH, '{broken json');
   assert.equal((await approval.consumeNOVAActionApproval(corruptToken, {
