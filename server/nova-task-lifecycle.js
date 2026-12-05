@@ -5,7 +5,7 @@ export function cancelNOVAAgentTask(task, auth) {
   if (!task) {
     return { statusCode: 404, body: { error: 'Task not found or expired.' } };
   }
-  if (['completed', 'failed', 'cancelled'].includes(task.status)) {
+  if (isTerminalNOVAAgentTask(task)) {
     return {
       statusCode: 409,
       body: { error: 'This task is already finished.', status: task.status }
