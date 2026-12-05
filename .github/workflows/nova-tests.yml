@@ -1,4 +1,5 @@
 name: NOVA Automated Tests
+# Trigger a fresh full test run for the successful Android candidate commit.
 
 on:
   pull_request:
