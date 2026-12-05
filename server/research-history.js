@@ -56,7 +56,7 @@ function validEvent(event) {
 
   if (event.type === 'fetch' && event.status === 'failed') {
     return exactKeys(event, ['id', 'timestamp', 'type', 'status', 'url', 'error']) &&
-      validUrl(event.url) && boundedString(event.error, 500, { empty: false });
+      boundedString(event.url, 2000) && boundedString(event.error, 500, { empty: false });
   }
 
   if (event.type === 'fetch' && event.status === 'success') {
