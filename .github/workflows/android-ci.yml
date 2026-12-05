@@ -4,6 +4,13 @@ name: NOVA Android Debug Build
 # do not waste runner time or produce misleading "latest" install artifacts.
 on:
   workflow_dispatch:
+  # One deliberate candidate build is triggered when this workflow is enabled
+  # on the implementation branch; subsequent builds remain manual.
+  push:
+    branches:
+      - feature/zero-paid-token-ollama
+    paths:
+      - .github/workflows/android-ci.yml
 
 permissions:
   contents: read
