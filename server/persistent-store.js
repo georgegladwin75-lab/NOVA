@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { constants } from 'node:fs';
 import { DATA_DIR } from './paths.js';
 import {
   readNOVAJsonFile,
