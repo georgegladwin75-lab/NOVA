@@ -6,6 +6,7 @@ const network = await readFile(new URL('../android/app/src/main/res/xml/network_
 const gradle = await readFile(new URL('../android/app/build.gradle', import.meta.url), 'utf8');
 const modelPlugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaModelStorePlugin.java', import.meta.url), 'utf8');
 const modelTypes = await readFile(new URL('../src/services/onDeviceModels.ts', import.meta.url), 'utf8');
+const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const releaseWorkflow = await readFile(new URL('../.github/workflows/android-release.yml', import.meta.url), 'utf8');
 
 assert.match(manifest, /android:allowBackup="false"/);
@@ -23,6 +24,11 @@ assert.match(modelPlugin, /RECOMMENDED_MODEL_REVISION[\s\S]*?dd26da440ef0330c479
 assert.match(modelPlugin, /RECOMMENDED_MODEL_SHA256[\s\S]*?6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e/);
 assert.match(modelPlugin, /RECOMMENDED_MODEL_SHA256\.equalsIgnoreCase\(actualSha256\)/);
 assert.match(modelPlugin, /publisherSignatureVerified\", false/);
+assert.match(modelPlugin, /file\\.getName\\(\\) \\+ \\\"\\.sha256\\\"/);
+assert.match(modelPlugin, /file\\.getName\\(\\) \\+ \\\"\\.source\\\"/);
+assert.match(modelPlugin, /id \\+ \\\"\\.sourceChecksumVerified\\\"/);
+assert.match(app, /Source checksum: verified against pinned Hugging Face metadata/);
+assert.doesNotMatch(app, /publisher checksum was not verified/);
 assert.match(modelTypes, /revision\?: string/);
 assert.match(modelTypes, /sourceChecksumVerified\?: boolean/);
 assert.match(modelTypes, /publisherSignatureVerified\?: boolean/);
