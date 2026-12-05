@@ -4,9 +4,9 @@
  * Append-only events make corrections/revocations auditable. This is local server
  * storage, not encrypted cloud sync and not model-training data.
  */
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { readNOVAJsonFile, writeNOVAJsonFile, serializeNOVAFileWrite } from './nova-journal-store.js';
 import { DATA_DIR } from './paths.js';
 
 const STORE_PATH = path.resolve(process.env.NOVA_REVIEW_STORE_PATH || path.join(DATA_DIR, 'nova-reviewed-knowledge.json'));
@@ -15,7 +15,6 @@ const MAX_EVENTS = 5000;
 const MAX_CLAIM = 500;
 const MAX_RATIONALE = 800;
 const MAX_REVIEWER = 100;
-let writeQueue = Promise.resolve();
 
 function validSource(value) {
   try {
@@ -64,43 +63,31 @@ function validStoredEvent(event) {
 }
 
 async function readJournal() {
-  try {
-    const stat = await fs.stat(STORE_PATH);
-    if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error('review_store_size_or_type_invalid');
-    const parsed = JSON.parse(await fs.readFile(STORE_PATH, 'utf8'));
-    if (parsed.version !== 1 || !Array.isArray(parsed.events) || parsed.events.length > MAX_EVENTS ||
-        !parsed.events.every(validStoredEvent)) {
-      throw new Error('review_store_schema_invalid');
-    }
-    return parsed;
-  } catch (error) {
-    if (error.code === 'ENOENT') return { version: 1, events: [] };
-    throw error;
-  }
+  return readNOVAJsonFile(STORE_PATH, {
+    maxBytes: MAX_BYTES,
+    emptyValue: () => ({ version: 1, events: [] }),
+    validate: parsed => parsed?.version === 1 &&
+      Array.isArray(parsed.events) &&
+      parsed.events.length <= MAX_EVENTS &&
+      parsed.events.every(validStoredEvent)
+  });
 }
 
 async function writeJournal(journal) {
-  const payload = JSON.stringify(journal, null, 2);
-  if (Buffer.byteLength(payload, 'utf8') > MAX_BYTES || journal.events.length > MAX_EVENTS) {
+  if (journal.events.length > MAX_EVENTS) {
     const error = new Error('review_store_limit_reached');
     error.status = 507;
     throw error;
   }
-  await fs.mkdir(path.dirname(STORE_PATH), { recursive: true });
-  const temp = STORE_PATH + '.' + process.pid + '.' + crypto.randomUUID() + '.tmp';
   try {
-    await fs.writeFile(temp, payload, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-    await fs.rename(temp, STORE_PATH);
+    await writeNOVAJsonFile(STORE_PATH, journal, MAX_BYTES);
   } catch (error) {
-    await fs.rm(temp, { force: true }).catch(() => {});
+    if (error.message === 'journal_size_limit_exceeded') {
+      error.message = 'review_store_limit_reached';
+      error.status = 507;
+    }
     throw error;
   }
-}
-
-function enqueue(operation) {
-  const next = writeQueue.then(operation, operation);
-  writeQueue = next.catch(() => {});
-  return next;
 }
 
 function activeFrom(events) {
@@ -132,7 +119,7 @@ function buildReview(input) {
 
 export async function appendNOVAReviewedKnowledge(input) {
   const review = buildReview(input);
-  return enqueue(async () => {
+  return serializeNOVAFileWrite(STORE_PATH, async () => {
     const journal = await readJournal();
     journal.events.push({ type: 'review', recordedAt: new Date().toISOString(), review });
     await writeJournal(journal);
@@ -152,7 +139,7 @@ export async function correctNOVAReviewedKnowledge(reviewId, input) {
     error.status = 400;
     throw error;
   }
-  return enqueue(async () => {
+  return serializeNOVAFileWrite(STORE_PATH, async () => {
     const journal = await readJournal();
     const original = activeFrom(journal.events).find(item => item.reviewId === id);
     if (!original) {
@@ -187,7 +174,7 @@ export async function revokeNOVAReviewedKnowledge(reviewId, actor) {
     error.status = 400;
     throw error;
   }
-  return enqueue(async () => {
+  return serializeNOVAFileWrite(STORE_PATH, async () => {
     const journal = await readJournal();
     const active = activeFrom(journal.events);
     if (!active.some(item => item.reviewId === id)) {
