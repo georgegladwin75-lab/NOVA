@@ -133,7 +133,7 @@ public class NovaInferencePlugin extends Plugin {
             return;
         }
         if (maxTokens < 1 || maxTokens > MAX_OUTPUT_TOKENS) {
-            call.reject("Output limit must be between 1 and 512 tokens.");
+            call.reject("Output limit must be between 1 and 256 tokens.");
             return;
         }
         int thermalStatus = getThermalStatus();
