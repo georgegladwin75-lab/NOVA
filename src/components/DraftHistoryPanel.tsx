@@ -11,7 +11,7 @@ type DraftHistoryEvent = {
 type PhoneHistoryEvent = {
   id: string
   kind: 'alarm' | 'timer' | 'calendar_event' | 'open_app' | 'call'
-  status: 'approved' | 'started' | 'completed' | 'failed' | 'handoff_ready'
+  status: 'approved' | 'started' | 'completed' | 'failed' | 'handoff_ready' | 'interrupted'
   at: number
 }
 
@@ -65,7 +65,7 @@ export default function DraftHistoryPanel() {
       {timeline.map(event => {
         const status = event.category === 'message'
           ? ({ started: 'STARTED', sent: 'SENT', handoff_ready: 'HANDOFF READY · NOT SENT', failed: 'FAILED', interrupted: 'OUTCOME UNKNOWN' } as const)[event.status]
-          : ({ approved: 'APPROVED', started: 'STARTED', completed: 'COMPLETED', failed: 'FAILED', handoff_ready: 'HANDOFF READY' } as const)[event.status]
+          : ({ approved: 'APPROVED', started: 'STARTED', completed: 'COMPLETED', failed: 'FAILED', handoff_ready: 'HANDOFF READY', interrupted: 'OUTCOME UNKNOWN · NOT RETRIED' } as const)[event.status]
         return (
           <article className="activity-item" key={`${event.category}-${event.id}-${event.status}-${event.at}`}>
             <strong>{status} · {event.kind.replace('_', ' ').toUpperCase()}</strong>
