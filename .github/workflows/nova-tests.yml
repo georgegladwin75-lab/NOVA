@@ -20,6 +20,11 @@ on:
       - tests/nova-phone-action-history.test.mjs
       - tests/nova-research-history.test.mjs
       - tests/nova-persistent-store.test.mjs
+      - server/nova-evaluation.js
+      - tests/nova-evaluation.test.mjs
+      - package-lock.json
+      - server/package-lock.json
+      - server/package.json
   workflow_dispatch:
 
 permissions:
