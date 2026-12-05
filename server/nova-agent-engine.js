@@ -178,3 +178,25 @@ export function transitionNOVAPlanStep(plan, stepId, nextStatus, detail = '') {
 export function canRetryNOVAPlanStep(step) {
   return Boolean(step && step.status === 'failed' && step.attempts < NOVA_MAX_STEP_RETRIES);
 }
+
+/**
+ * Re-queue a failed step when its bounded retry budget allows it.
+ * This changes plan state only; the caller remains responsible for executing
+ * the step again through the normal tool-policy and approval checks.
+ */
+export function retryNOVAPlanStep(plan, stepId) {
+  if (!plan || !Array.isArray(plan.steps)) throw new TypeError('A valid plan is required');
+  const index = plan.steps.findIndex(step => step.id === stepId);
+  if (index < 0) throw new Error('Plan step not found');
+  const current = plan.steps[index];
+  if (!canRetryNOVAPlanStep(current)) {
+    throw new Error('Plan step is not eligible for retry');
+  }
+
+  const steps = plan.steps.map((step, i) => i === index ? {
+    ...step,
+    status: 'pending',
+    detail: 'Retry queued after a failed attempt'
+  } : step);
+  return { ...plan, steps, status: 'planned' };
+}
