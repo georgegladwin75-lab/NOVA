@@ -1,12 +1,20 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { DATA_DIR } from './paths.js';
 import { normalizeNOVAToolArguments } from './nova-agent-engine.js';
 
 const TOKEN_VERSION = 1;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const MAX_TTL_MS = 15 * 60 * 1000;
 const PROCESS_SECRET = randomBytes(32);
-const consumedNonces = new Set();
-const MAX_CONSUMED_NONCES = 10000;
+const MAX_RECEIPTS = 10000;
+const MAX_RECEIPT_BYTES = 1024 * 1024;
+const RECEIPT_PATH = path.resolve(
+  process.env.NOVA_APPROVAL_RECEIPTS_PATH ||
+  path.join(DATA_DIR, 'nova-action-approval-receipts.json')
+);
+let receiptQueue = Promise.resolve();
 
 function secretBytes(secret) {
   const value = secret ?? process.env.NOVA_APPROVAL_SECRET;
@@ -34,6 +42,55 @@ function actionDigest(toolName, args) {
 
 function sign(payload, secret) {
   return createHmac('sha256', secret).update(payload).digest();
+}
+
+function validReceiptStore(value) {
+  return value?.version === 1 && Array.isArray(value.receipts) &&
+    value.receipts.length <= MAX_RECEIPTS &&
+    value.receipts.every(item =>
+      item && typeof item.nonce === 'string' && /^[0-9a-f]{32}$/.test(item.nonce) &&
+      Number.isSafeInteger(item.expiresAt) && item.expiresAt >= 0 &&
+      Number.isSafeInteger(item.consumedAt) && item.consumedAt >= 0
+    );
+}
+
+async function readReceipts() {
+  try {
+    const stat = await fs.stat(RECEIPT_PATH);
+    if (!stat.isFile() || stat.size > MAX_RECEIPT_BYTES) {
+      throw new Error('approval_receipt_store_size_or_type_invalid');
+    }
+    const parsed = JSON.parse(await fs.readFile(RECEIPT_PATH, 'utf8'));
+    if (!validReceiptStore(parsed)) throw new Error('approval_receipt_store_schema_invalid');
+    return parsed;
+  } catch (error) {
+    if (error.code === 'ENOENT') return { version: 1, receipts: [] };
+    throw error;
+  }
+}
+
+async function writeReceipts(store) {
+  const payload = JSON.stringify(store);
+  if (Buffer.byteLength(payload, 'utf8') > MAX_RECEIPT_BYTES ||
+      store.receipts.length > MAX_RECEIPTS) {
+    throw new Error('approval_receipt_store_limit_reached');
+  }
+  await fs.mkdir(path.dirname(RECEIPT_PATH), { recursive: true, mode: 0o700 });
+  const temp = RECEIPT_PATH + '.' + process.pid + '.' + randomBytes(8).toString('hex') + '.tmp';
+  try {
+    await fs.writeFile(temp, payload, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    await fs.rename(temp, RECEIPT_PATH);
+    await fs.chmod(RECEIPT_PATH, 0o600);
+  } catch (error) {
+    await fs.rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+function serializeReceiptWrite(operation) {
+  const next = receiptQueue.then(operation, operation);
+  receiptQueue = next.catch(() => {});
+  return next;
 }
 
 /**
@@ -68,7 +125,7 @@ export function createNOVAActionApproval({
   return encoded + '.' + signature;
 }
 
-/** Returns a verified binding only when the supplied action is byte-for-byte equivalent after safe normalization. */
+/** Returns a verified binding only when the supplied action is equivalent after safe normalization. */
 export function verifyNOVAActionApproval(token, {
   stepId, toolName, args, now = Date.now(), secret
 } = {}) {
@@ -82,7 +139,14 @@ export function verifyNOVAActionApproval(token, {
       return { valid: false, reason: 'invalid-signature' };
     }
     const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    if (payload?.v !== TOKEN_VERSION || typeof payload.nonce !== 'string') {
+    if (payload?.v !== TOKEN_VERSION || typeof payload.nonce !== 'string' ||
+        !/^[0-9a-f]{32}$/.test(payload.nonce) ||
+        !Number.isSafeInteger(payload.issuedAt) ||
+        !Number.isSafeInteger(payload.expiresAt) ||
+        payload.expiresAt <= payload.issuedAt ||
+        payload.expiresAt - payload.issuedAt > MAX_TTL_MS ||
+        typeof payload.actionDigest !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(payload.actionDigest)) {
       return { valid: false, reason: 'invalid-payload' };
     }
     if (!Number.isSafeInteger(now) || now < payload.issuedAt || now >= payload.expiresAt) {
@@ -110,17 +174,33 @@ export function verifyNOVAActionApproval(token, {
 }
 
 /**
- * In-process one-time consumption. A production/multi-instance deployment
- * must replace this volatile set with an atomic durable receipt store.
+ * Durable one-time consumption for a single server process. The receipt is
+ * persisted before success is returned. Corrupt/unwritable storage fails closed.
+ * The serialized queue is not a cross-process or distributed lock.
  */
-export function consumeNOVAActionApproval(token, expected) {
+export async function consumeNOVAActionApproval(token, expected) {
   const checked = verifyNOVAActionApproval(token, expected);
   if (!checked.valid) return checked;
-  const { nonce } = checked.binding;
-  if (consumedNonces.has(nonce)) return { valid: false, reason: 'approval-already-used' };
-  if (consumedNonces.size >= MAX_CONSUMED_NONCES) {
-    return { valid: false, reason: 'approval-receipt-capacity-reached' };
-  }
-  consumedNonces.add(nonce);
-  return { ...checked, consumed: true };
+  return serializeReceiptWrite(async () => {
+    try {
+      const now = expected?.now ?? Date.now();
+      const store = await readReceipts();
+      store.receipts = store.receipts.filter(item => item.expiresAt > now);
+      if (store.receipts.some(item => item.nonce === checked.binding.nonce)) {
+        return { valid: false, reason: 'approval-already-used' };
+      }
+      if (store.receipts.length >= MAX_RECEIPTS) {
+        return { valid: false, reason: 'approval-receipt-capacity-reached' };
+      }
+      store.receipts.push({
+        nonce: checked.binding.nonce,
+        expiresAt: checked.binding.expiresAt,
+        consumedAt: now
+      });
+      await writeReceipts(store);
+      return { ...checked, consumed: true };
+    } catch {
+      return { valid: false, reason: 'approval-receipt-store-unavailable' };
+    }
+  });
 }
