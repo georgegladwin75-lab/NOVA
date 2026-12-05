@@ -1,0 +1,165 @@
+name: NOVA Android Debug Build
+
+# APK builds are deliberately manual so intermediate implementation commits
+# do not waste runner time or produce misleading "latest" install artifacts.
+on:
+  workflow_dispatch:
+  # One deliberate candidate build is triggered when this workflow is enabled
+  # on the implementation branch; subsequent builds remain manual.
+  push:
+    branches:
+      - feature/zero-paid-token-ollama
+    paths:
+      - .github/workflows/android-ci.yml
+      - android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java
+      - android/app/src/main/java/com/nova/assistant/NovaModelStorePlugin.java
+      - android/app/src/main/AndroidManifest.xml
+      - android/app/build.gradle
+      - src/services/onDeviceModels.ts
+      - src/App.tsx
+      - package-lock.json
+      - server/package-lock.json
+      - server/persistent-store.js
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.31.6"
+
+      - name: Checkout pinned llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 1579b02545274244eb159d204218d8dfab37baf0
+          path: third_party/llama.cpp
+          persist-credentials: false
+
+      - name: Build and stage Android native runtime
+        working-directory: third_party/llama.cpp
+        run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          cmake -S . -B build-nova-android \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DBUILD_SHARED_LIBS=ON \
+            -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=OFF \
+            -DGGML_LLAMAFILE=OFF \
+            -DGGML_CPU_KLEIDIAI=OFF \
+            -DGGML_BACKEND_DL=OFF \
+            -DLLAMA_OPENSSL=OFF \
+            -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_BUILD_APP=OFF \
+            -DLLAMA_BUILD_MTMD=OFF \
+            -DLLAMA_TOOLS_INSTALL=OFF
+          cmake --build build-nova-android --config Release --target llama --parallel 2
+          cmake --install build-nova-android --prefix "$RUNNER_TEMP/nova-llama-install"
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/cpp/include"
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses"
+          cp "$RUNNER_TEMP/nova-llama-install/lib/"*.so "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/"
+          cp "$RUNNER_TEMP/nova-llama-install/include/"*.h "$GITHUB_WORKSPACE/android/app/src/main/cpp/include/"
+          cp LICENSE "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses/LLAMA_CPP_LICENSE"
+          test -s "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libllama.so"
+          test -s "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libggml-cpu.so"
+          test -s "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libggml.so"
+          test -s "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libggml-base.so"
+          test -s "$GITHUB_WORKSPACE/android/app/src/main/cpp/include/llama.h"
+          sha256sum "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/"*.so
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web application
+        env:
+          # Compile-time placeholder only. This artifact is not a configured release.
+          VITE_API_BASE_URL: https://ci.invalid
+        run: npm run build
+
+      - name: Sync Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PVERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
+
+      - name: Verify debug APK signature and alignment
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          sha256sum "$APK"
+          ls -lh "$APK"
+
+
+      - name: Generate ephemeral CI-only release signing key
+        run: |
+          keytool -genkeypair -noprompt -storetype JKS -keystore "$RUNNER_TEMP/nova-ci-release.jks" \
+            -storepass ci-only-store-password -keypass ci-only-store-password \
+            -alias nova-ci -dname "CN=NOVA CI Only" -keyalg RSA -keysize 2048 -validity 2
+          keytool -list -keystore "$RUNNER_TEMP/nova-ci-release.jks" \
+            -storetype JKS -storepass ci-only-store-password -alias nova-ci
+          chmod 600 "$RUNNER_TEMP/nova-ci-release.jks"
+          {
+            echo "NOVA_KEYSTORE_PATH=$RUNNER_TEMP/nova-ci-release.jks"
+            echo "NOVA_KEYSTORE_PASSWORD=ci-only-store-password"
+            echo "NOVA_KEY_ALIAS=nova-ci"
+            echo "NOVA_KEY_PASSWORD=ci-only-store-password"
+          } >> "$GITHUB_ENV"
+
+      - name: Compile and verify release variant with ephemeral key
+        working-directory: android
+        run: |
+          ./gradlew assembleRelease --no-daemon -PVERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          sha256sum "$APK"
+
+      - name: Upload CI debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-debug-APK-CI-only
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
