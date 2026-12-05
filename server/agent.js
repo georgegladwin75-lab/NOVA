@@ -448,7 +448,7 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
           provider === preferredProvider ? messages : handoffMessages;
         res = await requestProvider(provider, config, providerMessages, tools, maxTokens, signal);
       } catch (e) {
-        if (signal?.aborted || e?.name === 'AbortError') throw e;
+        if (signal?.aborted) throw e;
         await recordSentinelError({
           source: 'provider',
           operation: provider + ':connection',
