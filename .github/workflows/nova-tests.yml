@@ -4,6 +4,12 @@ on:
   pull_request:
     branches:
       - "**"
+  # Run the complete suite once when this workflow is enabled on the implementation branch.
+  push:
+    branches:
+      - feature/zero-paid-token-ollama
+    paths:
+      - .github/workflows/nova-tests.yml
   workflow_dispatch:
 
 permissions:
