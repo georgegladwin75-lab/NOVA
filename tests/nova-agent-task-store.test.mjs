@@ -57,6 +57,16 @@ try {
   assert.equal(await fs.readFile(filePath, 'utf8'), file,
     'an oversized snapshot must not replace the last valid snapshot');
 
+  // A rejected write must not poison the serialized queue; a later valid
+  // snapshot should still be accepted and become the new durable state.
+  await persistNOVAAgentTasks([{
+    id: 'after-failed-write', status: 'queued', createdAt: 400, updatedAt: 400, progress: []
+  }]);
+  const afterFailedWrite = await loadNOVAAgentTasks(450);
+  assert.deepEqual(afterFailedWrite.map(item => item.id), ['after-failed-write']);
+
+  // Restore the original fixture for recovery assertions below.
+  await persistNOVAAgentTasks(tasks);
   const restored = await loadNOVAAgentTasks(500);
   assert.equal(restored.length, 3);
   assert.equal(restored[0].status, 'interrupted');
