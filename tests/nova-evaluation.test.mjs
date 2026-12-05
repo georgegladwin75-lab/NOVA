@@ -60,6 +60,9 @@ assert.equal(summary.byCapability.reasoning.status, 'evaluated');
 assert.equal(summary.byCapability.reasoning.awaitingHumanReview, 1);
 assert.equal(summary.byCapability.vision.status, 'not_tested');
 assert.ok(summary.notTestedCapabilities.includes('vision'));
+const humanOnlySummary = summarizeNOVAEvaluation([evaluateNOVATask(rubricTask, 'needs review')]);
+assert.equal(humanOnlySummary.byCapability.reasoning.status, 'awaiting_human_review');
+assert.ok(humanOnlySummary.awaitingHumanReviewCapabilities.includes('reasoning'));
 assert.deepEqual(validateNOVAEvaluationTask({
   ...base, id: 'nova.eval.memory', capability: 'memory'
 }), []);
