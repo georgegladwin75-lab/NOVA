@@ -37,6 +37,16 @@ try {
   const privacyCheck = JSON.stringify(await history.listNOVAPhoneActionHistory());
   assert.equal(privacyCheck.includes('+15551234567'), false);
   assert.equal(privacyCheck.includes('private event text'), false);
+  // Concurrent writes from separate module instances share the same per-file queue.
+  const parallelHistory = await import('../server/nova-phone-action-history.js?parallel-writer=1');
+  await Promise.all(Array.from({ length: 30 }, (_, index) =>
+    (index % 2 ? history : parallelHistory).recordNOVAPhoneAction({
+      id: 'parallel-phone-' + index, kind: 'timer', status: 'completed', at: Date.now() + index
+    })
+  ));
+  const parallelEvents = await history.listNOVAPhoneActionHistory({ limit: 200 });
+  assert.equal(parallelEvents.filter(event => event.id.startsWith('parallel-phone-')).length, 30);
+
   const approvedToken = await history.createNOVAPhoneActionSession({ id: 'phone-approved-restart', kind: 'timer' });
   const startedToken = await history.createNOVAPhoneActionSession({ id: 'phone-started-restart', kind: 'calendar_event' });
   assert.deepEqual(await history.advanceNOVAPhoneActionSession({ token: startedToken, status: 'started' }), { ok: true });
