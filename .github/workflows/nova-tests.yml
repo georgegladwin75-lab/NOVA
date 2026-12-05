@@ -13,6 +13,7 @@ on:
       - android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java
       - server/persistent-store.js
       - tests/nova-reviewed-knowledge.test.mjs
+      - tests/nova-agent-task-store.test.mjs
   workflow_dispatch:
 
 permissions:
