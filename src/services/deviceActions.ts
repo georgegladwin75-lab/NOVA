@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import type { AgentAction } from './agentActions'
+import { apiFetch } from './api'
 
 interface NovaDevicePlugin {
   setAlarm(options: { hour: number; minutes: number; message: string }): Promise<void>
@@ -25,6 +26,16 @@ const num = (value: unknown) => (typeof value === 'number' ? value : Number(valu
 export async function runPhoneAction(action: AgentAction): Promise<{ spoken: string; text: string }> {
   const p = action.params
   try {
+    // Consume the server-signed, exact-action approval before any native or dialer side effect.
+    const authorization = await apiFetch('/api/phone-action/authorize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: action.id, kind: action.kind, params: p, approvalToken: action.approvalToken }),
+    })
+    const authorizationResult = await authorization.json().catch(() => ({}))
+    if (!authorization.ok || authorizationResult.authorized !== true) {
+      throw new Error(authorizationResult.error || 'Phone-action approval was rejected.')
+    }
     if (!Capacitor.isNativePlatform()) {
       if (action.kind === 'call') {
         window.open(`tel:${encodeURIComponent(text(p.number))}`, '_blank')
