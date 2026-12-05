@@ -12,6 +12,7 @@ on:
     paths:
       - .github/workflows/android-ci.yml
       - android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java
+      - android/app/src/main/java/com/nova/assistant/NovaModelStorePlugin.java
       - android/app/src/main/AndroidManifest.xml
       - android/app/build.gradle
       - package-lock.json
