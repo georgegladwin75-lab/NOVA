@@ -52,7 +52,11 @@ export async function approveNOVADraftWithApproval({
       throw error;
     }
 
+    // Persist both the in-flight state and a metadata-only start event before
+    // crossing the external side-effect boundary. If either write fails, do
+    // not contact the transport.
     await savePendingDraft(id, { ...draft, state: 'sending' });
+    await recordOutcome({ id, kind: draft.kind, status: 'started', at: Date.now(), attachmentCount: (draft.attachments || []).length });
     sendStarted = true;
     const result = await sendApproved(draft);
     await recordOutcome({ id, kind: draft.kind, status: 'sent', at: Date.now(), attachmentCount: (draft.attachments || []).length });
