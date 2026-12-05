@@ -68,6 +68,30 @@ try {
     ...expected, now: 1_000_003
   })).reason, 'approval-already-used');
 
+  // Phone actions are bound to their exact kind and parameters and can be consumed once.
+  const phoneAction = { kind: 'alarm', params: { hour: 7, minutes: 30, message: 'NOVA' } };
+  const phoneToken = approval.createNOVAActionApproval({
+    stepId: 'phone-alarm-1',
+    toolName: 'phone_action',
+    args: phoneAction,
+    ttlMs: 60_000
+  });
+  assert.equal(approval.verifyNOVAActionApproval(phoneToken, {
+    stepId: 'phone-alarm-1', toolName: 'phone_action', args: phoneAction
+  }).valid, true);
+  assert.equal(approval.verifyNOVAActionApproval(phoneToken, {
+    stepId: 'phone-alarm-1',
+    toolName: 'phone_action',
+    args: { ...phoneAction, params: { ...phoneAction.params, hour: 8 } }
+  }).reason, 'action-arguments-mismatch');
+  const phoneConsumed = await approval.consumeNOVAActionApproval(phoneToken, {
+    stepId: 'phone-alarm-1', toolName: 'phone_action', args: phoneAction
+  });
+  assert.equal(phoneConsumed.valid, true);
+  assert.equal((await approval.consumeNOVAActionApproval(phoneToken, {
+    stepId: 'phone-alarm-1', toolName: 'phone_action', args: phoneAction
+  })).reason, 'approval-already-used');
+
   const corruptToken = approval.createNOVAActionApproval({ ...action, stepId: 'corrupt-store' });
   await fs.writeFile(process.env.NOVA_APPROVAL_RECEIPTS_PATH, '{broken json');
   assert.equal((await approval.consumeNOVAActionApproval(corruptToken, {
