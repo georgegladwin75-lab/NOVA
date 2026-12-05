@@ -15,6 +15,7 @@ on:
       - tests/nova-reviewed-knowledge.test.mjs
       - tests/nova-agent-task-store.test.mjs
       - server/nova-agent-task-store.js
+      - tests/nova-task-scheduler.test.mjs
   workflow_dispatch:
 
 permissions:
