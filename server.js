@@ -31,6 +31,7 @@ import {
 } from './server/agent.js'
 import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
+import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
@@ -1656,6 +1657,20 @@ app.post('/api/approve', async (req, res) => {
     res.status(error.status || 400).json({ error: error.message })
   }
 })
+
+
+app.get('/api/drafts/history', async (req, res) => {
+  if (req.auth?.kind !== 'master') {
+    return res.status(403).json({ error: 'Only the master device can view outbound action history.' });
+  }
+  try {
+    const limit = req.query.limit === undefined ? 100 : Number(req.query.limit);
+    const events = await listNOVADraftActionHistory({ limit });
+    res.json({ events });
+  } catch (error) {
+    res.status(400).json({ error: 'Could not load outbound action history.' });
+  }
+});
 
 app.post('/api/cancel', async (req, res) => {
   try {
