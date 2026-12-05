@@ -10,6 +10,5 @@ COPY server ./server
 ENV NODE_ENV=production
 # Mount a persistent disk here so generated files and Google sign-in survive restarts.
 ENV STORAGE_DIR=/data
-VOLUME /data
 EXPOSE 3001
 CMD ["node", "server.js"]
