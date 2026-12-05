@@ -36,6 +36,7 @@ import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { loadNOVAAgentTasks, persistNOVAAgentTasks } from './server/nova-agent-task-store.js'
 import { appendNOVAAgentTaskProgress } from './server/nova-task-progress.js'
+import { createNOVAAgentTaskScheduler } from './server/nova-task-scheduler.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
@@ -1226,6 +1227,7 @@ async function persistAgentTaskState() {
   }
 }
 const MAX_TASKS = 50;
+const agentTaskScheduler = createNOVAAgentTaskScheduler({ maxConcurrent: 2, maxQueued: 48 });
 
 function cleanAgentTasks() {
   const now = Date.now();
@@ -1324,7 +1326,7 @@ app.post('/api/agent', async (req, res) => {
       status: task.status
     });
 
-    setImmediate(async () => {
+    const scheduled = agentTaskScheduler.enqueue(task, async () => {
       if (task.controller.signal.aborted) {
         task.status = 'cancelled';
         touchAgentTask(task);
@@ -1394,6 +1396,12 @@ app.post('/api/agent', async (req, res) => {
       touchAgentTask(task);
       await persistAgentTaskState();
     });
+    if (!scheduled) {
+      task.status = 'failed';
+      task.error = 'NOVA could not schedule this task. Please try again.';
+      appendNOVAAgentTaskProgress(task, { stage: 'failed', message: task.error });
+      await persistAgentTaskState();
+    }
   } catch (error) {
     console.error('Agent task creation error:', error.message);
     if (!res.headersSent) {
