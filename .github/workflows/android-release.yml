@@ -1,0 +1,139 @@
+name: NOVA Production Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend_url:
+        description: "HTTPS URL of the deployed NOVA backend (no trailing slash)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-production-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Validate release configuration
+        env:
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: |
+          node --input-type=module -e '
+            const value = process.env.BACKEND_URL || "";
+            const url = new URL(value);
+            if (url.protocol !== "https:" || url.username || url.password || url.hash ||
+                url.hostname === "ci.invalid" || url.hostname === "localhost" ||
+                url.hostname === "127.0.0.1") {
+              throw new Error("A real public HTTPS NOVA backend URL is required.");
+            }
+            console.log("Backend URL format validated:", url.origin);
+          '
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.31.6"
+      - name: Checkout pinned llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 1579b02545274244eb159d204218d8dfab37baf0
+          path: third_party/llama.cpp
+          persist-credentials: false
+      - name: Build and stage Android native runtime
+        working-directory: third_party/llama.cpp
+        run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          cmake -S . -B build-nova-android -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+            -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+            -DGGML_LLAMAFILE=OFF -DGGML_CPU_KLEIDIAI=OFF -DGGML_BACKEND_DL=OFF \
+            -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=OFF -DLLAMA_TOOLS_INSTALL=OFF
+          cmake --build build-nova-android --config Release --target llama --parallel 2
+          cmake --install build-nova-android --prefix "$RUNNER_TEMP/nova-llama-install"
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/cpp/include"
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses"
+          cp "$RUNNER_TEMP/nova-llama-install/lib/"*.so "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/"
+          cp "$RUNNER_TEMP/nova-llama-install/include/"*.h "$GITHUB_WORKSPACE/android/app/src/main/cpp/include/"
+          cp LICENSE "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses/LLAMA_CPP_LICENSE"
+          test -s "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libllama.so"
+          test -s "$GITHUB_WORKSPACE/android/app/src/main/cpp/include/llama.h"
+      - name: Install root dependencies
+        run: npm ci
+      - name: Install server dependencies
+        run: npm ci --prefix server
+      - name: Run dataset and application tests
+        run: |
+          python -m unittest discover -s training -p 'test_*.py'
+          npm run test:nova
+          npm run test:security
+      - name: Enforce dependency audit
+        run: |
+          npm audit --audit-level=low
+          npm audit --prefix server --audit-level=low
+      - name: Build web application
+        env:
+          VITE_API_BASE_URL: ${{ inputs.backend_url }}
+        run: npm run build
+      - name: Sync Android project
+        run: npx cap sync android
+      - name: Prepare release keystore
+        env:
+          NOVA_KEYSTORE_BASE64: ${{ secrets.NOVA_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$NOVA_KEYSTORE_BASE64" || { echo "Missing NOVA_KEYSTORE_BASE64 repository secret"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/nova-signing"
+          printf '%s' "$NOVA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nova-signing/release.jks"
+          chmod 600 "$RUNNER_TEMP/nova-signing/release.jks"
+          test -s "$RUNNER_TEMP/nova-signing/release.jks"
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          NOVA_KEYSTORE_PATH: ${{ runner.temp }}/nova-signing/release.jks
+          NOVA_KEYSTORE_PASSWORD: ${{ secrets.NOVA_KEYSTORE_PASSWORD }}
+          NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
+          NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
+        run: |
+          test -n "$NOVA_KEYSTORE_PASSWORD"
+          test -n "$NOVA_KEY_ALIAS"
+          test -n "$NOVA_KEY_PASSWORD"
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -PVERSION_CODE=$((2000000 + GITHUB_RUN_NUMBER))
+      - name: Verify release APK signature and alignment
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          apksigner verify --verbose --print-certs "$APK"
+          zipalign -c -v 4 "$APK"
+          sha256sum "$APK"
+          ls -lh "$APK"
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-production-release-arm64-v8a
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
