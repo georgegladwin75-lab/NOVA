@@ -119,14 +119,12 @@ export function summarizeNOVAEvaluation(results) {
   if (!Array.isArray(results)) throw new TypeError('results must be an array');
   const scored = results.filter(result => result && (result.status === 'passed' || result.status === 'failed'));
   const passed = scored.filter(result => result.status === 'passed').length;
-  const capabilities = [...new Set(results.map(result => result?.capability).filter(value =>
-    typeof value === 'string' && CAPABILITIES.has(value)
-  ))].sort();
-  const byCapability = Object.fromEntries(capabilities.map(capability => {
+  const byCapability = Object.fromEntries([...CAPABILITIES].sort().map(capability => {
     const matching = results.filter(result => result?.capability === capability);
     const objective = matching.filter(result => result.status === 'passed' || result.status === 'failed');
     const capabilityPassed = objective.filter(result => result.status === 'passed').length;
     return [capability, {
+      status: matching.length ? 'evaluated' : 'not_tested',
       total: matching.length,
       objectivelyScored: objective.length,
       passed: capabilityPassed,
@@ -143,6 +141,7 @@ export function summarizeNOVAEvaluation(results) {
     failed: scored.length - passed,
     awaitingHumanReview: results.filter(result => result?.status === 'requires_human_review').length,
     passRate: scored.length ? passed / scored.length : null,
+    notTestedCapabilities: Object.entries(byCapability).filter(([, value]) => value.status === 'not_tested').map(([name]) => name),
     byCapability
   };
 }
