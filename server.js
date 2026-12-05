@@ -33,6 +33,7 @@ import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
+import { consumeNOVAActionApproval } from './server/nova-action-approval.js'
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { loadNOVAAgentTasks, persistNOVAAgentTasks } from './server/nova-agent-task-store.js'
 import { appendNOVAAgentTaskProgress } from './server/nova-task-progress.js'
@@ -1762,6 +1763,28 @@ app.post('/api/sentinel/repairs/:id/rollback', requireSelfRepair, async (req, re
     res.status(400).json({ error: error.message });
   }
 });
+
+app.post('/api/phone-action/authorize', async (req, res) => {
+  try {
+    const { id, kind, params, approvalToken } = req.body || {}
+    if (typeof id !== 'string' || typeof kind !== 'string' ||
+        !params || typeof params !== 'object' || Array.isArray(params) ||
+        typeof approvalToken !== 'string') {
+      return res.status(400).json({ error: 'Phone action ID, exact parameters and approval token are required.' })
+    }
+    const result = await consumeNOVAActionApproval(approvalToken, {
+      stepId: id,
+      toolName: 'phone_action',
+      args: { kind, params }
+    })
+    if (!result.valid) {
+      return res.status(403).json({ error: 'This phone-action approval is invalid, expired, changed or already used.' })
+    }
+    res.json({ ok: true, authorized: true })
+  } catch (error) {
+    res.status(503).json({ error: 'Phone-action approval is unavailable. Nothing was executed.' })
+  }
+})
 
 app.post('/api/approve', async (req, res) => {
   try {
