@@ -4,7 +4,9 @@ import { normalizeNOVAToolArguments } from './nova-agent-engine.js';
 const TOKEN_VERSION = 1;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const MAX_TTL_MS = 15 * 60 * 1000;
-const PROCESS_SECRET = randomBytes(32);\nconst consumedNonces = new Set();\nconst MAX_CONSUMED_NONCES = 10000;
+const PROCESS_SECRET = randomBytes(32);
+const consumedNonces = new Set();
+const MAX_CONSUMED_NONCES = 10000;
 
 function secretBytes(secret) {
   const value = secret ?? process.env.NOVA_APPROVAL_SECRET;
