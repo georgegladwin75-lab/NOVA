@@ -74,7 +74,7 @@ async function writeSnapshot(records) {
   }
 }
 
-export function persistNOVAAgentTasks(tasks) {
+export async function persistNOVAAgentTasks(tasks) {
   const records = Array.from(tasks || [], toStoredRecord).slice(-MAX_TASKS);
   const ids = new Set(records.map(record => record.id));
   if (ids.size !== records.length) {
