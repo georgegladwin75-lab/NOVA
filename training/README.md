@@ -39,3 +39,12 @@ The validator checks schema, required review metadata, split labels, duplicate I
 ## Training status
 
 No NOVA checkpoint is produced by this scaffold. Do not claim training is complete until a reproducible training run produces a versioned artifact and evaluation report. Keep validation/test examples out of training.
+## Prepare isolated training splits
+
+After validation, prepare separate trainer-ready files:
+
+    python training/prepare_dataset.py path/to/dataset.jsonl --output-dir training/prepared
+
+The command validates every record again before writing anything. It emits only the approved message turns and minimal provenance into separate `train.jsonl`, `validation.jsonl` and `test.jsonl` files. It does not shuffle records, move examples between splits, or include reviewer names and generation specifications in model input. Existing non-empty output directories are protected unless `--overwrite` is explicitly supplied.
+
+This is a data-preparation stage, not model training. No checkpoint is created, and human privacy, factuality, rights and contamination review remain necessary beyond the validator's limited checks.
