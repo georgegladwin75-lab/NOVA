@@ -123,7 +123,14 @@ function sameResearchPage(a, b) {
 
 async function rememberResearch(name, out, args, ctx) {
   if (name === 'web_search') {
-    const results = (out?.results || []).slice(0, 10);
+    const results = (out?.results || []).filter(item => {
+      try {
+        const url = new URL(String(item?.url || ''));
+        return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
+      } catch {
+        return false;
+      }
+    }).slice(0, 10);
 
     await recordResearchEvent({
       type: 'search',
