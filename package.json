@@ -14,7 +14,7 @@
     "test:nova-cognition": "node tests/nova-cognition.test.mjs",
     "test:nova-claim-verification": "node tests/nova-claim-verification.test.mjs",
     "test:nova-intelligence": "node tests/nova-intelligence.test.mjs",
-    "test:nova": "npm run test:nova-core && npm run test:nova-cognition && npm run test:nova-claim-verification && npm run test:nova-reviewed-knowledge && npm run test:nova-memory-policy && npm run test:nova-memory-backup && npm run test:nova-memory-ranking && npm run test:nova-memory-controls && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-model-adapter && npm run test:nova-runtime && npm run test:nova-capability-evaluation && npm run test:nova-model-registry && npm run test:nova-benchmark && npm run test:nova-evaluation && npm run test:nova-native-bridge",
+    "test:nova": "npm run test:nova-core && npm run test:nova-cognition && npm run test:nova-claim-verification && npm run test:nova-reviewed-knowledge && npm run test:nova-memory-policy && npm run test:nova-memory-backup && npm run test:nova-memory-ranking && npm run test:nova-memory-controls && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-action-approval && npm run test:nova-model-adapter && npm run test:nova-runtime && npm run test:nova-capability-evaluation && npm run test:nova-model-registry && npm run test:nova-benchmark && npm run test:nova-evaluation && npm run test:nova-native-bridge",
     "test:nova-agent-engine": "node tests/nova-agent-engine.test.mjs",
     "test:nova-model-adapter": "node tests/nova-model-adapter.test.mjs",
     "test:nova-runtime": "node tests/nova-runtime.test.mjs",
@@ -27,7 +27,8 @@
     "test:nova-memory-policy": "node tests/nova-memory-policy.test.mjs",
     "test:nova-memory-backup": "node tests/nova-memory-backup.test.mjs",
     "test:nova-memory-ranking": "node tests/nova-memory-ranking.test.mjs",
-    "test:nova-memory-controls": "node tests/nova-memory-controls.test.mjs"
+    "test:nova-memory-controls": "node tests/nova-memory-controls.test.mjs",
+    "test:nova-action-approval": "node tests/nova-action-approval.test.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
