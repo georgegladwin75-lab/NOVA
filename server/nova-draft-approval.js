@@ -14,6 +14,7 @@ export async function approveNOVADraftWithApproval({
   deletePendingDraft,
   sendApproved,
   buildAction,
+  recordOutcome = async () => {},
   approving
 }) {
   await waitForPendingDrafts();
@@ -54,13 +55,16 @@ export async function approveNOVADraftWithApproval({
     await savePendingDraft(id, { ...draft, state: 'sending' });
     sendStarted = true;
     const result = await sendApproved(draft);
+    await recordOutcome({ id, kind: draft.kind, status: 'sent', at: Date.now(), attachmentCount: (draft.attachments || []).length });
     await deletePendingDraft(id);
     return result;
   } catch (error) {
     if (pending.has(id)) {
+      const status = sendStarted ? 'interrupted' : 'failed';
+      await recordOutcome({ id, kind: draft.kind, status, at: Date.now(), attachmentCount: (draft.attachments || []).length }).catch(() => {});
       await savePendingDraft(id, {
         ...draft,
-        state: sendStarted ? 'interrupted' : 'failed',
+        state: status,
         approvalToken: undefined,
         ...(sendStarted ? { interruptionReason: 'The outbound transport ended without a confirmed result; do not retry automatically.' } : {})
       });
