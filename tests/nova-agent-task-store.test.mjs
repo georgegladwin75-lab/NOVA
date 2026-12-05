@@ -76,6 +76,22 @@ try {
   assert.equal(clockRollback[0].progress.at(-1).time, 201);
   await assert.rejects(() => loadNOVAAgentTasks(NaN), /restore time must be finite/);
 
+  // Concurrent snapshots must serialize; the later requested snapshot wins
+  // without exposing a partially-written file to readers.
+  await Promise.all([
+    persistNOVAAgentTasks([{
+      id: 'concurrent-first', status: 'queued', createdAt: 10, updatedAt: 10, progress: []
+    }]),
+    persistNOVAAgentTasks([{
+      id: 'concurrent-second', status: 'queued', createdAt: 20, updatedAt: 20, progress: []
+    }])
+  ]);
+  const concurrentSnapshot = await loadNOVAAgentTasks(30);
+  assert.deepEqual(concurrentSnapshot.map(item => item.id), ['concurrent-second']);
+
+  // Restore the fixture snapshot for the remaining corruption and symlink checks.
+  await persistNOVAAgentTasks(tasks);
+
   await assert.rejects(() => persistNOVAAgentTasks([
     { id: 'bad-status', status: 'unknown', createdAt: 1, updatedAt: 1, progress: [] }
   ]), /invalid task record/);
