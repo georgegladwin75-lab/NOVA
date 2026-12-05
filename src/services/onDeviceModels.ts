@@ -8,7 +8,9 @@ export type NovaStoredModel = {
   sha256?: string
   source?: string
   license?: string
-  publisherChecksumVerified?: boolean
+  revision?: string
+  sourceChecksumVerified?: boolean
+  publisherSignatureVerified?: boolean
 }
 
 type ModelStoreStatus = {
