@@ -56,14 +56,16 @@ try {
   await assert.rejects(() => store.appendNOVAReviewedKnowledge({ ...base, verdict: 'verified' }));
   await assert.rejects(() => store.revokeNOVAReviewedKnowledge('not-found', 'master-test'));
 
-  const concurrent = await Promise.all(Array.from({ length: 8 }, (_, index) =>
-    store.appendNOVAReviewedKnowledge({
+  // A second module instance must share the same per-file write queue.
+  const parallelStore = await import('../server/nova-reviewed-knowledge.js?parallel=1');
+  const concurrent = await Promise.all(Array.from({ length: 30 }, (_, index) =>
+    (index % 2 ? store : parallelStore).appendNOVAReviewedKnowledge({
       ...base, source: `https://example.org/source-${index}`,
       rationale: 'A distinct review rationale with sufficient explanatory detail.'
     })
   ));
-  assert.equal(concurrent.length, 8);
-  assert.equal((await store.listNOVAReviewedKnowledge()).length, 9);
+  assert.equal(concurrent.length, 30);
+  assert.equal((await store.listNOVAReviewedKnowledge()).length, 31);
 
   const retrieved = await store.searchNOVAReviewedKnowledge('reviewed evidence statement', 10);
   assert.ok(retrieved.length > 0);
@@ -72,7 +74,7 @@ try {
   assert.ok(!retrieved.some(item => [first.reviewId, corrected.reviewId].includes(item.reviewId)));
   assert.deepEqual(await store.searchNOVAReviewedKnowledge('astronomy unrelated subject'), []);
   assert.deepEqual(await store.searchNOVAReviewedKnowledge('port'), [], 'retrieval must match whole tokens, not substrings');
-  assert.equal((await store.searchNOVAReviewedKnowledge('reviewed evidence statement', 100)).length, 9);
+  assert.equal((await store.searchNOVAReviewedKnowledge('reviewed evidence statement', 100)).length, 31);
 
   await fs.writeFile(process.env.NOVA_REVIEW_STORE_PATH, JSON.stringify({ version: 1, events: [{ type: 'review' }] }));
   await assert.rejects(() => store.listNOVAReviewedKnowledge());
