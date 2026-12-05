@@ -50,7 +50,7 @@ test('failed, interrupted and cancelled records are retained but never re-armed'
 test('handoff-ready drafts remain terminal and are never retried', () => {
   const result = recoverNOVADraftRecords({ a: draft('handoff_ready') }, now);
   assert.equal(result.records.a.state, 'handoff_ready');
-  assert.equal(result.records.a.approvalToken, 'secret-token');
+  assert.equal(result.records.a.approvalToken, undefined);
   assert.equal(result.recoveredInterrupted, 0);
   assert.equal(result.discarded, 0);
 });
