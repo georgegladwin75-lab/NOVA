@@ -1179,7 +1179,7 @@ window.speechSynthesis?.cancel?.()
       if (result.cancelled) {
         setModelStoreMessage('Model download cancelled.')
       } else if (result.model) {
-        setModelStoreMessage(`Downloaded ${result.model.name}. SHA-256 fingerprint calculated; publisher checksum was not verified.`)
+        setModelStoreMessage(`Downloaded ${result.model.name}. The pinned source SHA-256 matched. Publisher signature verification is not provided.`)
       }
       await refreshOnDeviceModels()
     } catch (error) {
@@ -1635,6 +1635,19 @@ window.speechSynthesis?.cancel?.()
                 <div className="settings-token" key={model.id}>
                   <label>{model.name}</label>
                   <p>{(model.sizeBytes / (1024 ** 3)).toFixed(2)} GB · Stored privately on this phone</p>
+                  {model.source && <p>Source: {model.source}</p>}
+                  {model.revision && <p>Immutable source revision: {model.revision}</p>}
+                  {model.license && <p>License: {model.license}</p>}
+                  {model.sha256 && <p>SHA-256: {model.sha256}</p>}
+                  <p>
+                    {model.sourceChecksumVerified
+                      ? 'Source checksum: verified against pinned Hugging Face metadata.'
+                      : 'Source checksum: not verified. This file has only a local SHA-256 fingerprint.'}
+                    {' '}
+                    {model.publisherSignatureVerified
+                      ? 'Publisher signature: verified.'
+                      : 'Publisher signature: not verified.'}
+                  </p>
                   {nativeInferenceStatus?.runtimeAvailable && (
                     <button type="button" onClick={() => void loadLocalModel(model)} disabled={modelStoreBusy || localInferenceBusy}>
                       {nativeInferenceStatus.activeModelId === model.id ? 'Loaded for local inference' : 'Load for local inference'}
