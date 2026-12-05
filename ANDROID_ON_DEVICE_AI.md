@@ -9,7 +9,7 @@ Status: **llama.cpp, the JNI bridge, the Capacitor inference plugin, the private
 - GGUF files are stored in app-private storage; users can download the recommended Qwen2.5 1.5B Instruct Q4_K_M model, import another GGUF, list models, and delete them.
 - Local inference runs through the native plugin on a single background executor. Context and output are bounded, cancellation and unload are exposed, and generation limits respond to Android thermal status.
 - The chat UI has explicit **This Phone** and **NOVA Server** modes. Local mode does not silently fall back to a remote inference provider and clearly lacks web search, external tools, and image chat.
-- The model's local SHA-256 fingerprint is not publisher-signature verification. The downloaded model is a replaceable foundation-model backend, not an independently trained NOVA checkpoint.
+- The recommended Qwen GGUF download is pinned to immutable Hugging Face revision `dd26da440ef0330c47919d1ecae0966d24022222` and verified against the SHA-256 published in that file's Hugging Face metadata before installation. Imported GGUF files receive a local fingerprint only. Neither path verifies a cryptographic publisher signature. The downloaded model is a replaceable foundation-model backend, not an independently trained NOVA checkpoint.
 
 ## Still required before calling on-device AI device-validated
 
@@ -21,7 +21,7 @@ Status: **llama.cpp, the JNI bridge, the Capacitor inference plugin, the private
 
 ## Model and privacy rules
 
-- Keep downloaded weights in app-private storage and show their source, license, size, and model identifier.
+- Keep downloaded weights in app-private storage and show their source, pinned revision, license, size, and model identifier. Reject the recommended download if its pinned SHA-256 does not match.
 - Never train on personal conversations, files, phone contents, credentials, or private connected-app data.
 - Local inference removes the AI-provider inference request; it does not provide live web search or external service credentials.
 - Do not describe a model as NOVA's own trained foundation checkpoint until a reproducible training run creates a versioned artifact with an evaluation report.
