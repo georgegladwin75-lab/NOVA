@@ -18,6 +18,7 @@ export function createNOVAAgentTaskScheduler({
 
   const queue = [];
   const queuedIds = new Set();
+  const activeIds = new Set();
   let active = 0;
   let scheduled = false;
 
@@ -26,12 +27,14 @@ export function createNOVAAgentTaskScheduler({
     while (active < maxConcurrent && queue.length) {
       const entry = queue.shift();
       queuedIds.delete(entry.id);
+      activeIds.add(entry.id);
       active += 1;
       Promise.resolve()
         .then(entry.run)
         .catch(onError)
         .finally(() => {
           active -= 1;
+          activeIds.delete(entry.id);
           schedule();
         });
     }
@@ -48,7 +51,7 @@ export function createNOVAAgentTaskScheduler({
       if (!task || typeof task.id !== 'string' || !task.id || typeof run !== 'function') {
         throw new TypeError('A task ID and run callback are required');
       }
-      if (queuedIds.has(task.id) || queue.some(entry => entry.id === task.id)) return false;
+      if (queuedIds.has(task.id) || activeIds.has(task.id)) return false;
       if (queue.length >= maxQueued) return false;
       queue.push({ id: task.id, run });
       queuedIds.add(task.id);
