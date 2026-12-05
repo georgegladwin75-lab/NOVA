@@ -10,6 +10,7 @@ on:
       - feature/zero-paid-token-ollama
     paths:
       - .github/workflows/nova-tests.yml
+      - android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java
   workflow_dispatch:
 
 permissions:
