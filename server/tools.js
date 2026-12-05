@@ -90,11 +90,21 @@ setInterval(async () => {
     await pendingReady;
     let changed = false;
 
+    const now = Date.now();
     for (const [id, draft] of pending) {
-      if (draft.expires < Date.now()) {
-        pending.delete(id);
+      if (draft.state === 'pending' && draft.expires <= now) {
+        pending.set(id, { ...draft, state: 'expired', approvalToken: undefined, updatedAt: now });
         changed = true;
       }
+    }
+
+    // Keep a bounded local history of terminal outcomes; never prune active approvals.
+    const terminal = [...pending.entries()]
+      .filter(([, draft]) => draft.state !== 'pending')
+      .sort((a, b) => Number(a[1].updatedAt || a[1].expires || 0) - Number(b[1].updatedAt || b[1].expires || 0));
+    for (const [id] of terminal.slice(0, Math.max(0, terminal.length - 500))) {
+      pending.delete(id);
+      changed = true;
     }
 
     if (changed) {
