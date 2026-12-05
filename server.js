@@ -1447,7 +1447,20 @@ app.post('/api/agent/tasks/:id/cancel', (req, res) => {
   cleanAgentTasks();
   const task = agentTasks.get(req.params.id);
   const result = cancelNOVAAgentTask(task, req.auth);
-  if (result.statusCode === 200) void persistAgentTaskState();
+  if (result.statusCode === 200) {
+    // A queued task has not started any model/tool work. Remove it immediately
+    // instead of making it occupy the FIFO queue until an earlier task ends.
+    if (agentTaskScheduler.cancel(task.id)) {
+      task.status = 'cancelled';
+      appendNOVAAgentTaskProgress(task, {
+        stage: 'cancelled',
+        message: 'Queued task cancelled before execution.'
+      });
+      touchAgentTask(task);
+      result.body.status = task.status;
+    }
+    void persistAgentTaskState();
+  }
   res.status(result.statusCode).json(result.body);
 });
 
