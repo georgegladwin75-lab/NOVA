@@ -12,7 +12,7 @@ try {
 
   const tasks = [
     {
-      id: 'active-1', status: 'running', createdAt: 100, updatedAt: 200,
+      id: 'active-1', status: 'running', createdAt: 100, updatedAt: 201,
       progress: [
         { stage: 'reasoning', message: 'PRIVATE PROMPT MUST NOT PERSIST', time: 200 },
         { stage: 'PRIVATE PROMPT MUST NOT BECOME A STAGE', message: 'secret', time: 201 }
@@ -59,6 +59,13 @@ try {
   await assert.rejects(() => persistNOVAAgentTasks([
     { id: 'bad-time', status: 'queued', createdAt: 1, updatedAt: NaN, progress: [] }
   ]), /invalid task record/);
+  await assert.rejects(() => persistNOVAAgentTasks([
+    { id: 'reversed-time', status: 'queued', createdAt: 3, updatedAt: 2, progress: [] }
+  ]), /invalid task record/);
+  await assert.rejects(() => persistNOVAAgentTasks([
+    { id: 'future-progress', status: 'running', createdAt: 1, updatedAt: 2,
+      progress: [{ stage: 'working', time: 3 }] }
+  ]), /invalid progress metadata/);
 
   await fs.writeFile(filePath, '{broken');
   await assert.rejects(() => loadNOVAAgentTasks(600), /corrupt/);
