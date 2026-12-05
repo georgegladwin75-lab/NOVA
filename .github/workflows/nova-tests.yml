@@ -19,6 +19,7 @@ on:
       - server/nova-phone-action-history.js
       - tests/nova-phone-action-history.test.mjs
       - tests/nova-research-history.test.mjs
+      - tests/nova-persistent-store.test.mjs
   workflow_dispatch:
 
 permissions:
