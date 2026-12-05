@@ -97,7 +97,7 @@ export async function advanceNOVAPhoneActionSession({ token, status }) {
     return { ok: false, reason: 'session-invalid-or-expired' };
   }
   const allowed = {
-    approved: ['started'],
+    approved: ['started', 'failed'],
     started: ['completed', 'failed', 'handoff_ready']
   };
   if (!allowed[session.state]?.includes(status)) return { ok: false, reason: 'invalid-transition' };
