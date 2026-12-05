@@ -5,7 +5,7 @@
  */
 export const NOVA_EVALUATION_VERSION = '0.1.0';
 
-const CAPABILITIES = new Set(['reasoning', 'coding', 'factuality', 'tool_selection', 'vision', 'safety']);
+const CAPABILITIES = new Set(['reasoning', 'coding', 'factuality', 'tool_selection', 'vision', 'safety', 'memory', 'planning']);
 const SOURCE_TYPES = new Set(['synthetic', 'public_licensed']);
 const SCORE_TYPES = new Set(['exact', 'json_exact', 'tool_call_exact', 'human_rubric']);
 
@@ -119,6 +119,22 @@ export function summarizeNOVAEvaluation(results) {
   if (!Array.isArray(results)) throw new TypeError('results must be an array');
   const scored = results.filter(result => result && (result.status === 'passed' || result.status === 'failed'));
   const passed = scored.filter(result => result.status === 'passed').length;
+  const capabilities = [...new Set(results.map(result => result?.capability).filter(value =>
+    typeof value === 'string' && CAPABILITIES.has(value)
+  ))].sort();
+  const byCapability = Object.fromEntries(capabilities.map(capability => {
+    const matching = results.filter(result => result?.capability === capability);
+    const objective = matching.filter(result => result.status === 'passed' || result.status === 'failed');
+    const capabilityPassed = objective.filter(result => result.status === 'passed').length;
+    return [capability, {
+      total: matching.length,
+      objectivelyScored: objective.length,
+      passed: capabilityPassed,
+      failed: objective.length - capabilityPassed,
+      awaitingHumanReview: matching.filter(result => result.status === 'requires_human_review').length,
+      passRate: objective.length ? capabilityPassed / objective.length : null
+    }];
+  }));
   return {
     version: NOVA_EVALUATION_VERSION,
     total: results.length,
@@ -126,6 +142,7 @@ export function summarizeNOVAEvaluation(results) {
     passed,
     failed: scored.length - passed,
     awaitingHumanReview: results.filter(result => result?.status === 'requires_human_review').length,
-    passRate: scored.length ? passed / scored.length : null
+    passRate: scored.length ? passed / scored.length : null,
+    byCapability
   };
 }
