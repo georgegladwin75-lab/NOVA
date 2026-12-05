@@ -33,7 +33,7 @@ import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
-import { cancelNOVAAgentTask } from './server/nova-task-lifecycle.js'
+import { cancelNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
@@ -1215,7 +1215,7 @@ function cleanAgentTasks() {
   const now = Date.now();
 
   for (const [id, task] of agentTasks) {
-    if (now - task.updatedAt > TASK_TTL) agentTasks.delete(id);
+    if (shouldExpireNOVAAgentTask(task, now, TASK_TTL)) agentTasks.delete(id);
   }
 
   while (agentTasks.size >= MAX_TASKS) {
