@@ -8,35 +8,54 @@ const MAX_STORE_BYTES = 64 * 1024;
 const MAX_TASKS = 50;
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'expired']);
 const ACTIVE = new Set(['queued', 'running', 'cancelling']);
+const VALID_STATUSES = new Set([...ACTIVE, ...TERMINAL]);
+const SAFE_STAGE = /^[a-z0-9_-]{1,40}$/i;
 let writeQueue = Promise.resolve();
 
 function isValidRecord(record) {
   return Boolean(
     record && typeof record === 'object' && !Array.isArray(record) &&
     typeof record.id === 'string' && record.id.length > 0 && record.id.length <= 80 &&
-    (ACTIVE.has(record.status) || TERMINAL.has(record.status)) &&
+    VALID_STATUSES.has(record.status) &&
     Number.isFinite(record.createdAt) && Number.isFinite(record.updatedAt) &&
     Array.isArray(record.progress) && record.progress.length <= 20 &&
     record.progress.every(item =>
-      item && typeof item.stage === 'string' && item.stage.length <= 40 &&
+      item && typeof item === 'object' && !Array.isArray(item) &&
+      typeof item.stage === 'string' && SAFE_STAGE.test(item.stage) &&
       Number.isFinite(item.time)
     )
   );
 }
 
 function toStoredRecord(task) {
-  return {
-    id: String(task.id).slice(0, 80),
+  if (!task || typeof task !== 'object' || Array.isArray(task) ||
+      typeof task.id !== 'string' || task.id.length < 1 || task.id.length > 80 ||
+      !VALID_STATUSES.has(task.status) ||
+      !Number.isFinite(task.createdAt) || !Number.isFinite(task.updatedAt)) {
+    throw new Error('NOVA task store received an invalid task record');
+  }
+
+  const progress = Array.isArray(task.progress) ? task.progress.slice(-20) : [];
+  const record = {
+    id: task.id,
     status: task.status,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
-    progress: (Array.isArray(task.progress) ? task.progress : [])
-      .slice(-20)
-      .map(item => ({
-        stage: String(item?.stage || 'working').slice(0, 40),
-        time: Number.isFinite(item?.time) ? item.time : Date.now()
-      }))
+    progress: progress.map(item => {
+      if (!item || typeof item !== 'object' || !Number.isFinite(item.time)) {
+        throw new Error('NOVA task store received invalid progress metadata');
+      }
+      const stage = typeof item.stage === 'string' && SAFE_STAGE.test(item.stage)
+        ? item.stage
+        : 'working';
+      return { stage, time: item.time };
+    })
   };
+
+  if (!isValidRecord(record)) {
+    throw new Error('NOVA task store received an invalid task record');
+  }
+  return record;
 }
 
 async function writeSnapshot(records) {
@@ -46,11 +65,17 @@ async function writeSnapshot(records) {
     throw new Error('NOVA task store exceeds its size limit');
   }
   const tempPath = `${STORE_PATH}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  let handle;
   try {
-    await fs.writeFile(tempPath, payload, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    handle = await fs.open(tempPath, 'wx', 0o600);
+    await handle.writeFile(payload, 'utf8');
+    await handle.sync();
+    await handle.close();
+    handle = null;
     await fs.rename(tempPath, STORE_PATH);
     await fs.chmod(STORE_PATH, 0o600);
   } finally {
+    if (handle) await handle.close().catch(() => {});
     await fs.rm(tempPath, { force: true }).catch(() => {});
   }
 }
@@ -72,6 +97,13 @@ export function persistNOVAAgentTasks(tasks) {
 export async function loadNOVAAgentTasks(now = Date.now()) {
   let raw;
   try {
+    const info = await fs.lstat(STORE_PATH);
+    if (!info.isFile() || info.isSymbolicLink()) {
+      throw new Error('NOVA task store is not a regular file');
+    }
+    if (info.size > MAX_STORE_BYTES) {
+      throw new Error('NOVA task store exceeds its size limit');
+    }
     raw = await fs.readFile(STORE_PATH);
   } catch (error) {
     if (error?.code === 'ENOENT') return [];
