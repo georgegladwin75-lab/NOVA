@@ -67,6 +67,12 @@ try {
   }), 'utf8');
   await assert.rejects(() => history.getResearchHistory(), /journal_schema_invalid/);
 
+  await history.recordResearchEvent({
+    type: 'fetch', status: 'failed', url: 'file:///private/path', error: 'Blocked protocol'
+  });
+  const failed = await history.getResearchHistory();
+  assert.equal(failed.failedPageReads.length, 1);
+
   await fs.writeFile(historyPath, '{malformed', 'utf8');
   await assert.rejects(() => history.getResearchHistory(), SyntaxError);
 
