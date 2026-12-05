@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   NOVA_AGENT_ENGINE_VERSION, NOVA_MAX_PLAN_STEPS,
-  createNOVAExecutionPlan, transitionNOVAPlanStep, canRetryNOVAPlanStep,
+  createNOVAExecutionPlan, transitionNOVAPlanStep, canRetryNOVAPlanStep, retryNOVAPlanStep,
   normalizeNOVAToolArguments, NOVA_MAX_TOOL_ARGUMENT_BYTES
 } from '../server/nova-agent-engine.js';
 
@@ -64,6 +64,16 @@ let failed = transitionNOVAPlanStep(
 );
 assert.equal(canRetryNOVAPlanStep(failed.steps[0]), true);
 assert.equal(canRetryNOVAPlanStep({ ...failed.steps[0], attempts: 2 }), false);
+const retryQueued = retryNOVAPlanStep(failed, 'retry-me');
+assert.equal(retryQueued.status, 'planned');
+assert.equal(retryQueued.steps[0].status, 'pending');
+assert.equal(retryQueued.steps[0].attempts, 1);
+assert.throws(() => retryNOVAPlanStep(retryQueued, 'retry-me'), /not eligible/);
+const retryRunning = transitionNOVAPlanStep(retryQueued, 'retry-me', 'running');
+assert.equal(retryRunning.steps[0].attempts, 2);
+const retryFailed = transitionNOVAPlanStep(retryRunning, 'retry-me', 'failed', 'Still unavailable');
+assert.equal(canRetryNOVAPlanStep(retryFailed.steps[0]), false);
+assert.throws(() => retryNOVAPlanStep(retryFailed, 'retry-me'), /not eligible/);
 
 const overflow = createNOVAExecutionPlan({
   registeredToolNames: ['web_search'],
