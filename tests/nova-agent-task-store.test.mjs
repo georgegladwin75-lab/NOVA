@@ -13,7 +13,10 @@ try {
   const tasks = [
     {
       id: 'active-1', status: 'running', createdAt: 100, updatedAt: 200,
-      progress: [{ stage: 'reasoning', message: 'PRIVATE PROMPT MUST NOT PERSIST', time: 200 }],
+      progress: [
+        { stage: 'reasoning', message: 'PRIVATE PROMPT MUST NOT PERSIST', time: 200 },
+        { stage: 'PRIVATE PROMPT MUST NOT BECOME A STAGE', message: 'secret', time: 201 }
+      ],
       result: { text: 'PRIVATE MODEL OUTPUT MUST NOT PERSIST' },
       controller: new AbortController()
     },
@@ -29,10 +32,13 @@ try {
   ];
 
   await persistNOVAAgentTasks(tasks);
-  const file = await fs.readFile(path.join(temp, 'data', 'nova-agent-tasks.json'), 'utf8');
+  const filePath = path.join(temp, 'data', 'nova-agent-tasks.json');
+  const file = await fs.readFile(filePath, 'utf8');
   assert.equal(file.includes('PRIVATE'), false);
   assert.equal(file.includes('private detail'), false);
   assert.equal(file.includes('result'), false);
+  assert.match(file, /"stage":"working"/);
+  assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
 
   const restored = await loadNOVAAgentTasks(500);
   assert.equal(restored.length, 3);
@@ -47,9 +53,20 @@ try {
   assert.match(restored[1].progress.at(-1).message, /not retained for privacy/);
   assert.equal(restored[2].status, 'cancelled');
 
-  await fs.writeFile(path.join(temp, 'data', 'nova-agent-tasks.json'), '{broken');
+  await assert.rejects(() => persistNOVAAgentTasks([
+    { id: 'bad-status', status: 'unknown', createdAt: 1, updatedAt: 1, progress: [] }
+  ]), /invalid task record/);
+  await assert.rejects(() => persistNOVAAgentTasks([
+    { id: 'bad-time', status: 'queued', createdAt: 1, updatedAt: NaN, progress: [] }
+  ]), /invalid task record/);
+
+  await fs.writeFile(filePath, '{broken');
   await assert.rejects(() => loadNOVAAgentTasks(600), /corrupt/);
-  console.log('NOVA task store privacy and restart recovery tests passed.');
+
+  await fs.rm(filePath);
+  await fs.symlink(path.join(temp, 'outside.json'), filePath);
+  await assert.rejects(() => loadNOVAAgentTasks(700), /regular file/);
+  console.log('NOVA task store privacy, validation, permissions, and restart recovery tests passed.');
 } finally {
   await fs.rm(temp, { recursive: true, force: true });
 }
