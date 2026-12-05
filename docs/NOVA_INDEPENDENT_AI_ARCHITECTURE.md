@@ -250,3 +250,10 @@ Master reviewers can correct an active assessment without silently editing its o
 - Revoked and superseded records are excluded because retrieval uses the active journal view. If the journal is unavailable or malformed, retrieval fails closed and the agent continues without prior reviewed knowledge.
 - Exact claim/source verification now filters relevant records before applying its 100-review cap, so a relevant review is not hidden behind older unrelated journal entries.
 - Retrieval is lexical, not semantic; it can miss paraphrases and multilingual variants. The review journal is local, append-only and not cryptographically tamper-proof. No reviewed record is used for model training or treated as an automatic truth source.
+
+
+## Exact-action approval capability (implementation stage)
+
+`server/nova-action-approval.js` provides a signed, short-lived approval token bound to one plan-step ID, exact tool name, and SHA-256 digest of normalized arguments. Argument normalization reuses the agent engine's bounded JSON validator. Changing the recipient, content, destination, tool, or step invalidates the binding. Tokens expire after at most 15 minutes and can be consumed once per server process.
+
+Important integration boundary: this module is currently a tested security primitive, not yet wired into the agent execution endpoint or app approval UI. No consequential tool is enabled by this addition. The fallback signing secret is generated per process, so outstanding tokens become invalid after restart; production must configure a random secret of at least 32 bytes. The in-memory replay guard is not durable or multi-instance safe. Before enabling execution, connect it to an authenticated master-approval flow and an atomic persistent one-time receipt store, then test crash/retry behavior.
