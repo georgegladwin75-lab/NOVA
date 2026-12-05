@@ -33,6 +33,7 @@ import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
+import { cancelNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
@@ -1377,30 +1378,10 @@ app.post('/api/agent', async (req, res) => {
 // Cancellation is master-only. In-flight tools that do not accept AbortSignal
 // may finish their current operation; the agent stops before starting another step.
 app.post('/api/agent/tasks/:id/cancel', (req, res) => {
-  if (req.auth?.kind !== 'master') {
-    return res.status(403).json({ error: 'Only the master device can cancel agent tasks.' });
-  }
-
   cleanAgentTasks();
   const task = agentTasks.get(req.params.id);
-  if (!task) return res.status(404).json({ error: 'Task not found or expired.' });
-  if (['completed', 'failed', 'cancelled'].includes(task.status)) {
-    return res.status(409).json({ error: 'This task is already finished.', status: task.status });
-  }
-  if (!task.controller || task.controller.signal.aborted) {
-    return res.status(409).json({ error: 'Cancellation is already in progress.' });
-  }
-
-  task.status = 'cancelling';
-  task.updatedAt = Date.now();
-  task.controller.abort();
-  task.progress.push({
-    stage: 'cancelling',
-    message: 'NOVA cancellation requested.',
-    time: Date.now()
-  });
-  task.progress = task.progress.slice(-20);
-  res.json({ taskId: task.id, status: task.status });
+  const result = cancelNOVAAgentTask(task, req.auth);
+  res.status(result.statusCode).json(result.body);
 });
 
 // Retrieve task progress and the final result.
