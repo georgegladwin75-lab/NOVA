@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from validate_dataset import MAX_LINE_BYTES, validate_record, main
+from validate_dataset import validate_record, main
 
 
 def valid_record():
@@ -61,16 +61,16 @@ class DatasetValidatorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "too-large.jsonl"
             path.write_text("{}\\n", encoding="utf-8")
-            with patch("validate_dataset.MAX_DATASET_BYTES", 1), \\
-                 patch("sys.argv", ["validate_dataset.py", str(path)]):
+            with (patch("validate_dataset.MAX_DATASET_BYTES", 1),
+                  patch("sys.argv", ["validate_dataset.py", str(path)])):
                 self.assertEqual(main(), 2)
 
     def test_oversized_line_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "large-line.jsonl"
             path.write_text(json.dumps(valid_record()) + "\\n", encoding="utf-8")
-            with patch("validate_dataset.MAX_LINE_BYTES", 8), \\
-                 patch("sys.argv", ["validate_dataset.py", str(path)]):
+            with (patch("validate_dataset.MAX_LINE_BYTES", 8),
+                  patch("sys.argv", ["validate_dataset.py", str(path)])):
                 self.assertEqual(main(), 1)
 
 
