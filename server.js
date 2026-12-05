@@ -34,7 +34,7 @@ import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
 import { consumeNOVAActionApproval } from './server/nova-action-approval.js'
-import { createNOVAPhoneActionSession, advanceNOVAPhoneActionSession, listNOVAPhoneActionHistory } from './server/nova-phone-action-history.js'
+import { createNOVAPhoneActionSession, advanceNOVAPhoneActionSession, listNOVAPhoneActionHistory, recoverInterruptedNOVAPhoneActions } from './server/nova-phone-action-history.js'
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { loadNOVAAgentTasks, persistNOVAAgentTasks } from './server/nova-agent-task-store.js'
 import { appendNOVAAgentTaskProgress } from './server/nova-task-progress.js'
@@ -57,6 +57,11 @@ dotenv.config()
 
 const novaRegistryStartup = await loadNOVAModelRegistry()
 if (!novaRegistryStartup.loaded) console.warn('[NOVA] Model registry was not loaded:', novaRegistryStartup.reason)
+
+// Resolve uncertain phone actions before the server accepts new requests.
+// Recovery never replays device actions; a failed journal read aborts startup.
+const novaPhoneActionRecovery = await recoverInterruptedNOVAPhoneActions()
+if (novaPhoneActionRecovery.recovered) console.warn('[NOVA] Marked', novaPhoneActionRecovery.recovered, 'phone action(s) as outcome unknown after restart.')
 
 const BASE_SYSTEM_PROMPT = `
 You are NOVA, an intelligent personal AI assistant with your own identity.
