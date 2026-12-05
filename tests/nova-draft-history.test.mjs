@@ -13,13 +13,13 @@ try {
     id: 'draft-a', kind: 'email', status: 'sent', at: 1000, attachmentCount: 1
   });
   await recordNOVADraftAction({
-    id: 'draft-b', kind: 'whatsapp', status: 'interrupted', at: 2000, attachmentCount: 0,
+    id: 'draft-b', kind: 'whatsapp', status: 'handoff_ready', at: 2000, attachmentCount: 0,
     to: 'must-not-be-stored', body: 'private message'
   });
   const events = await listNOVADraftActionHistory();
   assert.equal(events.length, 2);
   assert.equal(events[0].id, 'draft-b');
-  assert.equal(events[0].status, 'interrupted');
+  assert.equal(events[0].status, 'handoff_ready');
   assert.equal(Object.hasOwn(events[0], 'to'), false);
   assert.equal(Object.hasOwn(events[0], 'body'), false);
   assert.throws(() => recordNOVADraftAction({
