@@ -27,6 +27,15 @@ try {
     ...action, args: { ...action.args, to: 'attacker@example.org' }, now: 1_000_001
   }).reason, 'action-arguments-mismatch');
   assert.equal(approval.verifyNOVAActionApproval(token, {
+    ...action, args: { ...action.args, subject: 'Changed subject' }, now: 1_000_001
+  }).reason, 'action-arguments-mismatch');
+  assert.equal(approval.verifyNOVAActionApproval(token, {
+    ...action, args: { ...action.args, body: 'Changed message' }, now: 1_000_001
+  }).reason, 'action-arguments-mismatch');
+  assert.equal(approval.verifyNOVAActionApproval(token, {
+    ...action, args: { ...action.args, attachments: ['different.pdf'] }, now: 1_000_001
+  }).reason, 'action-arguments-mismatch');
+  assert.equal(approval.verifyNOVAActionApproval(token, {
     ...action, toolName: 'delete_file', now: 1_000_001
   }).reason, 'action-identity-mismatch');
   assert.equal(approval.verifyNOVAActionApproval(token, {
