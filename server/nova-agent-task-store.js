@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
+import { writeNOVAJsonFile, serializeNOVAFileWrite } from './nova-journal-store.js';
 import { DATA_DIR } from './paths.js';
 
 const STORE_PATH = path.join(DATA_DIR, 'nova-agent-tasks.json');
@@ -11,7 +11,6 @@ const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'ex
 const ACTIVE = new Set(['queued', 'running', 'cancelling']);
 const VALID_STATUSES = new Set([...ACTIVE, ...TERMINAL]);
 const SAFE_STAGE = /^[a-z0-9_-]{1,40}$/i;
-let writeQueue = Promise.resolve();
 
 function isValidRecord(record) {
   return Boolean(
@@ -64,24 +63,14 @@ function toStoredRecord(task) {
 }
 
 async function writeSnapshot(records) {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const payload = JSON.stringify({ version: 1, tasks: records.slice(-MAX_TASKS) });
-  if (Buffer.byteLength(payload, 'utf8') > MAX_STORE_BYTES) {
-    throw new Error('NOVA task store exceeds its size limit');
-  }
-  const tempPath = `${STORE_PATH}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  let handle;
+  const snapshot = { version: 1, tasks: records.slice(-MAX_TASKS) };
   try {
-    handle = await fs.open(tempPath, 'wx', 0o600);
-    await handle.writeFile(payload, 'utf8');
-    await handle.sync();
-    await handle.close();
-    handle = null;
-    await fs.rename(tempPath, STORE_PATH);
-    await fs.chmod(STORE_PATH, 0o600);
-  } finally {
-    if (handle) await handle.close().catch(() => {});
-    await fs.rm(tempPath, { force: true }).catch(() => {});
+    await writeNOVAJsonFile(STORE_PATH, snapshot, MAX_STORE_BYTES);
+  } catch (error) {
+    if (error.message === 'journal_size_limit_exceeded') {
+      throw new Error('NOVA task store exceeds its size limit');
+    }
+    throw error;
   }
 }
 
@@ -91,9 +80,7 @@ export function persistNOVAAgentTasks(tasks) {
   if (ids.size !== records.length) {
     return Promise.reject(new Error('NOVA task store contains duplicate task IDs'));
   }
-  const operation = writeQueue.then(() => writeSnapshot(records));
-  writeQueue = operation.catch(() => {});
-  return operation;
+  return serializeNOVAFileWrite(STORE_PATH, () => writeSnapshot(records));
 }
 
 /**
