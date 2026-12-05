@@ -34,11 +34,11 @@ function add(id) {
 
 assert.equal(add('a'), true);
 assert.equal(add('b'), true);
+await waitFor(() => started.length === 2);
 assert.equal(add('c'), true);
 assert.equal(add('d'), true);
 assert.equal(add('e'), true);
 assert.equal(add('f'), false, 'queue capacity must be bounded');
-await waitFor(() => started.length === 2);
 assert.equal(peak, 2);
 assert.equal(add('a'), false, 'an active task ID cannot be scheduled twice');
 assert.deepEqual(scheduler.getSnapshot(), {
