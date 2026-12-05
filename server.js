@@ -1233,9 +1233,17 @@ const agentTaskScheduler = createNOVAAgentTaskScheduler({
   onError: async (error, task) => {
     console.error('[NOVA task scheduler] Unhandled task error:', error?.message || error);
     if (!task || isTerminalNOVAAgentTask(task)) return;
-    task.status = 'failed';
-    task.error = 'NOVA could not complete this task. Please try again.';
-    appendNOVAAgentTaskProgress(task, { stage: 'failed', message: task.error });
+    if (task.controller?.signal.aborted) {
+      task.status = 'cancelled';
+      appendNOVAAgentTaskProgress(task, {
+        stage: 'cancelled',
+        message: 'NOVA stopped the task after cancellation.'
+      });
+    } else {
+      task.status = 'failed';
+      task.error = 'NOVA could not complete this task. Please try again.';
+      appendNOVAAgentTaskProgress(task, { stage: 'failed', message: task.error });
+    }
     touchAgentTask(task);
     await persistAgentTaskState();
   }
