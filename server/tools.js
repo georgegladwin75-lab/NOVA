@@ -751,8 +751,14 @@ function proposeAction(ctx, a) {
     }
     default: return { error: 'Unknown action kind' };
   }
-  ctx.actions.push({ id, kind: a.kind, params, summary });
-  return { ok: true, status: 'PROPOSED ONLY. Nothing has been done. The user will be asked to confirm on their phone.' };
+  const approvalToken = createNOVAActionApproval({
+    stepId: id,
+    toolName: 'phone_action',
+    args: { kind: a.kind, params },
+    ttlMs: 15 * 60 * 1000
+  });
+  ctx.actions.push({ id, kind: a.kind, params, summary, approvalToken });
+  return { ok: true, status: 'PROPOSED ONLY. Nothing has been done. The app must obtain one-time approval before executing this exact action.' };
 }
 
 async function findFiles(ctx, query) {
