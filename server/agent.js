@@ -15,6 +15,7 @@ import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, recordNOVAToolE
 import { assessNOVACandidateClaims } from './nova-claim-verification.js';
 import { listNOVAReviewedKnowledge, searchNOVAReviewedKnowledge } from './nova-reviewed-knowledge.js';
 import { approveNOVADraftWithApproval } from './nova-draft-approval.js';
+import { recordNOVADraftAction } from './nova-draft-history.js';
 
 export { FILES_DIR };
 
@@ -900,6 +901,7 @@ export async function approveDraft({ id, approvalToken }) {
     deletePendingDraft,
     sendApproved,
     buildAction: buildNOVAOutboundDraftAction,
+    recordOutcome: recordNOVADraftAction,
     approving: approvingDrafts
   });
 }
