@@ -104,6 +104,9 @@ export function persistNOVAAgentTasks(tasks) {
  * interrupted so the API never claims a result is available when it is not.
  */
 export async function loadNOVAAgentTasks(now = Date.now()) {
+  if (!Number.isFinite(now)) {
+    throw new Error('NOVA task store restore time must be finite');
+  }
   let raw;
   let handle;
   try {
@@ -151,7 +154,10 @@ export async function loadNOVAAgentTasks(now = Date.now()) {
     const lostResult = record.status === 'completed';
     const interrupted = ACTIVE.has(record.status) || lostResult;
     const status = interrupted ? 'interrupted' : record.status;
-    const updatedAt = interrupted ? now : record.updatedAt;
+    // Wall clocks can move backwards (or persisted data may come from a
+    // machine with a different clock). Never restore an update before the
+    // task's last known timestamp.
+    const updatedAt = interrupted ? Math.max(now, record.updatedAt) : record.updatedAt;
     const progress = record.progress.map(item => ({
       stage: item.stage,
       message: 'Task lifecycle metadata restored.',
@@ -163,7 +169,7 @@ export async function loadNOVAAgentTasks(now = Date.now()) {
         message: lostResult
           ? 'The server restarted. Task output was not retained for privacy; run the task again.'
           : 'The server restarted before this task finished. Run the task again.',
-        time: now
+        time: updatedAt
       });
     }
     return {
