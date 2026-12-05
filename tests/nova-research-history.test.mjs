@@ -54,7 +54,7 @@ try {
       error: ''
     })
   ));
-  const all = await history.getResearchHistory();
+  const all = await history.getResearchHistory('', 50);
   assert.equal(all.summary.totalEvents, 32);
   assert.equal(all.records.length, 32);
   assert.equal(all.records.some(record => Object.hasOwn(record, 'credentials')), false);
