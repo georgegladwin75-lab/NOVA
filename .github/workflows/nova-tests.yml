@@ -34,8 +34,11 @@ jobs:
           node-version: "22"
           cache: npm
 
-      - name: Install dependencies
+      - name: Install root dependencies
         run: npm ci
+
+      - name: Install server dependencies
+        run: npm ci --prefix server
 
       - name: Report dependency audit findings
         run: |
