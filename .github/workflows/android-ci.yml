@@ -1,9 +1,8 @@
 name: NOVA Android Debug Build
 
+# APK builds are deliberately manual so intermediate implementation commits
+# do not waste runner time or produce misleading "latest" install artifacts.
 on:
-  pull_request:
-    branches:
-      - "**"
   workflow_dispatch:
 
 permissions:
