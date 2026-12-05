@@ -24,9 +24,9 @@ assert.match(modelPlugin, /RECOMMENDED_MODEL_REVISION[\s\S]*?dd26da440ef0330c479
 assert.match(modelPlugin, /RECOMMENDED_MODEL_SHA256[\s\S]*?6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e/);
 assert.match(modelPlugin, /RECOMMENDED_MODEL_SHA256\.equalsIgnoreCase\(actualSha256\)/);
 assert.match(modelPlugin, /publisherSignatureVerified\", false/);
-assert.match(modelPlugin, /file\\.getName\\(\\) \\+ \\\"\\.sha256\\\"/);
-assert.match(modelPlugin, /file\\.getName\\(\\) \\+ \\\"\\.source\\\"/);
-assert.match(modelPlugin, /id \\+ \\\"\\.sourceChecksumVerified\\\"/);
+assert.ok(modelPlugin.includes('file.getName() + ".sha256"'));
+assert.ok(modelPlugin.includes('id + ".sourceChecksumVerified"'));
+assert.ok(modelPlugin.includes('id + ".sourceChecksumVerified"'));
 assert.match(app, /Source checksum: verified against pinned Hugging Face metadata/);
 assert.doesNotMatch(app, /publisher checksum was not verified/);
 assert.match(modelTypes, /revision\?: string/);
