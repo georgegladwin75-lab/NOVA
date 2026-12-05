@@ -31,7 +31,7 @@ export function createNOVAAgentTaskScheduler({
       active += 1;
       Promise.resolve()
         .then(entry.run)
-        .catch(onError)
+        .catch(error => onError(error, entry.task))
         .finally(() => {
           active -= 1;
           activeIds.delete(entry.id);
@@ -53,7 +53,7 @@ export function createNOVAAgentTaskScheduler({
       }
       if (queuedIds.has(task.id) || activeIds.has(task.id)) return false;
       if (queue.length >= maxQueued) return false;
-      queue.push({ id: task.id, run });
+      queue.push({ id: task.id, task, run });
       queuedIds.add(task.id);
       schedule();
       return true;
