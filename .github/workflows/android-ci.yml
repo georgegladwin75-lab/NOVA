@@ -1,7 +1,7 @@
 name: NOVA Android Debug Build
 
-# APK builds are deliberately manual so intermediate implementation commits
-# do not waste runner time or produce misleading "latest" install artifacts.
+# APK builds are manually runnable; this workflow-file update also validates the
+# current implementation branch with one deliberate CI candidate build.
 on:
   workflow_dispatch:
   # One deliberate candidate build is triggered when this workflow is enabled
