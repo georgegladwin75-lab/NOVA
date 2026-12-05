@@ -24,7 +24,27 @@ The manually dispatched `NOVA Production Android Release` workflow requires a re
 - `NOVA_KEY_ALIAS`: release key alias.
 - `NOVA_KEY_PASSWORD`: release key password.
 
-Create the permanent signing key in a controlled environment and keep a secure offline backup. Never commit the keystore, passwords, signing properties, or private keys. Do not paste them into chat, issues, workflow logs, or source files. The release workflow intentionally fails if signing material is absent.
+Create the permanent signing key once in a controlled environment and keep at least one secure offline backup. Example (run locally; choose your own strong passwords and keep them in a password manager):
+
+```bash
+keytool -genkeypair -v -keystore nova-release.jks -alias nova-release \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w 0 nova-release.jks > nova-release.jks.base64
+```
+
+On Windows PowerShell, encode the keystore with:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("nova-release.jks")) | Set-Content -NoNewline nova-release.jks.base64
+```
+
+In GitHub repository Settings → Secrets and variables → Actions, create these secrets:
+- `NOVA_KEYSTORE_BASE64`: contents of `nova-release.jks.base64`.
+- `NOVA_KEYSTORE_PASSWORD`: the keystore password.
+- `NOVA_KEY_ALIAS`: `nova-release` (or the alias you selected).
+- `NOVA_KEY_PASSWORD`: the private-key password.
+
+Keep the original `.jks` and passwords securely backed up. Losing the signing key can prevent future updates from being installed over the existing app. Never commit the keystore, base64 file, passwords, signing properties, or private keys. Do not paste them into chat, issues, workflow logs, or source files. The release workflow intentionally fails if signing material is absent.
 
 The backend must be deployed and reachable over HTTPS before release. Configure authentication, TLS, rate limits, monitoring, backups, retention, and server-side approval enforcement independently. The APK build does not deploy or secure the backend.
 
