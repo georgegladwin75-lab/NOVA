@@ -750,6 +750,18 @@ window.speechSynthesis?.cancel?.()
       }
 
       const taskId = startPayload.taskId
+      const requestCancellation = () => {
+        void apiFetch(
+          `/api/agent/tasks/${encodeURIComponent(taskId)}/cancel`,
+          { method: 'POST' },
+          10000
+        ).catch(() => {
+          // The server may already have completed the task or the connection may be offline.
+        })
+      }
+      controller.signal.addEventListener('abort', requestCancellation, { once: true })
+      if (controller.signal.aborted) requestCancellation()
+
       const deadline = Date.now() + 25 * 60 * 1000
       let data: any = null
 
@@ -788,6 +800,9 @@ window.speechSynthesis?.cancel?.()
 
         if (statusPayload.status === 'failed') {
           throw new Error(statusPayload.error || 'NOVA could not complete the task.')
+        }
+        if (statusPayload.status === 'cancelled') {
+          throw new DOMException('NOVA task cancelled', 'AbortError')
         }
 
         if (statusPayload.status === 'completed') {
