@@ -12,6 +12,7 @@ on:
       - .github/workflows/nova-tests.yml
       - android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java
       - server/persistent-store.js
+      - tests/nova-reviewed-knowledge.test.mjs
   workflow_dispatch:
 
 permissions:
