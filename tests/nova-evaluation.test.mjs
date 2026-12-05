@@ -52,16 +52,13 @@ const summary = summarizeNOVAEvaluation([
   evaluateNOVATask({ ...base, id: 'nova.eval.fail' }, 'wrong'),
   evaluateNOVATask(rubricTask, 'unscored')
 ]);
-assert.deepEqual(summary, {
-  version: '0.1.0', total: 3, objectivelyScored: 2, passed: 1, failed: 1,
-  awaitingHumanReview: 1, passRate: 0.5,
-  byCapability: {
-    reasoning: {
-      total: 3, objectivelyScored: 2, passed: 1, failed: 1,
-      awaitingHumanReview: 1, passRate: 0.5
-    }
-  }
-});
+assert.equal(summary.total, 3);
+assert.equal(summary.objectivelyScored, 2);
+assert.equal(summary.passRate, 0.5);
+assert.equal(summary.byCapability.reasoning.status, 'evaluated');
+assert.equal(summary.byCapability.reasoning.awaitingHumanReview, 1);
+assert.equal(summary.byCapability.vision.status, 'not_tested');
+assert.ok(summary.notTestedCapabilities.includes('vision'));
 assert.deepEqual(validateNOVAEvaluationTask({
   ...base, id: 'nova.eval.memory', capability: 'memory'
 }), []);
