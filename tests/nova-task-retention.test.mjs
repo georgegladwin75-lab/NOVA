@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { shouldExpireNOVAAgentTask } from '../server/nova-task-lifecycle.js';
+import { isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from '../server/nova-task-lifecycle.js';
 
 const now = 1_800_000_000_000;
 const ttl = 30 * 60 * 1000;
@@ -20,3 +20,12 @@ assert.equal(shouldExpireNOVAAgentTask({ status: 'completed', updatedAt: now - t
 assert.equal(shouldExpireNOVAAgentTask(null, now, ttl), false);
 
 console.log('NOVA task retention tests passed.');
+
+for (const status of ['completed', 'failed', 'cancelled', 'interrupted', 'expired']) {
+  assert.equal(isTerminalNOVAAgentTask({ status }), true,
+    `${status} tasks must be eligible for bounded task-map cleanup`);
+}
+for (const status of ['queued', 'running', 'cancelling']) {
+  assert.equal(isTerminalNOVAAgentTask({ status }), false);
+}
+assert.equal(isTerminalNOVAAgentTask(null), false);
