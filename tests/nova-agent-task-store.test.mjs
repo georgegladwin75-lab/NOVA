@@ -80,6 +80,15 @@ try {
   assert.match(restored[1].progress.at(-1).message, /not retained for privacy/);
   assert.equal(restored[2].status, 'cancelled');
 
+  // Persisting the startup recovery snapshot creates a durable no-auto-resume
+  // barrier: another restart must keep these tasks interrupted.
+  await persistNOVAAgentTasks(restored);
+  const restoredAgain = await loadNOVAAgentTasks(550);
+  assert.equal(restoredAgain[0].status, 'interrupted');
+  assert.equal(restoredAgain[1].status, 'interrupted');
+  assert.equal(restoredAgain[0].result, null);
+  assert.equal(restoredAgain[1].result, null);
+
   const clockRollback = await loadNOVAAgentTasks(50);
   assert.equal(clockRollback[0].updatedAt, 201,
     'restored task timestamps must not move backwards');
