@@ -44,8 +44,13 @@ function compactEvents(events) {
   );
   if (active.length > MAX_EVENTS) throw new Error('phone_action_history_active_capacity_reached');
   const activeIds = new Set(active.map(event => event.id));
-  const recent = events.filter(event => !activeIds.has(event.id));
-  return [...recent.slice(-(MAX_EVENTS - active.length)), ...active]
+  // Keep the full approval/start history for every still-active action. Dropping
+  // an earlier approval event would weaken the audit trail while the outcome is
+  // uncertain. Only completed/terminal histories are eligible for age-based trim.
+  const activeHistory = events.filter(event => activeIds.has(event.id));
+  if (activeHistory.length > MAX_EVENTS) throw new Error('phone_action_history_active_capacity_reached');
+  const recentTerminal = events.filter(event => !activeIds.has(event.id));
+  return [...recentTerminal.slice(-(MAX_EVENTS - activeHistory.length)), ...activeHistory]
     .sort((a, b) => a.at - b.at);
 }
 function readStore() {
