@@ -91,9 +91,9 @@ try {
   assert.equal(restoredAgain[1].result, null);
 
   const clockRollback = await loadNOVAAgentTasks(50);
-  assert.equal(clockRollback[0].updatedAt, 201,
+  assert.equal(clockRollback[0].updatedAt, 500,
     'restored task timestamps must not move backwards');
-  assert.equal(clockRollback[0].progress.at(-1).time, 201);
+  assert.equal(clockRollback[0].progress.at(-1).time, 500);
   await assert.rejects(() => loadNOVAAgentTasks(NaN), /restore time must be finite/);
 
   // Concurrent snapshots must serialize; the later requested snapshot wins
