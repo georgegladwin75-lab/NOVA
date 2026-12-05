@@ -123,14 +123,18 @@ export function summarizeNOVAEvaluation(results) {
     const matching = results.filter(result => result?.capability === capability);
     const objective = matching.filter(result => result.status === 'passed' || result.status === 'failed');
     const capabilityPassed = objective.filter(result => result.status === 'passed').length;
+    const executionErrors = matching.filter(result => result.status === 'execution_error').length;
+    const status = objective.length ? 'evaluated'
+      : executionErrors ? 'execution_failed'
+        : matching.length ? 'awaiting_human_review' : 'not_tested';
     return [capability, {
-      status: matching.length ? 'evaluated' : 'not_tested',
+      status,
       total: matching.length,
       objectivelyScored: objective.length,
       passed: capabilityPassed,
       failed: objective.length - capabilityPassed,
       awaitingHumanReview: matching.filter(result => result.status === 'requires_human_review').length,
-      executionErrors: matching.filter(result => result.status === 'execution_error').length,
+      executionErrors,
       passRate: objective.length ? capabilityPassed / objective.length : null
     }];
   }));
@@ -144,6 +148,8 @@ export function summarizeNOVAEvaluation(results) {
     executionErrors: results.filter(result => result?.status === 'execution_error').length,
     passRate: scored.length ? passed / scored.length : null,
     notTestedCapabilities: Object.entries(byCapability).filter(([, value]) => value.status === 'not_tested').map(([name]) => name),
+    executionFailedCapabilities: Object.entries(byCapability).filter(([, value]) => value.status === 'execution_failed').map(([name]) => name),
+    awaitingHumanReviewCapabilities: Object.entries(byCapability).filter(([, value]) => value.status === 'awaiting_human_review').map(([name]) => name),
     byCapability
   };
 }
