@@ -96,11 +96,20 @@ try {
     assert.equal(calls.save[0].state, 'sending');
     assert.equal(calls.outcomes.length, 2);
     assert.equal(calls.outcomes[0].status, 'started');
-    assert.equal(calls.outcomes[1].status, 'sent');
+    assert.equal(calls.outcomes[1].status, 'handoff_ready');
     assert.equal(calls.outcomes[1].kind, 'email');
     assert.equal(Object.hasOwn(calls.outcomes[0], 'to'), false);
     assert.equal(Object.hasOwn(calls.outcomes[0], 'body'), false);
   }
+  {
+    const { deps, calls, pending } = fixture({
+      sendApproved: async () => { calls.send++; return { mode: 'sent' }; }
+    });
+    await approveNOVADraftWithApproval(deps);
+    assert.equal(calls.outcomes[1].status, 'sent', 'confirmed transport send is distinct from a compose-link handoff');
+    assert.equal(pending.has(deps.id), false);
+  }
+
   {
     const { deps, calls, approving } = fixture();
     approving.add(deps.id);
