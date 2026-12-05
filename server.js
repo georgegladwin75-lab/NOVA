@@ -1227,7 +1227,19 @@ async function persistAgentTaskState() {
   }
 }
 const MAX_TASKS = 50;
-const agentTaskScheduler = createNOVAAgentTaskScheduler({ maxConcurrent: 2, maxQueued: 48 });
+const agentTaskScheduler = createNOVAAgentTaskScheduler({
+  maxConcurrent: 2,
+  maxQueued: 48,
+  onError: async (error, task) => {
+    console.error('[NOVA task scheduler] Unhandled task error:', error?.message || error);
+    if (!task || isTerminalNOVAAgentTask(task)) return;
+    task.status = 'failed';
+    task.error = 'NOVA could not complete this task. Please try again.';
+    appendNOVAAgentTaskProgress(task, { stage: 'failed', message: task.error });
+    touchAgentTask(task);
+    await persistAgentTaskState();
+  }
+});
 
 function cleanAgentTasks() {
   const now = Date.now();
