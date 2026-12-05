@@ -30,10 +30,13 @@ try {
   assert.deepEqual(await history.advanceNOVAPhoneActionSession({ token: second, status: 'handoff_ready' }), { ok: true });
   assert.equal((await history.advanceNOVAPhoneActionSession({ token: second, status: 'failed' })).ok, false);
 
-  await assert.rejects(
-    history.recordNOVAPhoneAction({ id: 'bad', kind: 'call', status: 'started', at: Date.now(), number: '+15551234567' }),
-    /Invalid/
-  );
+  await history.recordNOVAPhoneAction({
+    id: 'phone-3', kind: 'call', status: 'started', at: Date.now(),
+    number: '+15551234567', description: 'private event text'
+  });
+  const privacyCheck = JSON.stringify(await history.listNOVAPhoneActionHistory());
+  assert.equal(privacyCheck.includes('+15551234567'), false);
+  assert.equal(privacyCheck.includes('private event text'), false);
   console.log('NOVA phone-action history tests passed.');
 } finally {
   await fs.rm(directory, { recursive: true, force: true });
