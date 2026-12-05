@@ -54,6 +54,31 @@ assert.equal(result.data.model, 'demo-model');
 assert.equal(captured.options.headers.Authorization, undefined, 'local Ollama must not require a bearer token');
 assert.equal(captured.body.tool_choice, 'auto');
 
+const controller = new AbortController();
+await requestNOVAChatCompletion({
+  provider: 'ollama',
+  config: { url: 'http://127.0.0.1:11434/v1/chat/completions', model: 'demo-model', key: '' },
+  messages: [{ role: 'user', content: 'cancel me' }],
+  signal: controller.signal,
+  fetchImpl: fakeFetch
+});
+assert.equal(captured.options.signal, controller.signal, 'caller cancellation signal must reach fetch');
+
+const aborted = new AbortController();
+aborted.abort();
+let abortedFetchCalled = false;
+await assert.rejects(
+  () => requestNOVAChatCompletion({
+    provider: 'ollama',
+    config: { url: 'http://127.0.0.1:11434/v1/chat/completions', model: 'demo-model', key: '' },
+    messages: [],
+    signal: aborted.signal,
+    fetchImpl: async () => { abortedFetchCalled = true; throw new Error('must not fetch'); }
+  }),
+  error => error.name === 'AbortError'
+);
+assert.equal(abortedFetchCalled, false, 'pre-aborted requests must not reach the provider');
+
 await requestNOVAChatCompletion({
   provider: 'openrouter',
   config: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'example:free', key: 'test-key' },
