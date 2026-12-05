@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict';
 import {
   NOVA_AGENT_ENGINE_VERSION, NOVA_MAX_PLAN_STEPS,
-  createNOVAExecutionPlan, transitionNOVAPlanStep, canRetryNOVAPlanStep
+  createNOVAExecutionPlan, transitionNOVAPlanStep, canRetryNOVAPlanStep,
+  normalizeNOVAToolArguments, NOVA_MAX_TOOL_ARGUMENT_BYTES
 } from '../server/nova-agent-engine.js';
 
 assert.equal(NOVA_AGENT_ENGINE_VERSION, '0.1.0');
+
+const safeArgs = normalizeNOVAToolArguments('{"query":"hello","limit":3,"filters":{"recent":true}}');
+assert.equal(safeArgs.valid, true);
+assert.deepEqual(safeArgs.args, { query: 'hello', limit: 3, filters: { recent: true } });
+assert.notEqual(safeArgs.args, JSON.parse('{"query":"hello"}'));
+assert.equal(normalizeNOVAToolArguments('{broken').valid, false);
+assert.equal(normalizeNOVAToolArguments('[]').valid, false);
+assert.equal(normalizeNOVAToolArguments('{"__proto__":{"polluted":true}}').valid, false);
+assert.equal(normalizeNOVAToolArguments('{"constructor":{"prototype":{"polluted":true}}}').valid, false);
+assert.equal(normalizeNOVAToolArguments(JSON.stringify({ value: 'x'.repeat(32769) })).valid, false);
+assert.equal(normalizeNOVAToolArguments('{"value":"' + 'x'.repeat(NOVA_MAX_TOOL_ARGUMENT_BYTES) + '"}').valid, false);
+const cyclicArgs = {}; cyclicArgs.self = cyclicArgs;
+assert.equal(normalizeNOVAToolArguments(cyclicArgs).valid, false);
 const registered = ['web_search', 'create_pdf', 'send_email'];
 const plan = createNOVAExecutionPlan({
   goal: 'Research a topic and prepare a report',
@@ -21,6 +35,17 @@ assert.equal(plan.steps[0].status, 'pending');
 assert.equal(plan.steps[1].status, 'blocked');
 assert.equal(plan.steps[2].status, 'blocked');
 assert.equal(plan.steps[3].status, 'blocked');
+assert.match(plan.steps[3].blockedReason, /valid JSON/);
+
+const unsafePlan = createNOVAExecutionPlan({
+  registeredToolNames: ['web_search'],
+  proposedCalls: [{
+    id: 'unsafe-args',
+    function: { name: 'web_search', arguments: '{"query":"ok","__proto__":{"polluted":true}}' }
+  }]
+});
+assert.equal(unsafePlan.steps[0].status, 'blocked');
+assert.match(unsafePlan.steps[0].blockedReason, /unsafe property/);
 
 let running = transitionNOVAPlanStep(plan, 'call-1', 'running');
 assert.equal(running.steps[0].attempts, 1);
