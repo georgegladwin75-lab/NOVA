@@ -72,7 +72,7 @@ def prepare_dataset(input_path, output_dir, overwrite=False):
             temporary[split] = Path(name)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 for item in items:
-                    handle.write(json.dumps(item, ensure_ascii=False) + "\\n")
+                    handle.write(json.dumps(item, ensure_ascii=False) + "\n")
                 handle.flush()
                 os.fsync(handle.fileno())
         for split, temp_path in temporary.items():
