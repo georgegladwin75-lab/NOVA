@@ -34,6 +34,7 @@ import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
+import { loadNOVAAgentTasks, persistNOVAAgentTasks } from './server/nova-agent-task-store.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
@@ -1207,8 +1208,17 @@ const dailyWeather = {
 })
 
 // ---------- Background agent task manager ----------
-const agentTasks = new Map();
+const restoredAgentTasks = await loadNOVAAgentTasks();
+const agentTasks = new Map(restoredAgentTasks.map(task => [task.id, task]));
 const TASK_TTL = 30 * 60 * 1000;
+
+async function persistAgentTaskState() {
+  try {
+    await persistNOVAAgentTasks(agentTasks.values());
+  } catch (error) {
+    console.error('[NOVA task store] Persistence failed:', error.message);
+  }
+}
 const MAX_TASKS = 50;
 
 function cleanAgentTasks() {
@@ -1287,6 +1297,13 @@ app.post('/api/agent', async (req, res) => {
     };
 
     agentTasks.set(id, task);
+    try {
+      await persistNOVAAgentTasks(agentTasks.values());
+    } catch (error) {
+      agentTasks.delete(id);
+      console.error('[NOVA task store] Could not persist new task:', error.message);
+      return res.status(503).json({ error: 'NOVA could not safely save task state. Please try again.' });
+    }
 
     res.status(202).json({
       taskId: id,
@@ -1297,10 +1314,12 @@ app.post('/api/agent', async (req, res) => {
       if (task.controller.signal.aborted) {
         task.status = 'cancelled';
         task.updatedAt = Date.now();
+        await persistAgentTaskState();
         return;
       }
       task.status = 'running';
       task.updatedAt = Date.now();
+      void persistAgentTaskState();
 
       try {
         const result = await runAgent({
@@ -1319,6 +1338,7 @@ app.post('/api/agent', async (req, res) => {
 
             task.progress = task.progress.slice(-20);
             task.updatedAt = Date.now();
+            void persistAgentTaskState();
           }
         });
 
@@ -1347,6 +1367,7 @@ app.post('/api/agent', async (req, res) => {
             time: Date.now()
           });
           task.updatedAt = Date.now();
+          await persistAgentTaskState();
           return;
         }
         await recordSentinelError({
@@ -1366,6 +1387,7 @@ app.post('/api/agent', async (req, res) => {
       }
 
       task.updatedAt = Date.now();
+      await persistAgentTaskState();
     });
   } catch (error) {
     console.error('Agent task creation error:', error.message);
@@ -1381,6 +1403,7 @@ app.post('/api/agent/tasks/:id/cancel', (req, res) => {
   cleanAgentTasks();
   const task = agentTasks.get(req.params.id);
   const result = cancelNOVAAgentTask(task, req.auth);
+  if (result.statusCode === 200) void persistAgentTaskState();
   res.status(result.statusCode).json(result.body);
 });
 
