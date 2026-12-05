@@ -11,6 +11,7 @@ on:
     paths:
       - .github/workflows/nova-tests.yml
       - android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java
+      - server/persistent-store.js
   workflow_dispatch:
 
 permissions:
