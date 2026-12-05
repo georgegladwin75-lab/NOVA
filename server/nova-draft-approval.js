@@ -38,6 +38,7 @@ export async function approveNOVADraftWithApproval({
   }
 
   approving.add(id);
+  let sendStarted = false;
   try {
     const consumed = await consumeNOVAActionApproval(approvalToken, {
       stepId: id,
@@ -51,12 +52,18 @@ export async function approveNOVADraftWithApproval({
     }
 
     await savePendingDraft(id, { ...draft, state: 'sending' });
+    sendStarted = true;
     const result = await sendApproved(draft);
     await deletePendingDraft(id);
     return result;
   } catch (error) {
     if (pending.has(id)) {
-      await savePendingDraft(id, { ...draft, state: 'failed', approvalToken: undefined });
+      await savePendingDraft(id, {
+        ...draft,
+        state: sendStarted ? 'interrupted' : 'failed',
+        approvalToken: undefined,
+        ...(sendStarted ? { interruptionReason: 'The outbound transport ended without a confirmed result; do not retry automatically.' } : {})
+      });
     }
     throw error;
   } finally {
