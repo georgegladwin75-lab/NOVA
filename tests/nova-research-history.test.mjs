@@ -67,6 +67,7 @@ try {
     }]
   }), 'utf8');
   await assert.rejects(() => history.getResearchHistory(), /journal_schema_invalid/);
+  await fs.writeFile(historyPath, JSON.stringify({ version: 1, events: [] }), 'utf8');
 
   await history.recordResearchEvent({
     type: 'fetch', status: 'failed', url: 'file:///private/path', error: 'Blocked protocol'
