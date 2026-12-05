@@ -37,6 +37,24 @@ try {
   const privacyCheck = JSON.stringify(await history.listNOVAPhoneActionHistory());
   assert.equal(privacyCheck.includes('+15551234567'), false);
   assert.equal(privacyCheck.includes('private event text'), false);
+  const approvedToken = await history.createNOVAPhoneActionSession({ id: 'phone-approved-restart', kind: 'timer' });
+  const startedToken = await history.createNOVAPhoneActionSession({ id: 'phone-started-restart', kind: 'calendar_event' });
+  assert.deepEqual(await history.advanceNOVAPhoneActionSession({ token: startedToken, status: 'started' }), { ok: true });
+
+  const recovery = await history.recoverInterruptedNOVAPhoneActions({ now: Date.now() + 1000 });
+  assert.deepEqual(recovery, { recovered: 2 });
+  events = await history.listNOVAPhoneActionHistory();
+  assert.equal(events.filter(x => x.status === 'interrupted').length, 2);
+  assert.equal(events.find(x => x.id === 'phone-approved-restart')?.status, 'interrupted');
+  assert.equal(events.find(x => x.id === 'phone-started-restart')?.status, 'interrupted');
+  assert.deepEqual(await history.recoverInterruptedNOVAPhoneActions({ now: Date.now() + 2000 }), { recovered: 0 });
+  assert.deepEqual(await history.advanceNOVAPhoneActionSession({ token: approvedToken, status: 'started' }), {
+    ok: false, reason: 'session-invalid-or-expired'
+  });
+
+  const terminalToken = await history.createNOVAPhoneActionSession({ id: 'phone-terminal-restart', kind: 'open_app' });
+  await history.advanceNOVAPhoneActionSession({ token: terminalToken, status: 'failed' });
+  assert.deepEqual(await history.recoverInterruptedNOVAPhoneActions(), { recovered: 0 });
   console.log('NOVA phone-action history tests passed.');
 } finally {
   await fs.rm(directory, { recursive: true, force: true });
