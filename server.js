@@ -1212,6 +1212,11 @@ const restoredAgentTasks = await loadNOVAAgentTasks();
 const agentTasks = new Map(restoredAgentTasks.map(task => [task.id, task]));
 const TASK_TTL = 30 * 60 * 1000;
 
+function touchAgentTask(task) {
+  task.updatedAt = Math.max(Date.now(), task.createdAt, task.updatedAt || 0);
+  return task.updatedAt;
+}
+
 async function persistAgentTaskState() {
   try {
     await persistNOVAAgentTasks(agentTasks.values());
@@ -1288,19 +1293,20 @@ app.post('/api/agent', async (req, res) => {
     }
 
     const id = crypto.randomUUID();
+    const createdAt = Date.now();
     const task = {
       id,
       status: 'queued',
       progress: [{
         stage: 'queued',
         message: 'Your task is waiting to start.',
-        time: Date.now()
+        time: createdAt
       }],
       result: null,
       error: null,
       controller: new AbortController(),
-      createdAt: Date.now(),
-      updatedAt: Date.now()
+      createdAt,
+      updatedAt: createdAt
     };
 
     agentTasks.set(id, task);
@@ -1320,12 +1326,12 @@ app.post('/api/agent', async (req, res) => {
     setImmediate(async () => {
       if (task.controller.signal.aborted) {
         task.status = 'cancelled';
-        task.updatedAt = Date.now();
+        touchAgentTask(task);
         await persistAgentTaskState();
         return;
       }
       task.status = 'running';
-      task.updatedAt = Date.now();
+      touchAgentTask(task);
       void persistAgentTaskState();
 
       try {
@@ -1337,14 +1343,14 @@ app.post('/api/agent', async (req, res) => {
           onProgress: update => {
             if (!update || typeof update.message !== 'string') return;
 
+            const progressTime = touchAgentTask(task);
             task.progress.push({
               stage: String(update.stage || 'working').slice(0, 40),
               message: update.message.slice(0, 160),
-              time: Date.now()
+              time: progressTime
             });
 
             task.progress = task.progress.slice(-20);
-            task.updatedAt = Date.now();
             void persistAgentTaskState();
           }
         });
@@ -1354,7 +1360,7 @@ app.post('/api/agent', async (req, res) => {
           task.progress.push({
             stage: 'cancelled',
             message: 'NOVA stopped the task after cancellation.',
-            time: Date.now()
+            time: touchAgentTask(task)
           });
         } else {
           task.result = result;
@@ -1362,7 +1368,7 @@ app.post('/api/agent', async (req, res) => {
           task.progress.push({
             stage: 'completed',
             message: 'NOVA finished the task.',
-            time: Date.now()
+            time: touchAgentTask(task)
           });
         }
       } catch (error) {
@@ -1371,9 +1377,8 @@ app.post('/api/agent', async (req, res) => {
           task.progress.push({
             stage: 'cancelled',
             message: 'NOVA stopped the task after cancellation.',
-            time: Date.now()
+            time: touchAgentTask(task)
           });
-          task.updatedAt = Date.now();
           await persistAgentTaskState();
           return;
         }
@@ -1389,11 +1394,11 @@ app.post('/api/agent', async (req, res) => {
         task.progress.push({
           stage: 'failed',
           message: task.error,
-          time: Date.now()
+          time: touchAgentTask(task)
         });
       }
 
-      task.updatedAt = Date.now();
+      touchAgentTask(task);
       await persistAgentTaskState();
     });
   } catch (error) {
