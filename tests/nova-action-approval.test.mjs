@@ -39,3 +39,13 @@ assert.throws(() => createNOVAActionApproval({ ...action, secret: 'short' }), /3
 assert.throws(() => createNOVAActionApproval({ ...action, args: { constructor: { prototype: {} } } }), /invalid tool arguments/);
 
 console.log('NOVA exact-action approval binding tests passed.');
+
+const oneTimeToken = createNOVAActionApproval({ ...action, stepId: 'one-time-step' });
+const consumed = consumeNOVAActionApproval(oneTimeToken, {
+  ...action, stepId: 'one-time-step', now: 1_000_001
+});
+assert.equal(consumed.valid, true);
+assert.equal(consumed.consumed, true);
+assert.equal(consumeNOVAActionApproval(oneTimeToken, {
+  ...action, stepId: 'one-time-step', now: 1_000_002
+}).reason, 'approval-already-used');
