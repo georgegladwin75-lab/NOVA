@@ -1492,7 +1492,7 @@ app.post('/api/agent/tasks/:id/claims/:claimIndex/review', async (req, res) => {
     const assessment = assessNOVACandidateClaims(evidence, [...priorReviews, persisted]);
     const next = assessment.results[0];
     task.result.claimVerification.results[index] = next;
-    task.updatedAt = Date.now();
+    touchAgentTask(task);
 
     await auditLog('API_ACTION', 'POST /api/agent/tasks/:id/claims/:claimIndex/review', {
       by: review.reviewedBy, taskId: task.id, claimIndex: index,
