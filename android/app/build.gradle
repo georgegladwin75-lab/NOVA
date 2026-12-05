@@ -44,11 +44,10 @@ android {
 
         release {
             def requiredSigningEnv = ['NOVA_KEYSTORE_PATH', 'NOVA_KEYSTORE_PASSWORD', 'NOVA_KEY_ALIAS', 'NOVA_KEY_PASSWORD']
-            def missingSigningEnv = requiredSigningEnv.findAll { !System.getenv(it) }
-            if (!missingSigningEnv.isEmpty()) {
-                throw new GradleException('Release signing is required. Missing environment variables: ' + missingSigningEnv.join(', '))
+            def hasReleaseSigning = requiredSigningEnv.every { System.getenv(it) }
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.novaPermanent
             }
-            signingConfig signingConfigs.novaPermanent
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -57,6 +56,20 @@ android {
         cmake {
             path file('src/main/cpp/CMakeLists.txt')
             version '3.31.6'
+        }
+    }
+}
+
+// Validate signing when the release task graph executes, not while Gradle
+// configures the project for an unrelated debug build.
+tasks.configureEach { task ->
+    if (task.name == 'preReleaseBuild') {
+        task.doFirst {
+            def requiredSigningEnv = ['NOVA_KEYSTORE_PATH', 'NOVA_KEYSTORE_PASSWORD', 'NOVA_KEY_ALIAS', 'NOVA_KEY_PASSWORD']
+            def missingSigningEnv = requiredSigningEnv.findAll { !System.getenv(it) }
+            if (!missingSigningEnv.isEmpty()) {
+                throw new GradleException('Release signing is required. Missing environment variables: ' + missingSigningEnv.join(', '))
+            }
         }
     }
 }
