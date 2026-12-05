@@ -16,6 +16,7 @@ import { Document, Packer, Paragraph, HeadingLevel } from 'docx';
 import ExcelJS from 'exceljs';
 import pptxgenjs from 'pptxgenjs';
 import { fileURLToPath } from 'node:url';
+import { createNOVAActionApproval } from './nova-action-approval.js';
 
 export { FILES_DIR };
 const env = process.env;
@@ -53,6 +54,18 @@ const pendingReady = (async () => {
     Object.fromEntries(pending)
   );
 })();
+
+export function buildNOVAOutboundDraftAction(draft) {
+  return {
+    kind: String(draft?.kind || ''),
+    to: String(draft?.to || ''),
+    subject: String(draft?.subject || ''),
+    body: String(draft?.body || ''),
+    attachments: Array.isArray(draft?.attachments)
+      ? draft.attachments.map(item => ({ name: String(item?.name || ''), path: String(item?.path || '') }))
+      : []
+  };
+}
 
 export async function waitForPendingDrafts() {
   await pendingReady;
@@ -1264,9 +1277,15 @@ export async function runTool(name, a, ctx) {
         : [];
       const d = { kind: a.kind, to: String(a.to || ''), subject: String(a.subject || ''), body: String(a.body || ''),
         attachments, expires: Date.now() + 15 * 60 * 1000 };
-      await savePendingDraft(id, { ...d, state: 'pending' });
+      const approvalToken = createNOVAActionApproval({
+        stepId: id,
+        toolName: 'send_draft',
+        args: buildNOVAOutboundDraftAction(d),
+        ttlMs: 15 * 60 * 1000
+      });
+      await savePendingDraft(id, { ...d, approvalToken, state: 'pending' });
       ctx.drafts.push({ id, kind: d.kind, to: d.to, subject: d.subject, body: d.body,
-        attachments: attachments.map(x => x.name) });
+        attachments: attachments.map(x => x.name), approvalToken });
       return { ok: true, status: 'DRAFT ONLY. Not sent. Waiting for the user to approve.' };
     }
     case 'find_files': return findFiles(ctx, String(a.query || ''));
