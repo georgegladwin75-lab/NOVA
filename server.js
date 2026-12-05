@@ -33,7 +33,7 @@ import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
-import { cancelNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
+import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
@@ -1220,7 +1220,7 @@ function cleanAgentTasks() {
 
   while (agentTasks.size >= MAX_TASKS) {
     const removable = [...agentTasks.entries()]
-      .find(([, task]) => ['completed', 'failed'].includes(task.status));
+      .find(([, task]) => isTerminalNOVAAgentTask(task));
 
     if (!removable) break;
     agentTasks.delete(removable[0]);
