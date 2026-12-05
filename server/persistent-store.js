@@ -9,7 +9,7 @@ import {
 const MAX_STORE_BYTES = 4 * 1024 * 1024;
 
 function storePath(name) {
-  if (typeof name !== 'string' || !/^[a-z0-9-]+\\.json$/i.test(name)) {
+  if (typeof name !== 'string' || !/^[a-z0-9-]+\.json$/i.test(name)) {
     throw new Error('Invalid storage filename');
   }
   return path.resolve(DATA_DIR, name);
