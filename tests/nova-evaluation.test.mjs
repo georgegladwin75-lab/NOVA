@@ -4,7 +4,8 @@ import {
   validateNOVAEvaluationTask,
   validateNOVAEvaluationSuite,
   evaluateNOVATask,
-  summarizeNOVAEvaluation
+  summarizeNOVAEvaluation,
+  runNOVAEvaluationSuite
 } from '../server/nova-evaluation.js';
 
 const base = {
@@ -70,3 +71,40 @@ assert.equal(summarizeNOVAEvaluation([
   { taskId: 'p1', capability: 'planning', status: 'failed' }
 ]).byCapability.memory.passRate, 1);
 console.log('NOVA evaluation tests passed.');
+
+const suiteTasks = [
+  base,
+  { ...base, id: 'nova.eval.memory-run', capability: 'memory' },
+  { ...base, id: 'nova.eval.planning-run', capability: 'planning' }
+];
+let active = 0;
+let peakActive = 0;
+const suiteRun = await runNOVAEvaluationSuite({
+  suite: { version: '0.1.0', tasks: suiteTasks },
+  concurrency: 2,
+  timeoutMs: 5000,
+  runTask: async ({ prompt }) => {
+    active++;
+    peakActive = Math.max(peakActive, active);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    active--;
+    return '96';
+  }
+});
+assert.equal(peakActive, 2);
+assert.equal(suiteRun.summary.passed, 3);
+assert.equal(suiteRun.results.length, 3);
+assert.equal(suiteRun.storesPromptsOrResponses, false);
+assert.equal(JSON.stringify(suiteRun).includes(base.prompt), false);
+
+const failedSuite = await runNOVAEvaluationSuite({
+  suite: { version: '0.1.0', tasks: [base] },
+  runTask: async () => { throw new Error('private provider response'); }
+});
+assert.equal(failedSuite.results[0].status, 'execution_error');
+assert.equal(JSON.stringify(failedSuite).includes('private provider response'), false);
+assert.equal(failedSuite.summary.executionErrors, 1);
+await assert.rejects(
+  () => runNOVAEvaluationSuite({ suite: { version: '0.1.0', tasks: [base] }, runTask: async () => '96', concurrency: 9 }),
+  /concurrency/
+);
