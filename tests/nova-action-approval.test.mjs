@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {
   createNOVAActionApproval,
-  verifyNOVAActionApproval
+  verifyNOVAActionApproval,
+  consumeNOVAActionApproval
 } from '../server/nova-action-approval.js';
 
 const secret = 'test-secret-that-is-at-least-32-bytes-long';
