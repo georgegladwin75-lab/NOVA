@@ -58,6 +58,13 @@ export function createNOVAAgentTaskScheduler({
       schedule();
       return true;
     },
+    cancel(taskId) {
+      const index = queue.findIndex(entry => entry.id === taskId);
+      if (index < 0) return false;
+      queue.splice(index, 1);
+      queuedIds.delete(taskId);
+      return true;
+    },
     getSnapshot() {
       return { active, queued: queue.length, maxConcurrent, maxQueued };
     }
