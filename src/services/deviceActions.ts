@@ -35,6 +35,9 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
     const result = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(result.error || 'Phone-action history update failed.')
   }
+  const finish = async (status: 'completed' | 'failed' | 'handoff_ready') => {
+    try { await report(status); return true } catch { return false }
+  }
   try {
     // Consume the server-signed, exact-action approval before any native or dialer side effect.
     const authorization = await apiFetch('/api/phone-action/authorize', {
@@ -51,8 +54,8 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
       if (action.kind === 'call') {
         await report('started'); started = true
         window.open(`tel:${encodeURIComponent(text(p.number))}`, '_blank')
-        await report('handoff_ready')
-        return { spoken: 'Opening the dialer.', text: 'Opened the dialer.' }
+        const auditRecordedCallWeb = await finish('handoff_ready')
+        return { spoken: auditRecordedCallWeb ? 'Opening the dialer.' : 'Opening the dialer. Action history could not be updated.', text: auditRecordedCallWeb ? 'Opened the dialer.' : 'Dialer opened; history update unavailable.' }
       }
       await report('failed')
       return {
@@ -65,12 +68,12 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
     switch (action.kind) {
       case 'alarm':
         await device.setAlarm({ hour: num(p.hour), minutes: num(p.minutes), message: text(p.message, 'NOVA') })
-        await report('completed')
-        return { spoken: 'The alarm is set.', text: 'Alarm set.' }
+        const auditRecordedAlarm = await finish('completed')
+        return { spoken: auditRecordedAlarm ? 'The alarm is set.' : 'The alarm is set, but action history could not be updated.', text: auditRecordedAlarm ? 'Alarm set.' : 'Alarm set; history update unavailable.' }
       case 'timer':
         await device.setTimer({ seconds: num(p.seconds), message: text(p.message, 'NOVA') })
-        await report('completed')
-        return { spoken: 'The timer has started.', text: 'Timer started.' }
+        const auditRecordedTimer = await finish('completed')
+        return { spoken: auditRecordedTimer ? 'The timer has started.' : 'The timer has started, but action history could not be updated.', text: auditRecordedTimer ? 'Timer started.' : 'Timer started; history update unavailable.' }
       case 'calendar_event': {
         const begin = new Date(text(p.start)).getTime()
         const end = p.end ? new Date(text(p.end)).getTime() : begin + 3600000
@@ -82,22 +85,22 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
           location: text(p.location),
           description: text(p.description),
         })
-        await report('handoff_ready')
+        const auditRecordedCalendar = await finish('handoff_ready')
         return {
-          spoken: 'I opened your calendar. Please tap Save to add the event.',
-          text: 'Calendar opened. Tap Save to add the event.',
+          spoken: auditRecordedCalendar ? 'I opened your calendar. Please tap Save to add the event.' : 'Calendar opened, but action history could not be updated. Please tap Save to add the event.',
+          text: auditRecordedCalendar ? 'Calendar opened. Tap Save to add the event.' : 'Calendar opened; history update unavailable. Tap Save to add the event.',
         }
       }
       case 'open_app':
         await device.openApp({ app: text(p.app) })
-        await report('completed')
-        return { spoken: `Opening ${text(p.app)}.`, text: `Opened ${text(p.app)}.` }
+        const auditRecordedApp = await finish('completed')
+        return { spoken: auditRecordedApp ? `Opening ${text(p.app)}.` : `Opened ${text(p.app)}, but action history could not be updated.`, text: auditRecordedApp ? `Opened ${text(p.app)}.` : `Opened ${text(p.app)}; history update unavailable.` }
       case 'call':
         await device.dial({ number: text(p.number) })
-        await report('handoff_ready')
+        const auditRecordedCall = await finish('handoff_ready')
         return {
-          spoken: 'I opened the dialer. Please press call.',
-          text: 'Dialer opened. Press call to dial.',
+          spoken: auditRecordedCall ? 'I opened the dialer. Please press call.' : 'Dialer opened, but action history could not be updated. Please press call.',
+          text: auditRecordedCall ? 'Dialer opened. Press call to dial.' : 'Dialer opened; history update unavailable. Press call to dial.',
         }
     }
   } catch (error) {
