@@ -17,7 +17,7 @@ try {
   ));
   assert.deepEqual(await store.readPersistentJson('state.json'), { sequence: 24 });
 
-  await assert.rejects(() => store.writePersistentJson('../escape.json', {}), /Invalid storage filename/);
+  assert.throws(() => store.writePersistentJson('../escape.json', {}), /Invalid storage filename/);
   await assert.rejects(() => store.writePersistentJson('oversized.json', { payload: 'x'.repeat(4 * 1024 * 1024) }), /journal_size_limit_exceeded/);
 
   await fs.rename(target, target + '.real');
