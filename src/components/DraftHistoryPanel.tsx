@@ -4,7 +4,7 @@ import { apiFetch } from '../services/api'
 type DraftHistoryEvent = {
   id: string
   kind: 'email' | 'sms' | 'whatsapp'
-  status: 'sent' | 'failed' | 'interrupted'
+  status: 'started' | 'sent' | 'handoff_ready' | 'failed' | 'interrupted'
   at: number
   attachmentCount: number
 }
@@ -47,7 +47,7 @@ export default function DraftHistoryPanel() {
       {!loading && !message && events.length === 0 && <p>No recorded outbound actions yet.</p>}
       {events.map(event => (
         <article className="activity-item" key={event.id}>
-          <strong>{event.status.toUpperCase()} · {event.kind.toUpperCase()}</strong>
+          <strong>{({ started: 'STARTED', sent: 'SENT', handoff_ready: 'HANDOFF READY · NOT SENT', failed: 'FAILED', interrupted: 'OUTCOME UNKNOWN' } as const)[event.status]} · {event.kind.toUpperCase()}</strong>
           <p>{new Date(event.at).toLocaleString()} · {event.attachmentCount} attachment(s)</p>
           <small>Draft reference: {event.id}</small>
         </article>
