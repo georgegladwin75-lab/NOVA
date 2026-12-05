@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'nova-task-store-'));
+process.env.STORAGE_DIR = temp;
+
+try {
+  const { loadNOVAAgentTasks, persistNOVAAgentTasks } =
+    await import('../server/nova-agent-task-store.js?task-store-test');
+
+  const tasks = [
+    {
+      id: 'active-1', status: 'running', createdAt: 100, updatedAt: 200,
+      progress: [
+        { stage: 'reasoning', message: 'PRIVATE PROMPT MUST NOT PERSIST', time: 200 },
+        { stage: 'PRIVATE PROMPT MUST NOT BECOME A STAGE', message: 'secret', time: 201 }
+      ],
+      result: { text: 'PRIVATE MODEL OUTPUT MUST NOT PERSIST' },
+      controller: new AbortController()
+    },
+    {
+      id: 'done-1', status: 'completed', createdAt: 100, updatedAt: 300,
+      progress: [{ stage: 'completed', message: 'PRIVATE OUTPUT', time: 300 }],
+      result: { text: 'PRIVATE RESULT' }
+    },
+    {
+      id: 'cancel-1', status: 'cancelled', createdAt: 100, updatedAt: 250,
+      progress: [{ stage: 'cancelled', message: 'private detail', time: 250 }]
+    }
+  ];
+
+  await persistNOVAAgentTasks(tasks);
+  const filePath = path.join(temp, 'data', 'nova-agent-tasks.json');
+  const file = await fs.readFile(filePath, 'utf8');
+  assert.equal(file.includes('PRIVATE'), false);
+  assert.equal(file.includes('private detail'), false);
+  assert.equal(file.includes('result'), false);
+  assert.equal(file.includes('PRIVATE PROMPT MUST NOT BECOME A STAGE'), false);
+  assert.match(file, /"stage":"working"/);
+  assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
+
+  const restored = await loadNOVAAgentTasks(500);
+  assert.equal(restored.length, 3);
+  assert.equal(restored[0].status, 'interrupted');
+  assert.equal(restored[0].result, null);
+  assert.equal(restored[0].controller, null);
+  assert.equal(restored[0].updatedAt, 500);
+  assert.equal(restored[0].progress.at(-1).stage, 'interrupted');
+
+  assert.equal(restored[1].status, 'interrupted',
+    'completed results are not represented as available after restart when outputs were not persisted');
+  assert.match(restored[1].progress.at(-1).message, /not retained for privacy/);
+  assert.equal(restored[2].status, 'cancelled');
+
+  await assert.rejects(() => persistNOVAAgentTasks([
+    { id: 'bad-status', status: 'unknown', createdAt: 1, updatedAt: 1, progress: [] }
+  ]), /invalid task record/);
+  await assert.rejects(() => persistNOVAAgentTasks([
+    { id: 'bad-time', status: 'queued', createdAt: 1, updatedAt: NaN, progress: [] }
+  ]), /invalid task record/);
+
+  await fs.writeFile(filePath, '{broken');
+  await assert.rejects(() => loadNOVAAgentTasks(600), /corrupt/);
+
+  await fs.rm(filePath);
+  await fs.symlink(path.join(temp, 'outside.json'), filePath);
+  await assert.rejects(() => loadNOVAAgentTasks(700), /regular file/);
+  console.log('NOVA task store privacy, validation, permissions, and restart recovery tests passed.');
+} finally {
+  await fs.rm(temp, { recursive: true, force: true });
+}
