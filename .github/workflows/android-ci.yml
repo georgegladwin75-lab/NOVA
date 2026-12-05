@@ -11,6 +11,7 @@ on:
       - feature/zero-paid-token-ollama
     paths:
       - .github/workflows/android-ci.yml
+      - android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java
 
 permissions:
   contents: read
