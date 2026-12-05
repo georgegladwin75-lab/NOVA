@@ -88,6 +88,21 @@ public class NovaModelStorePlugin extends Plugin {
                 model.put("name", getStoredDisplayName(file.getName()));
                 model.put("sizeBytes", file.length());
                 model.put("modifiedAt", file.lastModified());
+                SharedPreferences metadata = getContext().getSharedPreferences("nova_model_store", 0);
+                String sha256 = metadata.getString(file.getName() + ".sha256", null);
+                String source = metadata.getString(file.getName() + ".source", null);
+                String revision = metadata.getString(file.getName() + ".revision", null);
+                String license = metadata.getString(file.getName() + ".license", null);
+                if (sha256 != null) model.put("sha256", sha256);
+                if (source != null) model.put("source", source);
+                if (revision != null) model.put("revision", revision);
+                if (license != null) model.put("license", license);
+                if (metadata.contains(file.getName() + ".sourceChecksumVerified")) {
+                    model.put("sourceChecksumVerified", metadata.getBoolean(file.getName() + ".sourceChecksumVerified", false));
+                }
+                if (metadata.contains(file.getName() + ".publisherSignatureVerified")) {
+                    model.put("publisherSignatureVerified", metadata.getBoolean(file.getName() + ".publisherSignatureVerified", false));
+                }
                 models.put(model);
             }
         }
@@ -169,8 +184,12 @@ public class NovaModelStorePlugin extends Plugin {
 
             StringBuilder hash = new StringBuilder();
             for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value));
-            getContext().getSharedPreferences("nova_model_store", 0)
-                    .edit().putString(id, originalName).apply();
+            SharedPreferences.Editor metadata = getContext().getSharedPreferences("nova_model_store", 0).edit();
+            metadata.putString(id, originalName);
+            metadata.putString(id + ".sha256", hash.toString());
+            metadata.putBoolean(id + ".sourceChecksumVerified", false);
+            metadata.putBoolean(id + ".publisherSignatureVerified", false);
+            metadata.apply();
 
             JSObject model = new JSObject();
             model.put("id", id);
@@ -305,7 +324,15 @@ public class NovaModelStorePlugin extends Plugin {
                 if (!temporary.renameTo(destination)) throw new IllegalStateException("Could not finish installing the downloaded model.");
                 temporary = null;
                 preferences.edit().remove(preferenceKey).apply();
-                getContext().getSharedPreferences("nova_model_store", 0).edit().putString(id, RECOMMENDED_MODEL_NAME + ".gguf").apply();
+                SharedPreferences.Editor modelMetadata = preferences.edit();
+                modelMetadata.putString(id, RECOMMENDED_MODEL_NAME + ".gguf");
+                modelMetadata.putString(id + ".sha256", actualSha256);
+                modelMetadata.putString(id + ".source", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF");
+                modelMetadata.putString(id + ".revision", RECOMMENDED_MODEL_REVISION);
+                modelMetadata.putString(id + ".license", "Apache-2.0");
+                modelMetadata.putBoolean(id + ".sourceChecksumVerified", true);
+                modelMetadata.putBoolean(id + ".publisherSignatureVerified", false);
+                modelMetadata.apply();
                 JSObject model = new JSObject();
                 model.put("id", id);
                 model.put("name", RECOMMENDED_MODEL_NAME + ".gguf");
@@ -397,7 +424,15 @@ public class NovaModelStorePlugin extends Plugin {
                 call.reject("Could not delete that model.");
                 return;
             }
-            getContext().getSharedPreferences("nova_model_store", 0).edit().remove(id).apply();
+            SharedPreferences.Editor metadata = getContext().getSharedPreferences("nova_model_store", 0).edit();
+            metadata.remove(id);
+            metadata.remove(id + ".sha256");
+            metadata.remove(id + ".source");
+            metadata.remove(id + ".revision");
+            metadata.remove(id + ".license");
+            metadata.remove(id + ".sourceChecksumVerified");
+            metadata.remove(id + ".publisherSignatureVerified");
+            metadata.apply();
             JSObject result = new JSObject();
             result.put("deleted", true);
             call.resolve(result);
