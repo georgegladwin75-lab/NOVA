@@ -15,6 +15,7 @@ on:
       - android/app/src/main/java/com/nova/assistant/NovaModelStorePlugin.java
       - android/app/src/main/AndroidManifest.xml
       - android/app/build.gradle
+      - src/services/onDeviceModels.ts
       - package-lock.json
       - server/package-lock.json
       - server/persistent-store.js
