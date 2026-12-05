@@ -391,17 +391,25 @@ function providerConfig(provider, hasImage, preferredModel = '') {
 }
 
 
-async function requestProvider(provider, config, messages, tools, maxTokens = 1200) {
+function throwIfNOVAAborted(signal) {
+  if (!signal?.aborted) return;
+  const error = new Error('NOVA task was cancelled');
+  error.name = 'AbortError';
+  throw error;
+}
+
+async function requestProvider(provider, config, messages, tools, maxTokens = 1200, signal) {
   return requestNOVAChatCompletion({
     provider,
     config,
     messages,
     tools,
-    maxTokens
+    maxTokens,
+    signal
   });
 }
 
-async function callModel(preferred, messages, hasImage, allTools, handoffMessages = messages, maxTokens = 1200) {
+async function callModel(preferred, messages, hasImage, allTools, handoffMessages = messages, maxTokens = 1200, signal) {
   const preferredProvider = String(preferred || '').split(':')[0];
   const order = [
     ...(PROVIDER_ORDER.includes(preferredProvider) ? [preferredProvider] : []),
@@ -420,6 +428,7 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
   const attempted = new Set();
 
   for (const attemptConfig of attempts) {
+    throwIfNOVAAborted(signal);
     const provider = attemptConfig.provider;
     const attemptKey = provider + ':' + attemptConfig.preferred;
     if (attempted.has(attemptKey)) continue;
@@ -431,13 +440,15 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
     let toolRetry = 0;
 
     for (let attempt = 0; attempt < 3; attempt++) {
+      throwIfNOVAAborted(signal);
       let res;
 
       try {
         const providerMessages =
           provider === preferredProvider ? messages : handoffMessages;
-        res = await requestProvider(provider, config, providerMessages, tools, maxTokens);
+        res = await requestProvider(provider, config, providerMessages, tools, maxTokens, signal);
       } catch (e) {
+        if (signal?.aborted || e?.name === 'AbortError') throw e;
         await recordSentinelError({
           source: 'provider',
           operation: provider + ':connection',
@@ -548,7 +559,8 @@ export async function generateSentinelRepair({ error, files, learning = [] }) {
   };
 }
 
-export async function runAgent({ messages, memories = [], basePrompt, onProgress = () => {} }) {
+export async function runAgent({ messages, memories = [], basePrompt, onProgress = () => {}, signal }) {
+  throwIfNOVAAborted(signal);
   let persistedClaimReviews = [];
   try {
     persistedClaimReviews = await listNOVAReviewedKnowledge();
@@ -609,6 +621,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
   let final = null, used = model, currentModel = model;
 
   for (let i = 0; i < MAX_AGENT_ROUNDS && final === null; i++) {
+    throwIfNOVAAborted(signal);
     try {
       onProgress({ stage: 'thinking', message: 'NOVA is planning the next step.' });
     } catch {}
@@ -637,7 +650,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     }
 
     const { message, model: usedModel } =
-      await callModel(currentModel, work, hasImage, tools, handoffWork);
+      await callModel(currentModel, work, hasImage, tools, handoffWork, 1200, signal);
 
     used = usedModel;
     currentModel = usedModel;
@@ -668,6 +681,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
       executionPlans.push(plan);
 
       for (const tc of message.tool_calls) {
+        throwIfNOVAAborted(signal);
         const step = plan.steps.find(item => item.toolCallId === String(tc.id || ''));
         const name = String(tc?.function?.name || '');
         let args = step?.args || {}, out;
@@ -725,6 +739,7 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
               }
             }
           } catch (e) {
+            if (signal?.aborted || e?.name === 'AbortError') throw e;
             await recordSentinelError({
               source: 'tool',
               operation: name,
