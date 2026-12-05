@@ -1792,6 +1792,9 @@ app.post('/api/phone-action/authorize', async (req, res) => {
 })
 
 app.post('/api/phone-action/progress', async (req, res) => {
+  if (req.auth?.kind !== 'master') {
+    return res.status(403).json({ error: 'Only the master device can update phone-action status.' })
+  }
   try {
     const { sessionToken, status } = req.body || {}
     if (typeof sessionToken !== 'string' || !['started', 'completed', 'failed', 'handoff_ready'].includes(status)) {
