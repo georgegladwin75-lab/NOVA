@@ -18,6 +18,7 @@ import pptxgenjs from 'pptxgenjs';
 import { fileURLToPath } from 'node:url';
 import { createNOVAActionApproval } from './nova-action-approval.js';
 import { recoverNOVADraftRecords } from './nova-draft-recovery.js';
+import { classifyNOVAAction } from './nova-core.js';
 
 export { FILES_DIR };
 const env = process.env;
@@ -1136,6 +1137,13 @@ function validateToolArguments(name, args) {
 }
 
 export async function runTool(name, a, ctx) {
+  // Defense in depth: callers must not bypass NOVA's approval policy by invoking
+  // the tool dispatcher directly. Only reviewed read/preparation/local-output
+  // tools may execute here; approval-gated actions use dedicated user-approved routes.
+  const actionPolicy = classifyNOVAAction(name);
+  if (!actionPolicy.allowedWithoutApproval) {
+    return { error: 'This action is blocked until an explicit user-approved execution route is implemented.', requiresApproval: true, actionTier: actionPolicy.tier };
+  }
   a = a && typeof a === 'object' && !Array.isArray(a) ? a : {};
   let argumentBytes;
   try {
