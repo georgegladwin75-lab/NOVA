@@ -54,6 +54,7 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
         await report('handoff_ready')
         return { spoken: 'Opening the dialer.', text: 'Opened the dialer.' }
       }
+      await report('failed')
       return {
         spoken: 'Phone actions only work in the NOVA Android app.',
         text: 'Phone actions only work in the NOVA Android app.',
