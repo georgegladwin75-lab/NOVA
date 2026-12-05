@@ -27,3 +27,21 @@ export function cancelNOVAAgentTask(task, auth) {
   task.progress = task.progress.slice(-20);
   return { statusCode: 200, body: { taskId: task.id, status: task.status } };
 }
+
+const TERMINAL_TASK_STATES = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'expired']);
+
+/**
+ * Active work must not disappear merely because its last progress update is old.
+ * Only terminal tasks are eligible for TTL cleanup; invalid timestamps fail closed.
+ */
+export function shouldExpireNOVAAgentTask(task, now = Date.now(), ttlMs = 30 * 60 * 1000) {
+  return Boolean(
+    task &&
+    TERMINAL_TASK_STATES.has(task.status) &&
+    Number.isFinite(task.updatedAt) &&
+    Number.isFinite(now) &&
+    Number.isFinite(ttlMs) &&
+    ttlMs >= 0 &&
+    now - task.updatedAt > ttlMs
+  );
+}
