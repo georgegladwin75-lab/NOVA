@@ -15,6 +15,7 @@ import {
 import { runPhoneAction } from './services/deviceActions'
 import MessageExtras from './components/MessageExtras'
 import { ClaimReviewPanel, ReviewedKnowledgePanel, type ClaimReview } from './components/ClaimReviewPanel'
+import DraftHistoryPanel from './components/DraftHistoryPanel'
 import CameraPanel from './components/CameraPanel'
 import NovaRing, { type RingState } from './components/NovaRing'
 import ReactMarkdown from 'react-markdown'
@@ -160,6 +161,7 @@ export default function App() {
   const [showActivity, setShowActivity] = useState(false)
   const [showMemory, setShowMemory] = useState(false)
   const [showKnowledge, setShowKnowledge] = useState(false)
+  const [showDraftHistory, setShowDraftHistory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
   const [memoryConsent, setMemoryConsent] = useState(() => localStorage.getItem('nova-memory-consent') === 'true')
   const [memoryCloudConsent, setMemoryCloudConsent] = useState(false)
@@ -1434,6 +1436,9 @@ window.speechSynthesis?.cancel?.()
           <button onClick={() => { setShowKnowledge(true); setShowMenu(false) }}>
             Reviewed Knowledge
           </button>
+          <button onClick={() => { setShowDraftHistory(true); setShowMenu(false) }}>
+            Outbound Action History
+          </button>
           <button onClick={() => { setShowPermissions(value => !value); setShowMenu(false) }}>
             Device Permissions
           </button>
@@ -1450,6 +1455,15 @@ window.speechSynthesis?.cancel?.()
             <button className="panel-close" onClick={() => setShowKnowledge(false)}>×</button>
           </div>
           <ReviewedKnowledgePanel />
+        </div>
+      )}
+      {showDraftHistory && (
+        <div className="nova-knowledge-shell">
+          <div className="chat-heading">
+            <h3>Outbound action history</h3>
+            <button className="panel-close" onClick={() => setShowDraftHistory(false)}>×</button>
+          </div>
+          <DraftHistoryPanel />
         </div>
       )}
       {showSettings && (
