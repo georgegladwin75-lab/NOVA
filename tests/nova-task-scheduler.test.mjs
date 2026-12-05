@@ -13,7 +13,7 @@ const errors = [];
 const scheduler = createNOVAAgentTaskScheduler({
   maxConcurrent: 2,
   maxQueued: 3,
-  onError: error => errors.push(error.message)
+  onError: (error, task) => errors.push({ message: error.message, taskId: task?.id })
 });
 let active = 0;
 let peak = 0;
@@ -68,7 +68,7 @@ let recovered = false;
 assert.equal(recovery.enqueue({ id: 'bad' }, async () => { throw new Error('expected failure'); }), true);
 assert.equal(recovery.enqueue({ id: 'good' }, async () => { recovered = true; }), true);
 await waitFor(() => recovered);
-assert.deepEqual(errors, ['expected failure']);
+assert.deepEqual(errors, [{ message: 'expected failure', taskId: 'bad' }]);
 assert.equal(recovery.getSnapshot().active, 0);
 
 console.log('NOVA task scheduler tests passed.');
