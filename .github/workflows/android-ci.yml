@@ -12,6 +12,7 @@ on:
     paths:
       - .github/workflows/android-ci.yml
       - android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java
+      - server/persistent-store.js
 
 permissions:
   contents: read
