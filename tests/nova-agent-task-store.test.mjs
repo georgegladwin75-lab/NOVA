@@ -70,6 +70,12 @@ try {
   assert.match(restored[1].progress.at(-1).message, /not retained for privacy/);
   assert.equal(restored[2].status, 'cancelled');
 
+  const clockRollback = await loadNOVAAgentTasks(50);
+  assert.equal(clockRollback[0].updatedAt, 201,
+    'restored task timestamps must not move backwards');
+  assert.equal(clockRollback[0].progress.at(-1).time, 201);
+  await assert.rejects(() => loadNOVAAgentTasks(NaN), /restore time must be finite/);
+
   await assert.rejects(() => persistNOVAAgentTasks([
     { id: 'bad-status', status: 'unknown', createdAt: 1, updatedAt: 1, progress: [] }
   ]), /invalid task record/);
