@@ -14,7 +14,11 @@ The versioned task evaluation module validates reviewed suites and supports exac
 
 This is a reusable scoring foundation, not yet a complete benchmark corpus. No broad reasoning, coding, factuality, vision, or safety quality suite has been run against a real model.
 
-## Stage 4: Capability-specific quality suites (not yet implemented)
+## Stage 4: Capability-specific suite execution and reporting (implemented scaffold; corpus and real-model runs pending)
+
+The evaluator now supports reasoning, coding, factuality, tool selection, vision, safety, memory, and planning labels; bounded concurrent execution; per-task timeouts; deterministic scoring; and capability-level reports that explicitly distinguish not-tested, execution-failed, and human-review-pending capabilities. Reports do not retain prompts or model outputs. The runner is tested with synthetic fixtures.
+
+This does not mean the quality suites are complete or that any real model passed them. The broad reviewed corpus and real-model runs remain pending. Vision remains untested until a controlled image-input evaluation path exists.
 
 Build reviewed suites for:
 - Reasoning: multi-step tasks with explicit expected conclusions and scoring rubrics.
