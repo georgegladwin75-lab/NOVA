@@ -60,6 +60,10 @@ try {
     { id: 'bad-time', status: 'queued', createdAt: 1, updatedAt: NaN, progress: [] }
   ]), /invalid task record/);
   await assert.rejects(() => persistNOVAAgentTasks([
+    { id: 'same-id', status: 'queued', createdAt: 1, updatedAt: 1, progress: [] },
+    { id: 'same-id', status: 'failed', createdAt: 1, updatedAt: 1, progress: [] }
+  ]), /duplicate task IDs/);
+  await assert.rejects(() => persistNOVAAgentTasks([
     { id: 'reversed-time', status: 'queued', createdAt: 3, updatedAt: 2, progress: [] }
   ]), /invalid task record/);
   await assert.rejects(() => persistNOVAAgentTasks([
