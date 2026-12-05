@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
@@ -16,7 +17,7 @@ export function serializeNOVAFileWrite(filePath, operation) {
 export async function readNOVAJsonFile(filePath, { maxBytes, validate, emptyValue }) {
   let handle;
   try {
-    handle = await fs.open(filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    handle = await fs.open(filePath, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size > maxBytes) throw new Error('journal_size_or_type_invalid');
     const raw = await handle.readFile('utf8');
@@ -49,7 +50,7 @@ export async function writeNOVAJsonFile(filePath, value, maxBytes) {
     await fs.chmod(filePath, 0o600);
     // Best-effort directory sync makes the rename more durable on supported filesystems.
     let directoryHandle;
-    try { directoryHandle = await fs.open(directory, fs.constants.O_RDONLY); await directoryHandle.sync(); }
+    try { directoryHandle = await fs.open(directory, constants.O_RDONLY); await directoryHandle.sync(); }
     catch {}
     finally { await directoryHandle?.close().catch(() => {}); }
   } catch (error) {
