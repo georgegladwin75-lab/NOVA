@@ -62,7 +62,9 @@ await requestNOVAChatCompletion({
   signal: controller.signal,
   fetchImpl: fakeFetch
 });
-assert.equal(captured.options.signal, controller.signal, 'caller cancellation signal must reach fetch');
+assert.ok(captured.options.signal, 'caller cancellation signal must reach fetch');
+controller.abort();
+assert.equal(captured.options.signal.aborted, true, 'aborting the caller signal must abort fetch');
 
 const aborted = new AbortController();
 aborted.abort();
