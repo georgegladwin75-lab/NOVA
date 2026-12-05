@@ -74,7 +74,7 @@ try {
   assert.ok(!retrieved.some(item => [first.reviewId, corrected.reviewId].includes(item.reviewId)));
   assert.deepEqual(await store.searchNOVAReviewedKnowledge('astronomy unrelated subject'), []);
   assert.deepEqual(await store.searchNOVAReviewedKnowledge('port'), [], 'retrieval must match whole tokens, not substrings');
-  assert.equal((await store.searchNOVAReviewedKnowledge('reviewed evidence statement', 100)).length, 31);
+  assert.equal((await store.searchNOVAReviewedKnowledge('reviewed evidence statement', 100)).length, 10, 'retrieval must enforce its hard maximum');
 
   await fs.writeFile(process.env.NOVA_REVIEW_STORE_PATH, JSON.stringify({ version: 1, events: [{ type: 'review' }] }));
   await assert.rejects(() => store.listNOVAReviewedKnowledge());
