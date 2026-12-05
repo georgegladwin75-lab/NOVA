@@ -1647,8 +1647,11 @@ app.post('/api/sentinel/repairs/:id/rollback', requireSelfRepair, async (req, re
 
 app.post('/api/approve', async (req, res) => {
   try {
-    const { id } = req.body || {}
-    res.json(await approveDraft({ id }))
+    const { id, approvalToken } = req.body || {}
+    if (typeof id !== 'string' || typeof approvalToken !== 'string') {
+      return res.status(400).json({ error: 'Draft ID and exact-action approval token are required.' })
+    }
+    res.json(await approveDraft({ id, approvalToken }))
   } catch (error) {
     res.status(error.status || 400).json({ error: error.message })
   }
