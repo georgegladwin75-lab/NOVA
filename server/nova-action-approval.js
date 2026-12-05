@@ -1,0 +1,108 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { normalizeNOVAToolArguments } from './nova-agent-engine.js';
+
+const TOKEN_VERSION = 1;
+const DEFAULT_TTL_MS = 5 * 60 * 1000;
+const MAX_TTL_MS = 15 * 60 * 1000;
+const PROCESS_SECRET = randomBytes(32);
+
+function secretBytes(secret) {
+  const value = secret ?? process.env.NOVA_APPROVAL_SECRET;
+  if (value === undefined || value === '') return PROCESS_SECRET;
+  if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') < 32) {
+    throw new Error('NOVA_APPROVAL_SECRET must contain at least 32 bytes');
+  }
+  return Buffer.from(value, 'utf8');
+}
+
+function stableValue(value) {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, stableValue(value[key])]));
+  }
+  return value;
+}
+
+function actionDigest(toolName, args) {
+  const normalized = normalizeNOVAToolArguments(args);
+  if (!normalized.valid) throw new Error('Cannot approve invalid tool arguments');
+  const body = JSON.stringify({ toolName: String(toolName), args: stableValue(normalized.args) });
+  return createHash('sha256').update(body).digest('hex');
+}
+
+function sign(payload, secret) {
+  return createHmac('sha256', secret).update(payload).digest();
+}
+
+/**
+ * Creates a short-lived, server-signed approval capability bound to one exact
+ * step ID, tool name, and normalized argument object. It does not itself
+ * authorize execution; the application must call it only after user approval.
+ */
+export function createNOVAActionApproval({
+  stepId, toolName, args, now = Date.now(), ttlMs = DEFAULT_TTL_MS, secret
+} = {}) {
+  if (typeof stepId !== 'string' || !stepId.trim() || stepId.length > 100) {
+    throw new Error('A valid plan step ID is required');
+  }
+  if (typeof toolName !== 'string' || !toolName.trim() || toolName.length > 128) {
+    throw new Error('A valid tool name is required');
+  }
+  if (!Number.isSafeInteger(now) || now < 0) throw new Error('Invalid approval time');
+  if (!Number.isSafeInteger(ttlMs) || ttlMs < 1000 || ttlMs > MAX_TTL_MS) {
+    throw new Error('Approval lifetime is outside the allowed range');
+  }
+  const payload = {
+    v: TOKEN_VERSION,
+    stepId,
+    toolName,
+    actionDigest: actionDigest(toolName, args),
+    issuedAt: now,
+    expiresAt: now + ttlMs,
+    nonce: randomBytes(16).toString('hex')
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = sign(encoded, secretBytes(secret)).toString('base64url');
+  return encoded + '.' + signature;
+}
+
+/** Returns a verified binding only when the supplied action is byte-for-byte equivalent after safe normalization. */
+export function verifyNOVAActionApproval(token, {
+  stepId, toolName, args, now = Date.now(), secret
+} = {}) {
+  try {
+    if (typeof token !== 'string' || token.length > 4096) return { valid: false, reason: 'invalid-token' };
+    const parts = token.split('.');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return { valid: false, reason: 'invalid-token' };
+    const expected = sign(parts[0], secretBytes(secret));
+    const supplied = Buffer.from(parts[1], 'base64url');
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+      return { valid: false, reason: 'invalid-signature' };
+    }
+    const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    if (payload?.v !== TOKEN_VERSION || typeof payload.nonce !== 'string') {
+      return { valid: false, reason: 'invalid-payload' };
+    }
+    if (!Number.isSafeInteger(now) || now < payload.issuedAt || now >= payload.expiresAt) {
+      return { valid: false, reason: 'expired-or-invalid-time' };
+    }
+    if (payload.stepId !== stepId || payload.toolName !== toolName) {
+      return { valid: false, reason: 'action-identity-mismatch' };
+    }
+    if (payload.actionDigest !== actionDigest(toolName, args)) {
+      return { valid: false, reason: 'action-arguments-mismatch' };
+    }
+    return {
+      valid: true,
+      binding: {
+        stepId: payload.stepId,
+        toolName: payload.toolName,
+        issuedAt: payload.issuedAt,
+        expiresAt: payload.expiresAt,
+        nonce: payload.nonce
+      }
+    };
+  } catch {
+    return { valid: false, reason: 'invalid-approval' };
+  }
+}
