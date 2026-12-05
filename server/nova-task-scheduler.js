@@ -31,7 +31,22 @@ export function createNOVAAgentTaskScheduler({
       active += 1;
       Promise.resolve()
         .then(entry.run)
-        .catch(error => onError(error, entry.task))
+        .catch(async error => {
+          // A faulty observer must not turn a handled task failure into an
+          // unhandled rejection or prevent the scheduler from draining.
+          try {
+            await onError(error, entry.task);
+          } catch (handlerError) {
+            try {
+              console.error(
+                '[NOVA task scheduler] Error handler failed:',
+                handlerError?.message || handlerError
+              );
+            } catch {
+              // Logging is best-effort; lifecycle cleanup must still run.
+            }
+          }
+        })
         .finally(() => {
           active -= 1;
           activeIds.delete(entry.id);
