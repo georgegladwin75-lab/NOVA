@@ -1,3 +1,5 @@
+import { appendNOVAAgentTaskProgress } from './nova-task-progress.js';
+
 export function cancelNOVAAgentTask(task, auth) {
   if (auth?.kind !== 'master') {
     return { statusCode: 403, body: { error: 'Only the master device can cancel agent tasks.' } };
@@ -16,15 +18,11 @@ export function cancelNOVAAgentTask(task, auth) {
   }
 
   task.status = 'cancelling';
-  task.updatedAt = Math.max(Date.now(), task.createdAt || 0, task.updatedAt || 0);
   task.controller.abort();
-  task.progress ||= [];
-  task.progress.push({
+  appendNOVAAgentTaskProgress(task, {
     stage: 'cancelling',
-    message: 'NOVA cancellation requested.',
-    time: task.updatedAt
+    message: 'NOVA cancellation requested.'
   });
-  task.progress = task.progress.slice(-20);
   return { statusCode: 200, body: { taskId: task.id, status: task.status } };
 }
 
