@@ -35,6 +35,7 @@ import {
 import { speakText } from './services/speechService'
 import { speakWithFishAudio, stopFishAudio } from './services/fishAudioService'
 import { createStreamingSpeaker, type StreamingSpeaker } from './services/streamingSpeech'
+import { MAX_POLL_RETRIES, isRetryablePollStatus, pollRetryDelay } from './services/pollRetry'
 import {
   checkPermission,
   requestMicrophone,
@@ -782,6 +783,18 @@ window.speechSynthesis?.cancel?.()
       let data: any = null
       // Start fast to catch the first tokens, then follow what the task reports.
       let pollDelay = STREAMING_POLL_MS
+      let pollFailures = 0
+      // A dropped connection must never end a task that is still running on the
+      // server: wait and ask again, so the answer is not lost.
+      const retryPoll = () => {
+        if (controller.signal.aborted) return false
+        pollFailures += 1
+        if (pollFailures > MAX_POLL_RETRIES) return false
+        const delay = pollRetryDelay(pollFailures)
+        setAgentProgress(`Connection to NOVA lost. Retrying in ${Math.round(delay / 1000)}s...`)
+        pollDelay = delay
+        return true
+      }
 
       while (!data) {
         if (controller.signal.aborted) {
@@ -792,19 +805,38 @@ window.speechSynthesis?.cancel?.()
           throw new Error('This task took too long. Please try again.')
         }
 
-        await new Promise(resolve => setTimeout(resolve, pollDelay))
+        // Interruptible wait: cancelling must not sit through a retry backoff.
+        await new Promise<void>(resolve => {
+          const done = () => {
+            clearTimeout(timer)
+            controller.signal.removeEventListener('abort', done)
+            resolve()
+          }
+          const timer = setTimeout(done, pollDelay)
+          controller.signal.addEventListener('abort', done, { once: true })
+        })
 
-        const statusResponse = await apiFetch(
-          `/api/agent/tasks/${encodeURIComponent(taskId)}`,
-          { signal: controller.signal },
-          20000
-        )
+        let statusResponse: Response
+        let statusPayload: any
 
-        const statusPayload = await statusResponse.json()
+        try {
+          statusResponse = await apiFetch(
+            `/api/agent/tasks/${encodeURIComponent(taskId)}`,
+            { signal: controller.signal },
+            20000
+          )
+          statusPayload = await statusResponse.json()
+        } catch (error) {
+          if (retryPoll()) continue
+          throw error
+        }
 
         if (!statusResponse.ok) {
+          if (isRetryablePollStatus(statusResponse.status) && retryPoll()) continue
           throw new Error(statusPayload.error || 'Could not retrieve task progress.')
         }
+
+        pollFailures = 0
 
         const progress = Array.isArray(statusPayload.progress)
           ? statusPayload.progress
