@@ -19,6 +19,15 @@ Short manual pass for the behaviour automated tests cannot hear: live streaming 
 | 5 | Stop/cancel while NOVA is speaking. | No further speech plays after the stop. |
 | 6 | Remove or invalidate `FISH_AUDIO_API_KEY` on the server and repeat check 1. | Speech falls back to the device voice; the reply still streams. |
 
+## Timing logs
+
+Both sides print one line per measurement, so keep `adb logcat` running during checks 1 and 3. The app and the server use the same prefix.
+
+- Server (`npm start` terminal): `[NOVA TTS] synthesized 812ms · chars=142 · bytes=78624` and, on failure, `[NOVA TTS] failed 20001ms: Fish Audio request timed out`.
+- App (`adb logcat | grep -i "NOVA TTS"`): `[NOVA TTS] synthesized 640ms · chars=38 · bytes=21044` per sentence download, and `[NOVA TTS] first-audio 940ms` once per reply, measured from the first audio request to the first audible sound.
+
+Note both numbers for check 1 so a later change can be compared against them.
+
 ## Record
 
 - Phone model / Android version:

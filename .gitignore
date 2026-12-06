@@ -19,6 +19,12 @@ android/.gradle/
 android/**/build/
 android/local.properties
 
+# Staged by tools/build-llama-android.sh and the APK build; never commit them
+/NOVA-debug.apk
+android/app/src/main/jniLibs/
+android/app/src/main/cpp/include/
+android/app/src/main/assets/licenses/
+
 # Local configuration backups
 capacitor.config.ts.bak
 server/node_modules

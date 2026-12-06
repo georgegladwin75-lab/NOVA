@@ -1,8 +1,24 @@
 import { apiFetch } from './api'
+import { logTtsTiming } from './ttsTiming'
 
 let currentAudio: HTMLAudioElement | null = null
 let currentUrl: string | null = null
 const inFlight = new Set<AbortController>()
+
+// Latency instrumentation for phone tests: the clock starts when a reply asks
+// for its first audio and stops once sound is actually audible.
+let speechStartedAt: number | null = null
+let firstAudioLogged = false
+
+export function beginSpeechTiming() {
+  speechStartedAt = Date.now()
+  firstAudioLogged = false
+}
+
+export function endSpeechTiming() {
+  speechStartedAt = null
+  firstAudioLogged = false
+}
 
 /** Tracks a request so stopFishAudio() can cancel it, optionally following an outer signal. */
 function beginRequest(signal?: AbortSignal) {
@@ -24,6 +40,7 @@ function beginRequest(signal?: AbortSignal) {
 export function stopFishAudio() {
   for (const controller of inFlight) controller.abort()
   inFlight.clear()
+  endSpeechTiming()
 
   if (currentAudio) {
     currentAudio.pause()
@@ -67,7 +84,8 @@ function splitSpeechText(text: string, maxLength = 1200): string[] {
 
 function waitForAudio(
   audio: HTMLAudioElement,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onPlayed?: () => void
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
@@ -100,10 +118,13 @@ function waitForAudio(
       return
     }
 
-    audio.play().catch((error) => {
-      cleanup()
-      reject(error)
-    })
+    audio.play().then(
+      () => onPlayed?.(),
+      (error) => {
+        cleanup()
+        reject(error)
+      }
+    )
   })
 }
 
@@ -113,6 +134,9 @@ export async function fetchFishAudio(
   signal?: AbortSignal
 ): Promise<Blob> {
   const { controller, release } = beginRequest(signal)
+  const startedAt = Date.now()
+
+  if (speechStartedAt === null) beginSpeechTiming()
 
   try {
     const response = await apiFetch('/api/tts', {
@@ -126,7 +150,26 @@ export async function fetchFishAudio(
       throw new Error(`Fish Audio HTTP ${response.status}`)
     }
 
-    return await response.blob()
+    const blob = await response.blob()
+    logTtsTiming({
+      stage: 'synthesized',
+      ms: Date.now() - startedAt,
+      chars: text.length,
+      bytes: blob.size,
+    })
+
+    return blob
+  } catch (error) {
+    const aborted = error instanceof DOMException && error.name === 'AbortError'
+    if (!aborted) {
+      logTtsTiming({
+        stage: 'failed',
+        ms: Date.now() - startedAt,
+        chars: text.length,
+        detail: error instanceof Error ? error.message : 'unknown error',
+      })
+    }
+    throw error
   } finally {
     release()
   }
@@ -144,8 +187,14 @@ export async function playFishAudio(
   currentUrl = url
   currentAudio = audio
 
+  const onFirstPlayback = () => {
+    if (firstAudioLogged || speechStartedAt === null) return
+    firstAudioLogged = true
+    logTtsTiming({ stage: 'first-audio', ms: Date.now() - speechStartedAt })
+  }
+
   try {
-    await waitForAudio(audio, controller.signal)
+    await waitForAudio(audio, controller.signal, onFirstPlayback)
   } finally {
     audio.pause()
     audio.src = ''
@@ -159,6 +208,7 @@ export async function playFishAudio(
 
 export async function speakWithFishAudio(text: string) {
   stopFishAudio()
+  beginSpeechTiming()
 
   const { controller, release } = beginRequest()
 

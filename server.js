@@ -957,6 +957,8 @@ If nothing qualifies, return {"actions": []}.`
 
 
 app.post('/api/tts', async (req, res) => {
+  const ttsStartedAt = Date.now()
+
   try {
     const { text } = req.body
 
@@ -974,11 +976,19 @@ app.post('/api/tts', async (req, res) => {
       voiceId: process.env.FISH_AUDIO_VOICE_ID
     })
 
+    const synthesisMs = Date.now() - ttsStartedAt
+    console.log(
+      `[NOVA TTS] synthesized ${synthesisMs}ms · chars=${text.length} · bytes=${audio.length}`
+    )
+
     res.setHeader('Content-Type', 'audio/mpeg')
     res.setHeader('Content-Length', audio.length)
+    res.setHeader('X-NOVA-TTS-Ms', String(synthesisMs))
     res.send(audio)
   } catch (error) {
-    console.error('TTS error:', error.message)
+    console.error(
+      `[NOVA TTS] failed ${Date.now() - ttsStartedAt}ms: ${error.message}`
+    )
 
     if (error.status) {
       return res.status(502).json({ error: 'Speech generation failed' })

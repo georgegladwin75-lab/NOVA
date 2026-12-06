@@ -1,4 +1,4 @@
-import { fetchFishAudio, playFishAudio, stopFishAudio } from './fishAudioService'
+import { endSpeechTiming, fetchFishAudio, playFishAudio, stopFishAudio } from './fishAudioService'
 import { speakText, stopSpeaking } from './speechService'
 import { MAX_FIRST_SPEECH_CHUNK, MAX_SPEECH_CHUNK, takeSpeechChunks } from './speechChunks'
 import { commonOverlap, spokenResumeIndex } from './speechProgress'
@@ -164,6 +164,7 @@ export function createStreamingSpeaker(options: {
 
       if (isMuted()) {
         dropQueue()
+        endSpeechTiming()
         return
       }
 
@@ -185,12 +186,14 @@ export function createStreamingSpeaker(options: {
 
       void pump()
       await waitForIdle()
+      endSpeechTiming()
     },
 
     stop() {
       stopped = true
       dropQueue()
       quietAudio()
+      endSpeechTiming()
     },
 
     hasSpoken() {
