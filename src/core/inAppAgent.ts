@@ -91,6 +91,7 @@ const SYSTEM_PROMPT = [
   'Use web_search for anything current or factual you are not sure about, and open pages with fetch_url when a snippet is not enough.',
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'Use propose_phone_action to prepare an alarm, timer, calendar event, app open or call. It never runs by itself: the app asks the user first.',
+  'Use jellykit for file jobs you cannot do here (merge or split a PDF, compress or convert an image, format JSON, make a QR code, convert units): it shows a one-tap link to the Jellykit toolbox.',
   'Never claim you did something you did not do through a tool.',
 ].join(' ')
 
@@ -171,6 +172,12 @@ const TOOLS = [
     },
     ['kind', 'to', 'body']
   ),
+  fn(
+    'jellykit',
+    'Hand a file job to the Jellykit toolbox when it is not one of the files you can create yourself: merge or split a PDF, compress or convert an image, CSV to JSON, format JSON, make a QR code, convert units, trim audio. It runs in the phone browser and shows the user a one-tap link. Pass the Jellykit tool slug (merge-pdf, image-compressor, json-formatter) or a category (images, pdf, data, developer, text, design, files, business, social, security, media, career) when you are unsure.',
+    { tool: S },
+    ['tool']
+  ),
   fn('create_text_file', 'Create a .txt, .md, .csv, .json or .html file.', { filename: S, content: S }, ['filename', 'content']),
   fn(
     'create_pdf',
@@ -235,6 +242,38 @@ const TOOLS = [
     ['text']
   ),
 ]
+
+const JELLYKIT_CATEGORIES = new Set([
+  'images',
+  'pdf',
+  'data',
+  'developer',
+  'text',
+  'design',
+  'files',
+  'business',
+  'social',
+  'security',
+  'media',
+  'career',
+])
+
+/** The Jellykit page for a job: a category, a tool slug, or the toolbox itself. */
+export function jellykitUrl(tool = '', url = ''): string {
+  const direct = String(url ?? '').trim()
+  if (/^https:\/\/([a-z0-9-]+\.)*jellykit\.site(\/|$)/i.test(direct)) return direct
+
+  const slug = String(tool ?? '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+
+  if (!slug) return 'https://jellykit.site/'
+  if (JELLYKIT_CATEGORIES.has(slug)) return `https://jellykit.site/${slug}/`
+  return `https://jellykit.site/tools/${slug}/`
+}
 
 /** The intent URL a draft opens when the user taps Send; nothing is sent by NOVA itself. */
 export function draftHandoff(draftId: string, approvalToken: string): { url: string; note: string } | null {
@@ -437,6 +476,21 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     }
 
     return `Showing ${ctx.cards.length} card(s).`
+  }
+
+  if (name === 'jellykit') {
+    const tool = String(args.tool ?? '').trim()
+    const url = jellykitUrl(tool, String(args.url ?? ''))
+    const label = tool || 'the toolbox'
+
+    ctx.cards.push({
+      type: 'text',
+      title: 'Jellykit',
+      body: `Jellykit handles this in the browser, on this phone. Open ${label}, then pick the file there.`,
+      links: [{ title: `Open Jellykit — ${label}`, url }],
+    })
+
+    return `Shown a Jellykit link: ${url}. The user taps it to open the browser; nothing was uploaded or converted. Keep the reply to one or two lines.`
   }
 
   if (name === 'create_text_file') {

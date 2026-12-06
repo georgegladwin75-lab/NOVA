@@ -1,5 +1,5 @@
 import { apiUrl, apiFetch } from '../services/api'
-import { isLocalFileUrl, mimeForFile, openLocalFile } from '../services/nativeShell'
+import { isLocalFileUrl, mimeForFile, openExternalUrl, openLocalFile } from '../services/nativeShell'
 import { useEffect, useState } from 'react'
 import type { AgentAction, AgentCard, AgentDraft, AgentFile } from '../services/agentActions'
 
@@ -131,7 +131,17 @@ function CardView({ card, index }: { card: AgentCard; index: number }) {
         <p>{card.body || items.join(' ')}</p>
       )}
       {links.map(link => (
-        <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.title}</a>
+        <a
+          key={link.url}
+          href={link.url}
+          rel="noopener noreferrer"
+          onClick={event => {
+            event.preventDefault()
+            void openExternalUrl(link.url)
+          }}
+        >
+          {link.title}
+        </a>
       ))}
       <span className="agent-meta">{`N-${String(index + 1).padStart(2, '0')} // ${card.type.toUpperCase()}`}</span>
     </div>
