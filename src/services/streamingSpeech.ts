@@ -136,27 +136,19 @@ export function createStreamingSpeaker(options: {
 
       if (typeof finalText === 'string' && finalText.trim()) {
         const cleanedFinal = clean(finalText)
+        // Speak only what has not been heard yet. Looking up the last spoken
+        // sentence also survives a sliding window or a differently cleaned reply.
+        const resume = spokenAnything ? spokenResumeIndex(cleanedFinal, spokenChunks) : -1
 
-        if (finalText.startsWith(lastFull)) {
-          // The usual case: the final reply extends what was already streamed.
-          const start = Math.min(consumed, cleanedFinal.length)
-          if (cleanedFinal.length > start) pending += cleanedFinal.slice(start)
-        } else {
-          // Truncated window or a rewritten answer: resume right after the last
-          // sentence that was actually spoken instead of reading it all again.
-          const resume = spokenResumeIndex(cleanedFinal, spokenChunks)
-          dropQueue()
-          pending = resume >= 0 ? cleanedFinal.slice(resume) : cleanedFinal
-        }
-
-        lastFull = finalText
-        consumed = cleanedFinal.length
+        // The final reply supersedes the buffered partial answer.
+        dropQueue()
+        pending = resume >= 0 ? cleanedFinal.slice(resume) : cleanedFinal
       }
 
-      const rest = pending.trim()
-      pending = ''
       takeReadyChunks()
-      if (rest) queue.push(rest)
+      const tail = pending.trim()
+      pending = ''
+      if (tail) queue.push(tail)
 
       void pump()
       await waitForIdle()

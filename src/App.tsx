@@ -816,8 +816,10 @@ window.speechSynthesis?.cancel?.()
           setLiveReply(partialText)
           streamSpeaker.update(partialText)
           if (streamSpeaker.hasSpoken()) setSpeaking(true)
-        } else {
+        } else if (statusPayload.status === 'running') {
           // A tool round starts a fresh answer: never leave the old text on screen.
+          // A finished task also has no partial, but keeping the stream intact
+          // lets finish() recognise the text it has already spoken.
           setLiveReply('')
           streamSpeaker.update('')
         }
@@ -915,21 +917,15 @@ window.speechSynthesis?.cancel?.()
       try {
         if (mutedRef.current) {
           streamSpeaker.stop()
-        } else if (streamSpeaker.hasSpoken()) {
-          // Part of the answer is already being read; speak only the remainder.
+        } else {
+          // Reads only what has not been heard yet, so a streamed answer is never
+          // repeated and a short reply is still read once.
           setSpeaking(true)
           await streamSpeaker.finish(data.reply)
-        } else {
-          setSpeaking(true)
-          await speakWithFishAudio(cleanSpeechText(data.reply))
         }
       } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') return
-
-        try {
-          await speakText(cleanSpeechText(data.reply))
-        } catch (speechError) {
-          console.warn('Voice output unavailable:', speechError)
+        if (!(error instanceof Error && error.name === 'AbortError')) {
+          console.warn('Voice output unavailable:', error)
         }
       } finally {
         if (currentRequest === requestId.current) {
@@ -1290,6 +1286,13 @@ window.speechSynthesis?.cancel?.()
     const next = !mutedRef.current
     mutedRef.current = next
     setMuted(next)
+    if (!next) return
+
+    // Muting silences NOVA at once, including speech that is already playing.
+    streamSpeakerRef.current?.stop()
+    stopFishAudio()
+    window.speechSynthesis?.cancel?.()
+    setSpeaking(false)
   }
 
   function clearView() {
