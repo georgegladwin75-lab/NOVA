@@ -77,6 +77,10 @@ type Message = {
 const CHAT_KEY = 'nova-chat'
 // The old client-side keyword search. Agent mode now lets NOVA decide when to search.
 const LEGACY_PRESEARCH: boolean = false
+// Poll fast while NOVA is streaming text so speech starts promptly; poll slowly
+// while a tool round runs, where no new text can arrive.
+const STREAMING_POLL_MS = 500
+const TASK_POLL_MS = 1500
 const permissionNames: PermissionName[] = [
   'microphone',
   'camera',
@@ -776,6 +780,8 @@ window.speechSynthesis?.cancel?.()
 
       const deadline = Date.now() + 25 * 60 * 1000
       let data: any = null
+      // Start fast to catch the first tokens, then follow what the task reports.
+      let pollDelay = STREAMING_POLL_MS
 
       while (!data) {
         if (controller.signal.aborted) {
@@ -786,7 +792,7 @@ window.speechSynthesis?.cancel?.()
           throw new Error('This task took too long. Please try again.')
         }
 
-        await new Promise(resolve => setTimeout(resolve, 500))
+        await new Promise(resolve => setTimeout(resolve, pollDelay))
 
         const statusResponse = await apiFetch(
           `/api/agent/tasks/${encodeURIComponent(taskId)}`,
@@ -811,6 +817,7 @@ window.speechSynthesis?.cancel?.()
         }
 
         const partialText = typeof statusPayload.partial === 'string' ? statusPayload.partial : ''
+        pollDelay = partialText.trim() ? STREAMING_POLL_MS : TASK_POLL_MS
 
         if (partialText.trim()) {
           setLiveReply(partialText)
