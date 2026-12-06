@@ -405,18 +405,19 @@ function throwIfNOVAAborted(signal) {
   throw error;
 }
 
-async function requestProvider(provider, config, messages, tools, maxTokens = 1200, signal) {
+async function requestProvider(provider, config, messages, tools, maxTokens = 1200, signal, onToken = null) {
   return requestNOVAChatCompletion({
     provider,
     config,
     messages,
     tools,
     maxTokens,
-    signal
+    signal,
+    onToken
   });
 }
 
-async function callModel(preferred, messages, hasImage, allTools, handoffMessages = messages, maxTokens = 1200, signal) {
+async function callModel(preferred, messages, hasImage, allTools, handoffMessages = messages, maxTokens = 1200, signal, onToken = null) {
   const preferredProvider = String(preferred || '').split(':')[0];
   const order = [
     ...(PROVIDER_ORDER.includes(preferredProvider) ? [preferredProvider] : []),
@@ -453,7 +454,7 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
       try {
         const providerMessages =
           provider === preferredProvider ? messages : handoffMessages;
-        res = await requestProvider(provider, config, providerMessages, tools, maxTokens, signal);
+        res = await requestProvider(provider, config, providerMessages, tools, maxTokens, signal, onToken);
       } catch (e) {
         if (signal?.aborted) throw e;
         await recordSentinelError({
@@ -566,7 +567,7 @@ export async function generateSentinelRepair({ error, files, learning = [] }) {
   };
 }
 
-export async function runAgent({ messages, memories = [], basePrompt, onProgress = () => {}, signal }) {
+export async function runAgent({ messages, memories = [], basePrompt, onProgress = () => {}, onStream = () => {}, signal }) {
   throwIfNOVAAborted(signal);
   let persistedClaimReviews = [];
   try {
@@ -656,8 +657,12 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
       handoffWork.push(progressMessage);
     }
 
+    // Each round starts a fresh visible answer; text from an earlier round is
+    // replaced instead of being appended to tool-planning output.
+    try { onStream({ reset: true }); } catch {}
     const { message, model: usedModel } =
-      await callModel(currentModel, work, hasImage, tools, handoffWork, 1200, signal);
+      await callModel(currentModel, work, hasImage, tools, handoffWork, 1200, signal,
+        text => { try { onStream({ delta: text }); } catch {} });
 
     used = usedModel;
     currentModel = usedModel;

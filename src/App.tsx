@@ -34,6 +34,7 @@ import {
 } from './services/wakeWordService'
 import { speakText } from './services/speechService'
 import { speakWithFishAudio, stopFishAudio } from './services/fishAudioService'
+import { createStreamingSpeaker, type StreamingSpeaker } from './services/streamingSpeech'
 import {
   checkPermission,
   requestMicrophone,
@@ -145,6 +146,7 @@ export default function App() {
   const [chatMode, setChatMode] = useState<'server' | 'local'>(() => localStorage.getItem('nova-chat-mode') === 'local' ? 'local' : 'server')
   const [busy, setBusy] = useState(false)
   const [agentProgress, setAgentProgress] = useState('')
+  const [liveReply, setLiveReply] = useState('')
   const [listening, setListening] = useState(false)
   const [liveTranscript, setLiveTranscript] = useState('')
   const [speaking, setSpeaking] = useState(false)
@@ -190,6 +192,7 @@ export default function App() {
   const [googleMessage, setGoogleMessage] = useState('')
   const [muted, setMuted] = useState(false)
   const mutedRef = useRef(false)
+  const streamSpeakerRef = useRef<StreamingSpeaker | null>(null)
   const [tiny, setTiny] = useState(false)
   const [clearedId, setClearedId] = useState<string | null>(null)
   const [lastModel, setLastModel] = useState('')
@@ -613,6 +616,14 @@ export default function App() {
     stopFishAudio()
 window.speechSynthesis?.cancel?.()
 
+    // Speech follows the stream: sentences are read as soon as they arrive.
+    streamSpeakerRef.current?.stop()
+    const streamSpeaker = createStreamingSpeaker({
+      clean: cleanSpeechText,
+      isMuted: () => mutedRef.current,
+    })
+    streamSpeakerRef.current = streamSpeaker
+
     const userMessage: Message = {
       id: createId(),
       role: 'user',
@@ -622,6 +633,7 @@ window.speechSynthesis?.cancel?.()
     setMessages(nextMessages)
     setInput('')
     setSelectedImage(null)
+    setLiveReply('')
     setBusy(true)
     logActivity('Message sent', content.slice(0, 80))
     refreshActivity()
@@ -774,7 +786,7 @@ window.speechSynthesis?.cancel?.()
           throw new Error('This task took too long. Please try again.')
         }
 
-        await new Promise(resolve => setTimeout(resolve, 1500))
+        await new Promise(resolve => setTimeout(resolve, 500))
 
         const statusResponse = await apiFetch(
           `/api/agent/tasks/${encodeURIComponent(taskId)}`,
@@ -796,6 +808,18 @@ window.speechSynthesis?.cancel?.()
 
         if (typeof latestProgress?.message === 'string') {
           setAgentProgress(latestProgress.message)
+        }
+
+        const partialText = typeof statusPayload.partial === 'string' ? statusPayload.partial : ''
+
+        if (partialText.trim()) {
+          setLiveReply(partialText)
+          streamSpeaker.update(partialText)
+          if (streamSpeaker.hasSpoken()) setSpeaking(true)
+        } else {
+          // A tool round starts a fresh answer: never leave the old text on screen.
+          setLiveReply('')
+          streamSpeaker.update('')
         }
 
         if (statusPayload.status === 'failed') {
@@ -889,7 +913,13 @@ window.speechSynthesis?.cancel?.()
             }
 
       try {
-        if (!mutedRef.current) {
+        if (mutedRef.current) {
+          streamSpeaker.stop()
+        } else if (streamSpeaker.hasSpoken()) {
+          // Part of the answer is already being read; speak only the remainder.
+          setSpeaking(true)
+          await streamSpeaker.finish(data.reply)
+        } else {
           setSpeaking(true)
           await speakWithFishAudio(cleanSpeechText(data.reply))
         }
@@ -930,9 +960,11 @@ window.speechSynthesis?.cancel?.()
       showReply(errorReply)
       scheduleReplyExpiry()
     } finally {
+  streamSpeaker.stop()
   if (currentRequest === requestId.current) {
     setBusy(false)
     setAgentProgress('')
+    setLiveReply('')
     requestController.current = null
   }
 }
@@ -1724,8 +1756,16 @@ window.speechSynthesis?.cancel?.()
             )}
             {busy && (
               <article className="rx-card">
-                <header><i />NOVA // PROCESSING</header>
-                <p>{agentProgress || 'Working on your request...'}</p>
+                <header><i />NOVA // {liveReply ? 'RESPONDING' : 'PROCESSING'}</header>
+                {liveReply ? (
+                  <div className="rx-md rx-live">
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                      {formatMarkdown(liveReply)}
+                    </ReactMarkdown>
+                  </div>
+                ) : (
+                  <p>{agentProgress || 'Working on your request...'}</p>
+                )}
               </article>
             )}
           </div>

@@ -1345,6 +1345,8 @@ app.post('/api/agent', async (req, res) => {
       }],
       result: null,
       error: null,
+      // In-memory only: live streaming text is never persisted to disk.
+      partial: '',
       controller: new AbortController(),
       createdAt,
       updatedAt: createdAt
@@ -1389,6 +1391,15 @@ app.post('/api/agent', async (req, res) => {
               message: update.message
             });
             void persistAgentTaskState();
+          },
+          onStream: update => {
+            if (!update || typeof update !== 'object') return;
+            if (update.reset) {
+              task.partial = '';
+              return;
+            }
+            if (typeof update.delta !== 'string' || !update.delta) return;
+            task.partial = (String(task.partial || '') + update.delta).slice(-6000);
           }
         });
 
@@ -1400,6 +1411,7 @@ app.post('/api/agent', async (req, res) => {
           });
         } else {
           task.result = result;
+          task.partial = '';
           task.status = 'completed';
           appendNOVAAgentTaskProgress(task, {
             stage: 'completed',
@@ -1487,6 +1499,9 @@ app.get('/api/agent/tasks/:id', (req, res) => {
     taskId: task.id,
     status: task.status,
     progress: task.progress,
+    partial: task.status === 'running' && typeof task.partial === 'string' && task.partial.trim()
+      ? task.partial.slice(-6000)
+      : undefined,
     result: task.status === 'completed' ? task.result : undefined,
     error: task.status === 'failed' ? task.error : undefined
   });

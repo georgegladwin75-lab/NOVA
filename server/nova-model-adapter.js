@@ -87,8 +87,107 @@ export function prepareNOVAProviderMessages(provider, messages) {
   });
 }
 
+const STREAM_MAX_TEXT = 200000;
+const STREAM_MAX_TOOL_ARGS = 200000;
+
 /**
- * Executes one non-streaming OpenAI-compatible chat completion request.
+ * Parses an OpenAI-compatible SSE chat-completion stream, calling onToken for
+ * each content delta and returning a normal non-streamed message shape.
+ */
+async function consumeNOVAEventStream(response, onToken) {
+  let content = '';
+  let model = '';
+  let finishReason = null;
+  const toolCalls = new Map();
+
+  const handlePayload = payload => {
+    if (!payload || payload === '[DONE]') return;
+    let event;
+    try { event = JSON.parse(payload); } catch { return; }
+    if (typeof event.model === 'string' && event.model) model = event.model;
+    const choice = event.choices?.[0];
+    if (!choice) return;
+    if (typeof choice.finish_reason === 'string') finishReason = choice.finish_reason;
+
+    const delta = choice.delta || {};
+    if (typeof delta.content === 'string' && delta.content) {
+      const remaining = STREAM_MAX_TEXT - content.length;
+      if (remaining > 0) {
+        const piece = delta.content.slice(0, remaining);
+        content += piece;
+        try { onToken(piece); } catch {}
+      }
+    }
+
+    if (Array.isArray(delta.tool_calls)) {
+      for (const part of delta.tool_calls) {
+        if (!part || typeof part !== 'object') continue;
+        const index = Number.isInteger(part.index) ? part.index : 0;
+        const current = toolCalls.get(index) || {
+          id: '', type: 'function', function: { name: '', arguments: '' }
+        };
+        if (typeof part.id === 'string' && part.id) current.id = part.id;
+        if (typeof part.type === 'string' && part.type) current.type = part.type;
+        if (part.function && typeof part.function === 'object') {
+          if (typeof part.function.name === 'string' && part.function.name) {
+            current.function.name += part.function.name;
+          }
+          if (typeof part.function.arguments === 'string') {
+            const room = STREAM_MAX_TOOL_ARGS - current.function.arguments.length;
+            if (room > 0) current.function.arguments += part.function.arguments.slice(0, room);
+          }
+        }
+        toolCalls.set(index, current);
+      }
+    }
+  };
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const drain = (final = false) => {
+    let boundary;
+    while ((boundary = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, boundary).replace(/\r$/, '');
+      buffer = buffer.slice(boundary + 1);
+      if (line.startsWith('data:')) handlePayload(line.slice(5).trim());
+    }
+    if (final) {
+      const rest = buffer.replace(/\r$/, '');
+      buffer = '';
+      if (rest.startsWith('data:')) handlePayload(rest.slice(5).trim());
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    drain();
+  }
+  buffer += decoder.decode();
+  drain(true);
+
+  const message = { role: 'assistant', content };
+  if (toolCalls.size) {
+    message.tool_calls = [...toolCalls.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, call]) => call);
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    data: { model, choices: [{ message, finish_reason: finishReason }] },
+    raw: ''
+  };
+}
+
+/**
+ * Executes one OpenAI-compatible chat completion request. When onToken is
+ * supplied the request is streamed and each content delta is forwarded while
+ * the final message is still returned in the normal non-streamed shape.
  * fetchImpl is injectable for deterministic unit tests.
  */
 export async function requestNOVAChatCompletion({
@@ -99,8 +198,10 @@ export async function requestNOVAChatCompletion({
   maxTokens = 1200,
   fetchImpl = globalThis.fetch,
   timeoutMs = 40000,
-  signal
+  signal,
+  onToken = null
 } = {}) {
+  const streaming = typeof onToken === 'function';
   if (!PROVIDERS[provider]) throw new Error('Unsupported NOVA model provider');
   if (!config || typeof config.url !== 'string' || typeof config.model !== 'string') {
     throw new TypeError('A valid provider URL and model are required');
@@ -125,6 +226,7 @@ export async function requestNOVAChatCompletion({
     messages: prepareNOVAProviderMessages(provider, messages),
     temperature: 0.5,
     max_tokens: maxTokens,
+    ...(streaming ? { stream: true } : {}),
     ...(tools?.length ? { tools, tool_choice: 'auto' } : {})
   };
 
@@ -143,6 +245,19 @@ export async function requestNOVAChatCompletion({
     body: JSON.stringify(body),
     ...(requestSignal ? { signal: requestSignal } : {})
   });
+
+  const isEventStream = streaming &&
+    typeof response.headers?.get === 'function' &&
+    String(response.headers.get('content-type') || '').includes('text/event-stream');
+
+  if (response.ok && isEventStream && typeof response.body?.getReader === 'function') {
+    try {
+      return await consumeNOVAEventStream(response, onToken);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return { ok: false, status: 502, data: { error: { message: String(error?.message || error) } }, raw: '' };
+    }
+  }
 
   const raw = await response.text();
   let data = {};
