@@ -7,7 +7,7 @@ const gradle = await readFile(new URL('../android/app/build.gradle', import.meta
 const modelPlugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaModelStorePlugin.java', import.meta.url), 'utf8');
 const modelTypes = await readFile(new URL('../src/services/onDeviceModels.ts', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
-const releaseWorkflow = await readFile(new URL('../.github/workflows/android-release.yml', import.meta.url), 'utf8');
+const releaseScript = await readFile(new URL('../tools/release-android.sh', import.meta.url), 'utf8');
 
 assert.match(manifest, /android:allowBackup="false"/);
 assert.match(manifest, /android:usesCleartextTraffic="false"/);
@@ -33,10 +33,10 @@ assert.match(modelTypes, /revision\?: string/);
 assert.match(modelTypes, /sourceChecksumVerified\?: boolean/);
 assert.match(modelTypes, /publisherSignatureVerified\?: boolean/);
 for (const secret of ['NOVA_KEYSTORE_BASE64', 'NOVA_KEYSTORE_PASSWORD', 'NOVA_KEY_ALIAS', 'NOVA_KEY_PASSWORD']) {
-  assert.ok(releaseWorkflow.includes(secret), 'release workflow must consume ' + secret);
+  assert.ok(releaseScript.includes(secret), 'release script must consume ' + secret);
 }
-assert.match(releaseWorkflow, /backend_url:[\s\S]*?required: true/);
-assert.match(releaseWorkflow, /\/api\/status/);
-assert.match(releaseWorkflow, /body\?\.online !== true/);
-assert.match(releaseWorkflow, /npm audit --audit-level=low/);
+assert.match(releaseScript, /--backend-url[\s\S]*?required/);
+assert.match(releaseScript, /\/api\/status/);
+assert.match(releaseScript, /body\?\.online !== true/);
+assert.match(releaseScript, /npm audit --audit-level=low/);
 console.log('NOVA Android privacy and production release-gate tests passed.');
