@@ -1,3 +1,5 @@
+import { handleLocalRequest } from '../core/localApi'
+
 const ENV_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 const API_BASE_URL_KEY = 'nova-api-base-url'
 
@@ -50,6 +52,13 @@ export async function apiFetch(
   const endpoint = path.startsWith('/')
     ? path
     : `/${path}`
+
+  // With no NOVA server configured, this device answers what the in-app core
+  // owns and the rest still goes to the network.
+  if (!getApiBaseUrl()) {
+    const local = await handleLocalRequest(endpoint, options)
+    if (local) return local
+  }
 
   const controller = new AbortController()
   const externalSignal = options.signal

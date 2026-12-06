@@ -1,5 +1,6 @@
 import { createId } from './core/createId'
 import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl } from './services/api'
+import { getDeviceKey, setDeviceKey } from './core/deviceKeys'
 import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, downloadRecommendedOnDeviceModel, cancelOnDeviceModelDownload, addModelDownloadProgressListener, getNativeInferenceStatus, loadNativeModel, generateNativeResponse, cancelNativeGeneration, unloadNativeModel, type NovaStoredModel, type ModelDownloadProgress, type NativeInferenceStatus } from './services/onDeviceModels'
 import {
   type AgentAction,
@@ -191,6 +192,13 @@ export default function App() {
   const [tokenSaved, setTokenSaved] = useState(false)
   const [apiBaseUrlInput, setApiBaseUrlInput] = useState<string>(getApiBaseUrl)
   const [apiBaseUrlMessage, setApiBaseUrlMessage] = useState('')
+  const [inAppKeys, setInAppKeys] = useState({
+    groq: getDeviceKey('groq'),
+    fish: getDeviceKey('fish'),
+    tavily: getDeviceKey('tavily'),
+    voice: getDeviceKey('voice'),
+  })
+  const [inAppKeysMessage, setInAppKeysMessage] = useState('')
   const confirmingRef = useRef(false)
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({})
   const [googleStatus, setGoogleStatus] = useState<{ configured: boolean; connected: boolean } | null>(null)
@@ -1593,6 +1601,66 @@ window.speechSynthesis?.cancel?.()
               Save server URL
             </button>
             {apiBaseUrlMessage && <p role="status">{apiBaseUrlMessage}</p>}
+          </div>
+          <div className="settings-token">
+            <label>In-app keys (chat, spoken replies and web search without a NOVA server)</label>
+            <p>
+              Leave the server URL blank to run these on the phone. Keys stay in this device's app
+              storage and are sent only to Groq, Fish Audio and Tavily.
+            </p>
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="Groq API key"
+              value={inAppKeys.groq}
+              onChange={event => {
+                setInAppKeys(current => ({ ...current, groq: event.target.value }))
+                setInAppKeysMessage('')
+              }}
+            />
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="Fish Audio API key"
+              value={inAppKeys.fish}
+              onChange={event => {
+                setInAppKeys(current => ({ ...current, fish: event.target.value }))
+                setInAppKeysMessage('')
+              }}
+            />
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="Fish Audio voice id (optional)"
+              value={inAppKeys.voice}
+              onChange={event => {
+                setInAppKeys(current => ({ ...current, voice: event.target.value }))
+                setInAppKeysMessage('')
+              }}
+            />
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="Tavily search API key"
+              value={inAppKeys.tavily}
+              onChange={event => {
+                setInAppKeys(current => ({ ...current, tavily: event.target.value }))
+                setInAppKeysMessage('')
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setDeviceKey('groq', inAppKeys.groq)
+                setDeviceKey('fish', inAppKeys.fish)
+                setDeviceKey('voice', inAppKeys.voice)
+                setDeviceKey('tavily', inAppKeys.tavily)
+                setInAppKeysMessage('Keys saved on this phone.')
+              }}
+            >
+              Save in-app keys
+            </button>
+            {inAppKeysMessage && <p role="status">{inAppKeysMessage}</p>}
           </div>
           <div className="settings-token">
             <label htmlFor="nova-token">Optional master/device token (protected security and remote access)</label>
