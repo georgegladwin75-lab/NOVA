@@ -1,5 +1,5 @@
 import { getDeviceKey } from './deviceKeys.ts'
-import { cancelChatTask, chatTaskPayload, getChatTask, startChatTask } from './inAppAgent.ts'
+import { cancelChatTask, chatTaskPayload, draftHandoff, getChatTask, startChatTask } from './inAppAgent.ts'
 import { logTtsTiming } from '../services/ttsTiming.ts'
 
 /**
@@ -203,6 +203,8 @@ export async function localRoute(
       memories,
       apiKey: deps.keys.groq,
       tavilyKey: deps.keys.tavily,
+      fishKey: deps.keys.fish,
+      voice: deps.keys.voice,
       fetchImpl: deps.fetchImpl,
     })
 
@@ -226,6 +228,26 @@ export async function localRoute(
 
   if (/^\/api\/agent\/tasks\/[^/]+\/claims\/\d+\/review$/.test(route)) {
     return json(503, { error: 'Claim review needs the NOVA server.' })
+  }
+
+  // The user tapped Send on a draft: NOVA only fills the message in the phone's own app.
+  if (route === '/api/approve' && method !== 'GET') {
+    const handoff = draftHandoff(String(body.id ?? ''), String(body.approvalToken ?? ''))
+    if (!handoff) return json(404, { error: 'Draft not found or expired.' })
+    return json(200, { mode: 'handoff', url: handoff.url, note: handoff.note })
+  }
+
+  // Phone actions are approved on the device itself; nothing is sent to a server.
+  if (route === '/api/phone-action/authorize' && method !== 'GET') {
+    const kind = String(body.kind ?? '')
+    if (!['alarm', 'timer', 'calendar_event', 'open_app', 'call'].includes(kind)) {
+      return json(400, { error: 'Unsupported phone action.' })
+    }
+    return json(200, { authorized: true, sessionToken: `local-${body.id ?? 'action'}` })
+  }
+
+  if (route === '/api/phone-action/progress' && method !== 'GET') {
+    return json(200, { ok: true })
   }
 
   return null

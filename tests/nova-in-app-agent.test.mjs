@@ -254,4 +254,118 @@ function deps(reply) {
   assert.equal(task.result.reply, 'Search needs a key.')
 }
 
+function toolRound(calls) {
+  return sseResponse([
+    `data: ${JSON.stringify({
+      choices: [
+        {
+          delta: {
+            tool_calls: calls.map(([id, name, args], index) => ({
+              index,
+              id,
+              type: 'function',
+              function: { name, arguments: JSON.stringify(args) },
+            })),
+          },
+        },
+      ],
+    })}\n\n`,
+    'data: [DONE]\n\n',
+  ])
+}
+
+// Documents, a chart, a spoken file and a draft are all built on the phone.
+{
+  let audioCalled = false
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'report, sheet, slides, chart, voice note and a mail' }] },
+    {
+      fetchImpl: async (url, init) => {
+        if (String(url).includes('fish.audio')) {
+          audioCalled = true
+          assert.equal(init.headers.Authorization, 'Bearer fish-test')
+          return new Response(new Uint8Array([0x49, 0x44, 0x33, 0x04]), { status: 200 })
+        }
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          return toolRound([
+            ['f1', 'create_pdf', { title: 'Report', sections: [{ heading: 'Intro', text: 'Hello', bullets: ['a', 'b'] }] }],
+            ['f2', 'create_docx', { title: 'Letter', sections: [{ heading: 'To', text: 'Dear team' }] }],
+            ['f3', 'create_xlsx', { filename: 'budget', sheets: [{ name: 'Budget', rows: [['Item', 'Cost'], ['Rent', 100], ['Total', { formula: 'B2' }]] }] }],
+            ['f4', 'create_pptx', { title: 'Deck', slides: [{ title: 'One', bullets: ['x', 'y'] }] }],
+            ['f5', 'create_chart', { kind: 'bar', title: 'Sales', labels: ['Jan', 'Feb'], values: [3, 7], unit: 'k' }],
+            ['f6', 'create_audio', { text: 'ഹലോ നോവ' }],
+            ['f7', 'draft_message', { kind: 'email', to: 'a@b.com', subject: 'Hi', body: 'Body text' }],
+            ['f8', 'create_text_file', { filename: 'notes.md', content: '# Notes' }],
+          ])
+        }
+        const toolOutputs = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([
+          event(/Created Report\.pdf/.test(toolOutputs) && /Drafted a email/.test(toolOutputs) ? 'ഫയലുകൾ തയ്യാറായി.' : `MISSING: ${toolOutputs.slice(0, 400)}`),
+          'data: [DONE]\n\n',
+        ])
+      },
+      keys: { groq: 'gsk-test', fish: 'fish-test', tavily: '', voice: 'v1' },
+      now: () => 1000,
+    }
+  )
+
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ഫയലുകൾ തയ്യാറായി.')
+  assert.ok(audioCalled, 'the spoken file used the Fish key')
+
+  const names = task.result.files.map((file) => file.name)
+  assert.deepEqual(names, ['Report.pdf', 'Letter.docx', 'budget.xlsx', 'Deck.pptx', 'Sales.svg', 'nova-audio.mp3', 'notes.md'])
+
+  const byName = Object.fromEntries(task.result.files.map((file) => [file.name, file.url]))
+  for (const name of ['Report.pdf', 'Letter.docx', 'budget.xlsx', 'Deck.pptx', 'Sales.svg', 'nova-audio.mp3', 'notes.md']) {
+    assert.match(byName[name], /^(data:|blob:)/, `${name} has a usable url`)
+  }
+
+  // Node can hand out blob: urls, the phone hands out object urls; both read the same way.
+  const bytesOf = async (url) => {
+    if (url.startsWith('data:')) return Buffer.from(url.split(',')[1], 'base64')
+    const response = await fetch(url)
+    return Buffer.from(await response.arrayBuffer())
+  }
+
+  const pdfBytes = await bytesOf(byName['Report.pdf'])
+  assert.equal(pdfBytes.subarray(0, 5).toString(), '%PDF-')
+
+  for (const name of ['Letter.docx', 'budget.xlsx', 'Deck.pptx']) {
+    const bytes = await bytesOf(byName[name])
+    assert.equal(bytes.subarray(0, 2).toString(), 'PK', `${name} is a real zip container`)
+  }
+
+  assert.match((await bytesOf(byName['Sales.svg'])).toString(), /<svg[\s\S]*Jan[\s\S]*Feb/)
+  assert.equal((await bytesOf(byName['nova-audio.mp3'])).subarray(0, 3).toString(), 'ID3')
+
+  assert.equal(task.result.drafts.length, 1)
+  const draft = task.result.drafts[0]
+  assert.equal(draft.kind, 'email')
+
+  const approved = await localRoute('/api/approve', { id: draft.id, approvalToken: draft.approvalToken }, deps(async () => sseResponse([])))
+  assert.equal(approved.status, 200)
+  assert.equal(approved.json.mode, 'handoff')
+  assert.match(decodeURIComponent(approved.json.url), /^mailto:a@b\.com\?subject=Hi&body=Body text$/)
+
+  const rejected = await localRoute('/api/approve', { id: draft.id, approvalToken: 'wrong' }, deps(async () => sseResponse([])))
+  assert.equal(rejected.status, 404)
+}
+
+// Phone actions are approved and reported on the device; no server is contacted.
+{
+  const approve = await localRoute(
+    '/api/phone-action/authorize',
+    { id: 'act-1', kind: 'alarm', params: { hour: 6, minute: 30 }, approvalToken: 'local-act-1' },
+    deps(async () => sseResponse([]))
+  )
+  assert.equal(approve.status, 200)
+  assert.equal(approve.json.authorized, true)
+
+  const progress = await localRoute('/api/phone-action/progress', { sessionToken: 'local-act-1', status: 'completed' }, deps(async () => sseResponse([])))
+  assert.equal(progress.status, 200)
+}
+
 console.log('NOVA in-app agent tests passed.')

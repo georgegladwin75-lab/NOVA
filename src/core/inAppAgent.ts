@@ -6,7 +6,34 @@
  * (web search, page reading, result cards, phone actions) and streams the reply
  * into the task's partial text so speech can start before the answer is finished.
  */
+import {
+  audioFile,
+  chartFile,
+  docxFile,
+  pdfFile,
+  pptxFile,
+  textFile,
+  xlsxFile,
+  type LocalFile,
+} from './inAppFiles.ts'
+
 export type ChatTaskStatus = 'running' | 'completed' | 'failed' | 'cancelled'
+
+export type LocalDraft = {
+  id: string
+  kind: 'email' | 'sms' | 'whatsapp'
+  to: string
+  subject: string
+  body: string
+  attachments?: string[]
+  approvalToken: string
+}
+
+const drafts = new Map<string, LocalDraft>()
+
+export function getLocalDraft(id: string): LocalDraft | null {
+  return drafts.get(id) ?? null
+}
 
 export type LocalCard = {
   type: 'text' | 'list' | 'steps' | 'chart' | 'stat'
@@ -38,6 +65,8 @@ export type ChatTask = {
     cards?: LocalCard[]
     actions?: LocalPhoneAction[]
     sources?: { title: string; url: string }[]
+    files?: LocalFile[]
+    drafts?: LocalDraft[]
   }
   error?: string
   createdAt: number
@@ -130,7 +159,110 @@ const TOOLS = [
     },
     ['kind']
   ),
+  fn(
+    'draft_message',
+    'Prepare a draft email, SMS or WhatsApp message. This does NOT send anything; the app shows the draft and the user taps Send.',
+    {
+      kind: S,
+      to: S,
+      subject: S,
+      body: S,
+      attachments: { type: 'array', description: 'File names created in this turn (email only)', items: S },
+    },
+    ['kind', 'to', 'body']
+  ),
+  fn('create_text_file', 'Create a .txt, .md, .csv, .json or .html file.', { filename: S, content: S }, ['filename', 'content']),
+  fn(
+    'create_pdf',
+    'Create a PDF document.',
+    {
+      title: S,
+      sections: {
+        type: 'array',
+        description: 'Sections of the document',
+        items: { type: 'object', properties: { heading: S, text: S, bullets: { type: 'array', items: S } } },
+      },
+      filename: S,
+    },
+    ['title', 'sections']
+  ),
+  fn(
+    'create_docx',
+    'Create a Word document.',
+    {
+      title: S,
+      sections: {
+        type: 'array',
+        description: 'Sections of the document',
+        items: { type: 'object', properties: { heading: S, text: S, bullets: { type: 'array', items: S } } },
+      },
+      filename: S,
+    },
+    ['title', 'sections']
+  ),
+  fn(
+    'create_xlsx',
+    'Create an Excel spreadsheet. The first row of each sheet is the header.',
+    {
+      filename: S,
+      sheets: {
+        type: 'array',
+        items: { type: 'object', properties: { name: S, rows: { type: 'array', items: { type: 'array', items: {} } } } },
+      },
+    },
+    ['sheets']
+  ),
+  fn(
+    'create_pptx',
+    'Create a PowerPoint presentation.',
+    {
+      title: S,
+      filename: S,
+      slides: { type: 'array', items: { type: 'object', properties: { title: S, bullets: { type: 'array', items: S }, notes: S } } },
+    },
+    ['title', 'slides']
+  ),
+  fn(
+    'create_chart',
+    'Create a bar, line or pie chart image from numbers.',
+    { kind: S, title: S, labels: { type: 'array', items: S }, values: { type: 'array', items: N }, unit: S, filename: S },
+    ['kind', 'title', 'labels', 'values']
+  ),
+  fn(
+    'create_audio',
+    'Turn text into a spoken MP3 file using the NOVA voice.',
+    { text: S, filename: S },
+    ['text']
+  ),
 ]
+
+/** The intent URL a draft opens when the user taps Send; nothing is sent by NOVA itself. */
+export function draftHandoff(draftId: string, approvalToken: string): { url: string; note: string } | null {
+  const draft = drafts.get(draftId)
+  if (!draft || draft.approvalToken !== approvalToken) return null
+
+  const to = draft.to.trim()
+  const body = draft.body
+  const subject = draft.subject || 'Message from NOVA'
+
+  if (draft.kind === 'email') {
+    const url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    return { url, note: 'The draft is filled in your mail app.' }
+  }
+
+  if (draft.kind === 'sms') {
+    return {
+      url: `sms:${encodeURIComponent(to)}?body=${encodeURIComponent(body)}`,
+      note: 'The draft is filled in your messaging app.',
+    }
+  }
+
+  const number = to.replace(/[^0-9]/g, '')
+  return {
+    url: `https://wa.me/${number}?text=${encodeURIComponent(body)}`,
+    note: 'The draft is filled in WhatsApp.',
+  }
+}
 
 function cleanTasks(now = Date.now()) {
   for (const [id, task] of tasks) {
@@ -209,6 +341,10 @@ type ToolContext = {
   cards: LocalCard[]
   actions: LocalPhoneAction[]
   sources: { title: string; url: string }[]
+  files: LocalFile[]
+  pendingDrafts: LocalDraft[]
+  fishKey: string
+  voice: string
 }
 
 function phoneSummary(kind: string, args: Record<string, unknown>): string {
@@ -301,6 +437,81 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     }
 
     return `Showing ${ctx.cards.length} card(s).`
+  }
+
+  if (name === 'create_text_file') {
+    const file = await textFile(args.filename, String(args.content ?? ''))
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_pdf') {
+    const file = await pdfFile(String(args.title || 'Document'), args.sections, args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_docx') {
+    const file = await docxFile(String(args.title || 'Document'), args.sections, args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_xlsx') {
+    const file = await xlsxFile(args.sheets, args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_pptx') {
+    const file = await pptxFile(String(args.title || 'Presentation'), args.slides, args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_chart') {
+    const labels = Array.isArray(args.labels) ? args.labels.map((l) => String(l)) : []
+    const values = Array.isArray(args.values) ? args.values.map((v) => Number(v) || 0) : []
+    if (!labels.length || labels.length !== values.length) {
+      return 'A chart needs the same number of labels and values.'
+    }
+    const kind = ['bar', 'line', 'pie'].includes(String(args.kind)) ? (String(args.kind) as 'bar' | 'line' | 'pie') : 'bar'
+    const file = await chartFile(kind, String(args.title || 'Chart'), labels, values, String(args.unit || ''), args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_audio') {
+    const text = String(args.text ?? '').trim()
+    if (!text) return 'There is nothing to speak.'
+    ctx.task.progress.push({ message: 'Recording the NOVA voice...' })
+    const file = await audioFile(text, ctx.fishKey, ctx.voice, ctx.fetchImpl, args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'draft_message') {
+    const kind = ['email', 'sms', 'whatsapp'].includes(String(args.kind)) ? String(args.kind) : 'email'
+    const to = String(args.to ?? '').trim()
+    const body = String(args.body ?? '').trim()
+    if (!to || !body) return 'A draft needs a recipient and a message.'
+
+    const id = `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    const draft: LocalDraft = {
+      id,
+      kind: kind as LocalDraft['kind'],
+      to,
+      subject: String(args.subject ?? ''),
+      body,
+      ...(Array.isArray(args.attachments)
+        ? { attachments: (args.attachments as unknown[]).filter((a): a is string => typeof a === 'string') }
+        : {}),
+      approvalToken: `local-${id}`,
+    }
+
+    drafts.set(id, draft)
+    ctx.pendingDrafts.push(draft)
+    return `Drafted a ${kind} for ${to}. Nothing is sent until the user taps Send.`
   }
 
   if (name === 'propose_phone_action') {
@@ -427,11 +638,13 @@ export type StartChatTaskOptions = {
   memories?: string[]
   apiKey: string
   tavilyKey?: string
+  fishKey?: string
+  voice?: string
   fetchImpl: typeof fetch
 }
 
 /** Starts the same kind of task the server used to run and returns its id at once. */
-export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '', fetchImpl }: StartChatTaskOptions): string {
+export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '', fishKey = '', voice = '', fetchImpl }: StartChatTaskOptions): string {
   cleanTasks()
 
   const id = `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -457,7 +670,18 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         throw new Error('A user message is required.')
       }
 
-      const ctx: ToolContext = { fetchImpl, tavilyKey, task, cards: [], actions: [], sources: [] }
+      const ctx: ToolContext = {
+    fetchImpl,
+    tavilyKey,
+    task,
+    cards: [],
+    actions: [],
+    sources: [],
+    files: [],
+    pendingDrafts: [],
+    fishKey,
+    voice,
+  }
 
       let reply = ''
       let model = DEFAULT_MODEL
@@ -524,6 +748,8 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         ...(ctx.cards.length ? { cards: ctx.cards } : {}),
         ...(ctx.actions.length ? { actions: ctx.actions } : {}),
         ...(ctx.sources.length ? { sources: ctx.sources } : {}),
+        ...(ctx.files.length ? { files: ctx.files } : {}),
+        ...(ctx.pendingDrafts.length ? { drafts: ctx.pendingDrafts } : {}),
       }
     } catch (error) {
       if (task.status === 'cancelled' || (error instanceof Error && error.name === 'AbortError')) {
