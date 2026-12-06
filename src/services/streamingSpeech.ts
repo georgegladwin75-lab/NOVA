@@ -1,6 +1,6 @@
-import { speakWithFishAudio, stopFishAudio } from './fishAudioService'
+import { fetchFishAudio, playFishAudio, stopFishAudio } from './fishAudioService'
 import { speakText, stopSpeaking } from './speechService'
-import { takeSpeechChunks } from './speechChunks'
+import { MAX_FIRST_SPEECH_CHUNK, MAX_SPEECH_CHUNK, takeSpeechChunks } from './speechChunks'
 import { commonOverlap, spokenResumeIndex } from './speechProgress'
 
 export type StreamingSpeaker = {
@@ -32,13 +32,35 @@ export function createStreamingSpeaker(options: {
   let stopped = false
   let pumping = false
   let fishAvailable = true
+  // The next sentence's audio is downloaded while the current one plays, so the
+  // voice does not wait for a round trip between sentences.
+  let prefetch: { text: string; blob: Promise<Blob>; abort: AbortController } | null = null
 
   const quietAudio = () => {
     try { stopFishAudio() } catch { /* no audio to stop */ }
     try { stopSpeaking() } catch { /* no speech to stop */ }
   }
 
+  const cancelPrefetch = () => {
+    prefetch?.abort.abort()
+    prefetch = null
+  }
+
+  const prefetchNext = () => {
+    const next = queue[0]
+    if (!fishAvailable || !next || stopped || isMuted()) return
+    if (prefetch?.text === next) return
+
+    cancelPrefetch()
+    const abort = new AbortController()
+    const blob = fetchFishAudio(next, abort.signal)
+    // A failed download surfaces when its sentence is awaited.
+    blob.catch(() => undefined)
+    prefetch = { text: next, blob, abort }
+  }
+
   const dropQueue = () => {
+    cancelPrefetch()
     queue.length = 0
     pending = ''
   }
@@ -52,7 +74,10 @@ export function createStreamingSpeaker(options: {
   }
 
   const takeReadyChunks = () => {
-    const { chunks, rest } = takeSpeechChunks(pending)
+    // Keep the first spoken piece short so audio starts quickly.
+    const firstLimit =
+      !spokenAnything && !queue.length ? MAX_FIRST_SPEECH_CHUNK : undefined
+    const { chunks, rest } = takeSpeechChunks(pending, MAX_SPEECH_CHUNK, firstLimit)
     pending = rest
     queue.push(...chunks)
   }
@@ -64,23 +89,31 @@ export function createStreamingSpeaker(options: {
     try {
       while (!stopped && queue.length) {
         if (isMuted()) {
+          cancelPrefetch()
           queue.length = 0
           break
         }
 
+        prefetchNext()
         const chunk = queue.shift() as string
+        const ready = prefetch?.text === chunk ? prefetch.blob : null
+        if (prefetch?.text === chunk) prefetch = null
+        // Download the sentence after this one while this one is speaking.
+        prefetchNext()
+
         spokenAnything = true
         // Recorded before playback so the final reply never re-reads it.
         spokenChunks.push(chunk)
 
         if (fishAvailable) {
           try {
-            await speakWithFishAudio(chunk)
+            await playFishAudio(await (ready ?? fetchFishAudio(chunk)))
             continue
           } catch (error) {
             if (stopped) return
             if (error instanceof Error && error.name === 'AbortError') return
             fishAvailable = false
+            cancelPrefetch()
           }
         }
 

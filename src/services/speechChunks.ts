@@ -1,4 +1,7 @@
 export const MAX_SPEECH_CHUNK = 180
+// The first piece is kept short so the first audio arrives before a long first
+// sentence has finished streaming.
+export const MAX_FIRST_SPEECH_CHUNK = 80
 
 // Sentence terminators used by NOVA's spoken replies (Latin, Malayalam danda,
 // and newlines). A terminator only ends a sentence when whitespace follows it,
@@ -17,7 +20,8 @@ export type SpeechChunkResult = {
  */
 export function takeSpeechChunks(
   pending: string,
-  maxChunk = MAX_SPEECH_CHUNK
+  maxChunk = MAX_SPEECH_CHUNK,
+  firstMaxChunk?: number
 ): SpeechChunkResult {
   const chunks: string[] = []
   let rest = pending
@@ -36,7 +40,22 @@ export function takeSpeechChunks(
       }
     }
 
-    if (cut === -1 && rest.length > maxChunk) {
+    const limit =
+      chunks.length === 0 && firstMaxChunk
+        ? Math.min(firstMaxChunk, maxChunk)
+        : maxChunk
+
+    if (limit < maxChunk && (cut === -1 || cut > limit) && rest.length > limit) {
+      // Only the first chunk is cut before its terminator.
+      const head = rest.slice(0, limit)
+      const lastBreak = Math.max(
+        head.lastIndexOf(' '),
+        head.lastIndexOf(','),
+        head.lastIndexOf(';'),
+        head.lastIndexOf('—')
+      )
+      cut = lastBreak > limit * 0.5 ? lastBreak + 1 : limit
+    } else if (cut === -1 && rest.length > maxChunk) {
       const head = rest.slice(0, maxChunk)
       const lastBreak = Math.max(
         head.lastIndexOf(' '),

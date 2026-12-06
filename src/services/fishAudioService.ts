@@ -1,11 +1,29 @@
 import { apiFetch } from './api'
+
 let currentAudio: HTMLAudioElement | null = null
 let currentUrl: string | null = null
-let currentController: AbortController | null = null
+const inFlight = new Set<AbortController>()
+
+/** Tracks a request so stopFishAudio() can cancel it, optionally following an outer signal. */
+function beginRequest(signal?: AbortSignal) {
+  const controller = new AbortController()
+  inFlight.add(controller)
+
+  const forwardAbort = () => controller.abort()
+  signal?.addEventListener('abort', forwardAbort, { once: true })
+  if (signal?.aborted) controller.abort()
+
+  const release = () => {
+    signal?.removeEventListener('abort', forwardAbort)
+    inFlight.delete(controller)
+  }
+
+  return { controller, release }
+}
 
 export function stopFishAudio() {
-  currentController?.abort()
-  currentController = null
+  for (const controller of inFlight) controller.abort()
+  inFlight.clear()
 
   if (currentAudio) {
     currentAudio.pause()
@@ -89,57 +107,71 @@ function waitForAudio(
   })
 }
 
+/** Downloads the audio for one sentence without playing it. */
+export async function fetchFishAudio(
+  text: string,
+  signal?: AbortSignal
+): Promise<Blob> {
+  const { controller, release } = beginRequest(signal)
+
+  try {
+    const response = await apiFetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal: controller.signal,
+    })
+
+    if (!response.ok) {
+      throw new Error(`Fish Audio HTTP ${response.status}`)
+    }
+
+    return await response.blob()
+  } finally {
+    release()
+  }
+}
+
+/** Plays one downloaded sentence and resolves when it ends. */
+export async function playFishAudio(
+  blob: Blob,
+  signal?: AbortSignal
+): Promise<void> {
+  const { controller, release } = beginRequest(signal)
+  const url = URL.createObjectURL(blob)
+  const audio = new Audio(url)
+
+  currentUrl = url
+  currentAudio = audio
+
+  try {
+    await waitForAudio(audio, controller.signal)
+  } finally {
+    audio.pause()
+    audio.src = ''
+
+    if (currentAudio === audio) currentAudio = null
+    if (currentUrl === url) currentUrl = null
+    URL.revokeObjectURL(url)
+    release()
+  }
+}
+
 export async function speakWithFishAudio(text: string) {
   stopFishAudio()
 
-  const controller = new AbortController()
-  currentController = controller
+  const { controller, release } = beginRequest()
 
   try {
-    const chunks = splitSpeechText(text)
-
-    for (const chunk of chunks) {
+    for (const chunk of splitSpeechText(text)) {
       if (controller.signal.aborted) {
         throw new DOMException('Speech stopped', 'AbortError')
       }
 
-      const response = await apiFetch('/api/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: chunk }),
-        signal: controller.signal,
-      })
-
-      if (!response.ok) {
-        throw new Error(`Fish Audio HTTP ${response.status}`)
-      }
-
-      const audioBlob = await response.blob()
-
-      if (controller.signal.aborted) {
-        throw new DOMException('Speech stopped', 'AbortError')
-      }
-
-      currentUrl = URL.createObjectURL(audioBlob)
-      currentAudio = new Audio(currentUrl)
-
-      try {
-        await waitForAudio(currentAudio, controller.signal)
-      } finally {
-        currentAudio.pause()
-        currentAudio.src = ''
-
-        if (currentUrl) {
-          URL.revokeObjectURL(currentUrl)
-          currentUrl = null
-        }
-
-        currentAudio = null
-      }
+      const blob = await fetchFishAudio(chunk, controller.signal)
+      await playFishAudio(blob, controller.signal)
     }
   } finally {
-    if (currentController === controller) {
-      currentController = null
-    }
+    release()
   }
 }

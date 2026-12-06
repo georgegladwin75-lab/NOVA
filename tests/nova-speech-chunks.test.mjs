@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
-import { takeSpeechChunks, MAX_SPEECH_CHUNK } from '../src/services/speechChunks.ts'
+import {
+  takeSpeechChunks,
+  MAX_FIRST_SPEECH_CHUNK,
+  MAX_SPEECH_CHUNK,
+} from '../src/services/speechChunks.ts'
 import { commonOverlap, spokenResumeIndex } from '../src/services/speechProgress.ts'
 
 // A finished sentence is released as soon as its terminator and a space arrive.
@@ -99,6 +103,48 @@ import { commonOverlap, spokenResumeIndex } from '../src/services/speechProgress
 {
   assert.equal(spokenResumeIndex('Completely rewritten answer.', ['Old sentence.']), -1)
   assert.equal(spokenResumeIndex('Some answer.', []), -1)
+}
+
+const normalize = (text) => text.replace(/\s+/g, ' ').trim()
+
+// The first chunk is cut short so audio can start before a long sentence ends.
+{
+  const long =
+    'This is the first sentence and it keeps going, with a comma and enough words ' +
+    'to pass the normal chunk limit before it finally ends. A second sentence follows.'
+  const first = takeSpeechChunks(long, MAX_SPEECH_CHUNK, MAX_FIRST_SPEECH_CHUNK)
+
+  assert.ok(first.chunks.length >= 1)
+  assert.ok(first.chunks[0].length <= MAX_FIRST_SPEECH_CHUNK, 'the first chunk must be short')
+  assert.ok(first.chunks[0].length > MAX_FIRST_SPEECH_CHUNK * 0.5, 'it must break near a word')
+  assert.ok(!/\s$/.test(first.chunks[0]), 'the chunk must not keep trailing space')
+
+  // Cutting the first piece must not lose or duplicate a word.
+  const rest = takeSpeechChunks(first.rest, MAX_SPEECH_CHUNK)
+  assert.equal(
+    normalize([...first.chunks, ...rest.chunks, rest.rest].join(' ')),
+    normalize(long),
+    'the text must reassemble exactly'
+  )
+}
+
+// A short first sentence is not stretched or split.
+{
+  const { chunks, rest } = takeSpeechChunks(
+    'Hello there. A much longer second sentence ' + 'word '.repeat(40),
+    MAX_SPEECH_CHUNK,
+    MAX_FIRST_SPEECH_CHUNK
+  )
+  assert.equal(chunks[0], 'Hello there.', 'a complete short sentence stays whole')
+  assert.ok(chunks[1].length <= MAX_SPEECH_CHUNK, 'later chunks use the normal limit')
+  assert.ok(rest.startsWith('word'))
+}
+
+// Without a first-chunk limit a long sentence is still released whole.
+{
+  const sentence = 'word '.repeat(60).trim() + '.'
+  const { chunks } = takeSpeechChunks(sentence)
+  assert.deepEqual(chunks, [sentence], 'default chunking keeps long terminal sentences whole')
 }
 
 console.log('NOVA speech chunking tests passed.')

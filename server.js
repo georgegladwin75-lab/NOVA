@@ -38,6 +38,7 @@ import { createNOVAPhoneActionSession, advanceNOVAPhoneActionSession, listNOVAPh
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { loadNOVAAgentTasks, persistNOVAAgentTasks } from './server/nova-agent-task-store.js'
 import { appendNOVAAgentTaskProgress } from './server/nova-task-progress.js'
+import { synthesizeSpeech } from './server/fish-audio-tts.js'
 import { createNOVAAgentTaskScheduler } from './server/nova-task-scheduler.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
@@ -967,46 +968,22 @@ app.post('/api/tts', async (req, res) => {
       return res.status(503).json({ error: 'Fish Audio key not configured' })
     }
 
-    const body = {
-      text: text.trim(),
-      format: 'mp3',
-      pronunciation_dictionary: [
-        {
-          items: [
-            { key: 'യോജിക്കുന്നു', value: 'Yojikunnu', type: 'alias' },
-            { key: 'ശ്രദ്ധയിൽ', value: 'shradhayill', type: 'alias' },
-            { key: 'മനസ്സിലാവും', value: 'manassilavum', type: 'alias' }
-          ]
-        }
-      ]
-    }
-
-    if (process.env.FISH_AUDIO_VOICE_ID) {
-      body.reference_id = process.env.FISH_AUDIO_VOICE_ID
-    }
-
-    const response = await fetch('https://api.fish.audio/v1/tts', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.FISH_AUDIO_API_KEY}`,
-        'Content-Type': 'application/json',
-        model: 's2.1-pro-free'
-      },
-      body: JSON.stringify(body)
+    const audio = await synthesizeSpeech({
+      text,
+      apiKey: process.env.FISH_AUDIO_API_KEY,
+      voiceId: process.env.FISH_AUDIO_VOICE_ID
     })
-
-    if (!response.ok) {
-      console.error('Fish Audio request failed:', response.status)
-      return res.status(502).json({ error: 'Speech generation failed' })
-    }
-
-    const audio = Buffer.from(await response.arrayBuffer())
 
     res.setHeader('Content-Type', 'audio/mpeg')
     res.setHeader('Content-Length', audio.length)
     res.send(audio)
   } catch (error) {
     console.error('TTS error:', error.message)
+
+    if (error.status) {
+      return res.status(502).json({ error: 'Speech generation failed' })
+    }
+
     res.status(500).json({ error: 'Speech request failed' })
   }
 })
