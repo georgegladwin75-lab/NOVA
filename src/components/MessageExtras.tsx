@@ -1,4 +1,5 @@
 import { apiUrl, apiFetch } from '../services/api'
+import { isLocalFileUrl, mimeForFile, openLocalFile } from '../services/nativeShell'
 import { useEffect, useState } from 'react'
 import type { AgentAction, AgentCard, AgentDraft, AgentFile } from '../services/agentActions'
 
@@ -19,9 +20,16 @@ const isImage = (name: string) => /\.(png|jpe?g|webp|gif|svg)$/i.test(name)
 const isAudio = (name: string) => /\.(mp3|wav|ogg)$/i.test(name)
 
 function FileView({ file }: { file: AgentFile }) {
-  const [url, setUrl] = useState('')
+  const local = isLocalFileUrl(file.url)
+  const [url, setUrl] = useState(local ? file.url : '')
+  const [message, setMessage] = useState('')
 
   useEffect(() => {
+    if (isLocalFileUrl(file.url)) {
+      setUrl(file.url)
+      return
+    }
+
     let active = true
 
     async function refresh() {
@@ -59,16 +67,28 @@ function FileView({ file }: { file: AgentFile }) {
     }
   }, [file.url])
 
+  async function openFile() {
+    setMessage('')
+    try {
+      await openLocalFile({ name: file.name, url: local ? file.url : url })
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not open the file.')
+    }
+  }
+
   return (
     <div className="agent-card">
       <h4>{file.name}</h4>
       {url && isImage(file.name) && <img src={url} alt={file.name} />}
       {url && isAudio(file.name) && <audio controls src={url} />}
       {url ? (
-        <a href={url} target="_blank" rel="noopener noreferrer">Open / download</a>
+        <button type="button" className="agent-go" onClick={() => void openFile()}>
+          Open {mimeForFile(file.name).startsWith('image/') ? 'image' : 'file'}
+        </button>
       ) : (
         <p className="agent-status">Preparing secure file link...</p>
       )}
+      {message && <p className="agent-status">{message}</p>}
     </div>
   )
 }

@@ -1,9 +1,26 @@
 package com.nova.assistant;
 
+import android.graphics.Color;
 import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.Toast;
+
+import androidx.activity.OnBackPressedCallback;
+
 import com.getcapacitor.BridgeActivity;
 
+/**
+ * The native shell around NOVA's web UI. It removes the things that made the
+ * app feel like a browser page: pinch zoom, scroll glow, browser scrollbars,
+ * and a back button that closed the whole app instead of the open panel.
+ */
 public class MainActivity extends BridgeActivity {
+    private static final long EXIT_WINDOW_MS = 2000L;
+    private long lastBackPressAt = 0L;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NovaWakeWordPlugin.class);
@@ -11,6 +28,70 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaModelStorePlugin.class);
         registerPlugin(NovaInferencePlugin.class);
         registerPlugin(NovaPhoneServerPlugin.class);
+        registerPlugin(NovaShellPlugin.class);
         super.onCreate(savedInstanceState);
+
+        applySystemBars();
+        configureWebView();
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                handleBack();
+            }
+        });
+    }
+
+    private void applySystemBars() {
+        Window window = getWindow();
+        int background = Color.parseColor("#02040A");
+        window.setStatusBarColor(background);
+        window.setNavigationBarColor(background);
+        window.getDecorView().setBackgroundColor(background);
+
+        int flags = window.getDecorView().getSystemUiVisibility();
+        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        window.getDecorView().setSystemUiVisibility(flags);
+    }
+
+    private void configureWebView() {
+        if (getBridge() == null) return;
+        WebView webView = getBridge().getWebView();
+        if (webView == null) return;
+
+        webView.setBackgroundColor(Color.parseColor("#02040A"));
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+
+        WebSettings settings = webView.getSettings();
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+    }
+
+    private void handleBack() {
+        WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        if (webView == null) {
+            finish();
+            return;
+        }
+
+        // The web UI closes its own topmost panel and answers true; when
+        // nothing is open it answers false and we fall back to leaving.
+        webView.evaluateJavascript(
+            "(function(){try{return window.__novaBack?window.__novaBack()===true:false}catch(e){return false}})()",
+            handled -> {
+                if ("true".equals(handled)) return;
+
+                long now = System.currentTimeMillis();
+                if (now - lastBackPressAt <= EXIT_WINDOW_MS) {
+                    finish();
+                    return;
+                }
+                lastBackPressAt = now;
+                Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show();
+            });
     }
 }

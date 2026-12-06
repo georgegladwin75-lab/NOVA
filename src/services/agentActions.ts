@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import { openExternalUrl } from './nativeShell'
 
 export type AgentCard = {
   type: 'text' | 'list' | 'steps' | 'chart' | 'stat'
@@ -47,7 +48,7 @@ export async function sendDraft(draft: AgentDraft): Promise<DraftResult> {
     if (payload.mode === 'sent') return { spoken: 'Sent.', text: 'Sent.' }
 
     if (typeof payload.url === 'string') {
-      window.open(payload.url, '_blank')
+      await openExternalUrl(payload.url).catch(() => undefined)
       const note = typeof payload.note === 'string' && payload.note ? ` ${payload.note}` : ''
       return {
         spoken: `Opening your app. Please tap Send there to finish.${note}`,

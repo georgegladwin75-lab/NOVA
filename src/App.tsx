@@ -14,6 +14,7 @@ import {
   type Verdict,
 } from './services/agentActions'
 import { runPhoneAction } from './services/deviceActions'
+import { openExternalUrl } from './services/nativeShell'
 import MessageExtras from './components/MessageExtras'
 import { ClaimReviewPanel, ReviewedKnowledgePanel, type ClaimReview } from './components/ClaimReviewPanel'
 import DraftHistoryPanel from './components/DraftHistoryPanel'
@@ -1305,7 +1306,7 @@ window.speechSynthesis?.cancel?.()
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Could not start Google sign-in.')
       setGoogleMessage('Finish signing in in the browser, then tap Refresh.')
-      window.open(payload.url, '_blank')
+      await openExternalUrl(payload.url)
     } catch (error) {
       setGoogleMessage(error instanceof Error ? error.message : 'Could not start Google sign-in.')
     }
@@ -1459,6 +1460,43 @@ window.speechSynthesis?.cancel?.()
   const lastUser = [...messages].reverse().find(m => m.role === 'user') ?? null
   const stageMessage = lastAssistant && lastAssistant.id !== clearedId ? lastAssistant : null
   const hasStage = Boolean(stageMessage) || showCamera || showFullHistory
+
+  // Android hardware back: the open panel closes first, and only a second
+  // press on the main screen leaves the app. The native shell calls this.
+  useEffect(() => {
+    const handleBack = () => {
+      if (showCamera) { setShowCamera(false); return true }
+      if (showAttachments) { setShowAttachments(false); return true }
+      if (selectedImage) { setSelectedImage(null); return true }
+      if (showFullHistory) { setShowFullHistory(false); return true }
+      if (showDraftHistory) { setShowDraftHistory(false); return true }
+      if (showKnowledge) { setShowKnowledge(false); return true }
+      if (showSettings) { setShowSettings(false); return true }
+      if (showMenu) { setShowMenu(false); return true }
+      if (showActivity) { setShowActivity(false); return true }
+      if (showMemory) { setShowMemory(false); return true }
+      if (showPermissions) { setShowPermissions(false); return true }
+      return false
+    }
+
+    const shell = window as unknown as { __novaBack?: () => boolean }
+    shell.__novaBack = handleBack
+    return () => {
+      delete shell.__novaBack
+    }
+  }, [
+    showCamera,
+    showAttachments,
+    selectedImage,
+    showFullHistory,
+    showDraftHistory,
+    showKnowledge,
+    showSettings,
+    showMenu,
+    showActivity,
+    showMemory,
+    showPermissions,
+  ])
 
   const extras = (message: Message) => (
     <>
