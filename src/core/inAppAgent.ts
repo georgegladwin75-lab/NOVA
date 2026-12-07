@@ -200,6 +200,12 @@ const TOOLS = [
     { value: N, from: S, to: S },
     ['value', 'from', 'to']
   ),
+  fn('generate_password', 'Generate a secure random password on the phone.', { length: N, symbols: { type: 'boolean' } }, []),
+  fn('hash_text', 'Hash text on the phone (sha1, sha256, sha384, sha512).', { text: S, algorithm: S }, ['text']),
+  fn('uuid_generate', 'Generate a random UUID on the phone.', {}, []),
+  fn('random_number', 'Generate a random number in a range on the phone.', { min: N, max: N, integer: { type: 'boolean' } }, []),
+  fn('text_stats', 'Count words, characters, lines and sentences in text on the phone.', { text: S }, ['text']),
+  fn('get_weather', 'Get current weather for a city using a free service (no key needed).', { city: S }, ['city']),
   fn('create_text_file', 'Create a .txt, .md, .csv, .json or .html file.', { filename: S, content: S }, ['filename', 'content']),
   fn(
     'create_pdf',
@@ -824,6 +830,75 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
 
     if (result === null) return `Cannot convert from ${from} to ${to}.`
     return `${value} ${from} = ${result} ${to}`
+  }
+
+  if (name === 'generate_password') {
+    const length = Math.min(64, Math.max(4, Number(args.length) || 16))
+    const symbols = args.symbols !== false
+    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' + (symbols ? '!@#$%^&*()-_=+[]{}' : '')
+    const bytes = new Uint8Array(length)
+    crypto.getRandomValues(bytes)
+    let password = ''
+    for (let i = 0; i < length; i += 1) password += chars[bytes[i] % chars.length]
+    return password
+  }
+
+  if (name === 'hash_text') {
+    const text = String(args.text ?? '')
+    const algorithm = String(args.algorithm ?? 'sha256').toLowerCase()
+    const algoMap: Record<string, string> = { sha1: 'SHA-1', sha256: 'SHA-256', sha384: 'SHA-384', sha512: 'SHA-512' }
+    const algo = algoMap[algorithm]
+    if (!algo) return 'Supported algorithms: sha1, sha256, sha384, sha512.'
+    const digest = await crypto.subtle.digest(algo, new TextEncoder().encode(text))
+    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+    return `${algorithm}: ${hex}`
+  }
+
+  if (name === 'uuid_generate') {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+    const bytes = new Uint8Array(16)
+    crypto.getRandomValues(bytes)
+    bytes[6] = (bytes[6] & 0x0f) | 0x40
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0'))
+    return `${hex.slice(0, 4).join('')}-${hex.slice(4, 6).join('')}-${hex.slice(6, 8).join('')}-${hex.slice(8, 10).join('')}-${hex.slice(10, 16).join('')}`
+  }
+
+  if (name === 'random_number') {
+    const min = Number.isFinite(Number(args.min)) ? Number(args.min) : 0
+    const max = Number.isFinite(Number(args.max)) ? Number(args.max) : 1
+    const lo = Math.min(min, max)
+    const hi = Math.max(min, max)
+    if (args.integer === true) return String(Math.floor(Math.random() * (hi - lo + 1)) + lo)
+    return String(Math.random() * (hi - lo) + lo)
+  }
+
+  if (name === 'text_stats') {
+    const text = String(args.text ?? '')
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0
+    const chars = text.length
+    const lines = text ? text.split(/\r?\n/).length : 0
+    const sentences = text.trim() ? text.split(/[.!?]+/).filter((s) => s.trim()).length : 0
+    return `words: ${words}, characters: ${chars}, lines: ${lines}, sentences: ${sentences}`
+  }
+
+  if (name === 'get_weather') {
+    const city = String(args.city ?? '').trim()
+    if (!city) return 'A city is needed.'
+    ctx.task.progress.push({ message: `Looking up weather for ${city}...` })
+    const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`
+    const geoRes = await ctx.fetchImpl(geoUrl, { signal: ctx.signal })
+    if (!geoRes.ok) return `Could not find ${city}.`
+    const geo = (await geoRes.json()) as { results?: { latitude: number; longitude: number; name: string; country?: string }[] }
+    const place = geo.results?.[0]
+    if (!place) return `Could not find ${city}.`
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code`
+    const weatherRes = await ctx.fetchImpl(weatherUrl, { signal: ctx.signal })
+    if (!weatherRes.ok) return 'Weather service failed.'
+    const w = (await weatherRes.json()) as { current?: { temperature_2m: number; relative_humidity_2m: number; wind_speed_10m: number; weather_code: number } }
+    const c = w.current
+    if (!c) return 'No weather data.'
+    return `${place.name}${place.country ? ', ' + place.country : ''}: ${c.temperature_2m}°C, humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} km/h (code ${c.weather_code})`
   }
 
   if (name === 'web_search') {
