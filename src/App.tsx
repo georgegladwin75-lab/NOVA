@@ -143,6 +143,8 @@ export default function App() {
     const requestId = useRef(0)
   const requestController = useRef<AbortController | null>(null)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLElement | null>(null)
+  const stageScrolledRef = useRef(false)
   const [messages, setMessages] = useState<Message[]>(loadMessages)
   const [latestReply, setLatestReply] = useState<Message | null>(null)
   const [replyFading, setReplyFading] = useState(false)
@@ -450,6 +452,8 @@ export default function App() {
     )
     const container = messagesContainerRef.current
     if (container) container.scrollTop = container.scrollHeight
+    const stage = stageRef.current
+    if (stage) stage.scrollTo({ top: stage.scrollHeight, behavior: 'smooth' })
   }, [messages])
 
   useEffect(() => {
@@ -1520,44 +1524,47 @@ window.speechSynthesis?.cancel?.()
 
   return (
     <main className={`app rx-app ${hasStage ? 'rx-has-stage' : ''} ${tiny ? 'rx-tiny' : ''}`}>
-      <nav className="rx-topbar">
-        <button type="button" className={`rx-btn ${showFullHistory ? 'on' : ''}`} onClick={() => setShowFullHistory(value => !value)}>
-          History
-        </button>
-        <button type="button" className={`rx-btn rx-keep ${tiny ? 'on' : ''}`} onClick={() => setTiny(value => !value)}>
-          Tiny
-        </button>
-        <button type="button" className="rx-btn" onClick={clearView}>
-          Clear view
-        </button>
-        <button type="button" className={`rx-btn alert ${showCamera ? 'on' : ''}`} onClick={() => setShowCamera(value => !value)}>
-          Camera
-        </button>
-        <span className="rx-label">Camera source</span>
-        <select
-          className="rx-select"
-          value={cameraId}
-          onChange={event => setCameraId(event.target.value)}
-          aria-label="Camera source"
-        >
-          <option value="">Default camera</option>
-          {cameraDevices.map(device => (
-            <option key={device.id} value={device.id}>{device.label}</option>
-          ))}
-        </select>
-        <button type="button" className="rx-btn" onClick={() => setShowMenu(value => !value)} aria-label="Open menu">
-          Menu
-        </button>
-      </nav>
-
-      <div className="rx-mode-switch" role="group" aria-label="Chat mode">
-        <button type="button" className={`rx-btn ${chatMode === 'server' ? 'on' : ''}`} onClick={() => { hasSavedChatMode.current = true; setChatMode('server') }} disabled={busy}>NOVA Server</button>
-        <button type="button" className={`rx-btn ${chatMode === 'local' ? 'on' : ''}`} onClick={() => { hasSavedChatMode.current = true; setChatMode('local') }} disabled={busy || !nativeInferenceStatus?.modelLoaded}>This Phone</button>
-        <span className="rx-mode-note">{chatMode === 'local' ? 'LOCAL · stays on phone · no web/tools' : 'SERVER · online tools · internet required'}</span>
-      </div>
+      <header className="rx-header">
+        <div className="rx-header-main">
+          <span className={`rx-brand ${backendStatus}`} aria-hidden="true" />
+          <h1 className="rx-brand-name">NOVA</h1>
+          <div className="rx-mode-switch" role="group" aria-label="Chat mode">
+            <button
+              type="button"
+              className={chatMode === 'server' ? 'on' : ''}
+              onClick={() => { hasSavedChatMode.current = true; setChatMode('server') }}
+              disabled={busy}
+            >
+              Server
+            </button>
+            <button
+              type="button"
+              className={chatMode === 'local' ? 'on' : ''}
+              onClick={() => { hasSavedChatMode.current = true; setChatMode('local') }}
+              disabled={busy || !nativeInferenceStatus?.modelLoaded}
+            >
+              Phone
+            </button>
+          </div>
+          <button
+            type="button"
+            className={`rx-icon ${showMenu ? 'on' : ''}`}
+            onClick={() => setShowMenu(value => !value)}
+            aria-label="Open menu"
+            aria-expanded={showMenu}
+          >
+            <span /><span /><span />
+          </button>
+        </div>
+        <p className="rx-mode-note">
+          {chatMode === 'local' ? 'Local · stays on this phone' : 'Server · online tools · internet required'}
+        </p>
+      </header>
 
       {showMenu && (
-        <section className="menu-panel">
+        <>
+          <div className="rx-scrim" onClick={() => setShowMenu(false)} aria-hidden="true" />
+          <section className="menu-panel">
           <button onClick={() => { setShowActivity(true); setShowMenu(false) }}>
             Activity Log
           </button>
@@ -1581,7 +1588,30 @@ window.speechSynthesis?.cancel?.()
             Clear Chat
           </button>
           <button onClick={() => { setShowSettings(true); setShowMenu(false) }}>Settings</button>
+          <span className="rx-menu-sep" aria-hidden="true" />
+          <button onClick={() => { setShowFullHistory(value => !value); setShowMenu(false) }}>
+            {showFullHistory ? 'Card view' : 'Full history'}
+          </button>
+          <button onClick={() => { setTiny(value => !value); setShowMenu(false) }}>
+            {tiny ? 'Leave tiny mode' : 'Tiny mode'}
+          </button>
+          <button onClick={() => { clearView(); setShowMenu(false) }}>Clear view</button>
+          <button onClick={() => { setShowCamera(value => !value); setShowMenu(false) }}>
+            {showCamera ? 'Close camera' : 'Camera'}
+          </button>
+          {cameraDevices.length > 1 && (
+            <label className="rx-menu-field">
+              <span>Camera source</span>
+              <select className="rx-select" value={cameraId} onChange={event => setCameraId(event.target.value)} aria-label="Camera source">
+                <option value="">Default camera</option>
+                {cameraDevices.map(device => (
+                  <option key={device.id} value={device.id}>{device.label}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </section>
+        </>
       )}
       {showKnowledge && (
         <div className="nova-knowledge-shell">
@@ -1861,7 +1891,17 @@ window.speechSynthesis?.cancel?.()
         </section>
       )}
 
-      <section className="rx-stage">
+      <section
+        className="rx-stage"
+        ref={stageRef}
+        onScroll={event => {
+          const stage = event.currentTarget
+          const scrolled = stage.scrollTop > 6
+          if (scrolled === stageScrolledRef.current) return
+          stageScrolledRef.current = scrolled
+          stage.closest('.rx-app')?.classList.toggle('rx-scrolled', scrolled)
+        }}
+      >
         {showFullHistory ? (
           <div className="rx-history" ref={messagesContainerRef}>
             {messages.length === 0 && <div className="rx-empty">NO TRANSMISSIONS YET</div>}

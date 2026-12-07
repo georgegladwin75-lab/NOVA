@@ -397,3 +397,429 @@ html, body { background: var(--rx-bg) !important; }
   .rx-select { font-size: 9px; max-width: 96px; padding: 5px 3px; letter-spacing: 0.04em; }
   .rx-label { display: none; }
 }
+
+/* =========================================================
+   v3 app shell: a real app keeps a fixed header, one scrolling
+   feed and a pinned composer. Nothing is absolutely stacked.
+   ========================================================= */
+
+.app.rx-app {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- header ---------- */
+.rx-header {
+  flex: none;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: linear-gradient(180deg, rgba(3, 8, 14, 0.98) 0%, rgba(3, 8, 14, 0.93) 66%, rgba(3, 8, 14, 0) 100%);
+}
+.rx-header-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rx-brand {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2ee6a8;
+  box-shadow: 0 0 10px rgba(46, 230, 168, 0.85);
+}
+.rx-brand.offline { background: var(--rx-red); box-shadow: 0 0 10px rgba(255, 36, 66, 0.85); }
+.rx-brand.linking, .rx-brand.unknown { background: #ffc247; box-shadow: 0 0 10px rgba(255, 194, 71, 0.7); animation: rx-blink 1.3s ease-in-out infinite; }
+@keyframes rx-blink { 50% { opacity: 0.35; } }
+.rx-brand-name {
+  flex: none;
+  margin: 0;
+  font: 800 15px/1 var(--rx-mono);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.rx-mode-switch {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(140, 205, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.rx-mode-switch button {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 13px;
+  background: transparent;
+  color: var(--rx-dim);
+  font: 600 9.5px/1 var(--rx-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+.rx-mode-switch button.on {
+  background: rgba(140, 205, 255, 0.16);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(180, 228, 255, 0.38);
+}
+.rx-mode-switch button:disabled { opacity: 0.38; cursor: default; }
+.rx-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 1px solid rgba(140, 205, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.4);
+  color: #e8f6ff;
+  cursor: pointer;
+}
+.rx-icon span { display: block; width: 14px; height: 1.6px; border-radius: 2px; background: currentColor; }
+.rx-icon.on { background: rgba(140, 205, 255, 0.18); }
+.rx-mode-note {
+  margin: 0;
+  font: 400 9.5px/1.35 var(--rx-mono);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #6f92aa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- scrolling feed ---------- */
+.rx-stage {
+  position: relative;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 14px 22px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 14px), transparent 100%);
+}
+.rx-stage::-webkit-scrollbar { width: 0; height: 0; }
+
+.rx-card,
+.rx-grid .agent-card,
+.rx-grid .camera-panel,
+.rx-history .agent-card {
+  border-radius: 14px;
+  border-color: rgba(140, 205, 255, 0.18);
+  background: rgba(8, 15, 24, 0.78);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  padding: 12px 14px 20px;
+  animation: rx-rise 0.36s cubic-bezier(0.22, 0.9, 0.25, 1) both;
+}
+.rx-card::before,
+.rx-card::after,
+.rx-grid .agent-card::before,
+.rx-grid .agent-card::after { display: none; }
+@keyframes rx-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.rx-response.rx-fresh { border-color: rgba(255, 179, 189, 0.5); box-shadow: 0 10px 30px rgba(255, 36, 66, 0.2); }
+.rx-history .rx-msg { border-left: 0; border-radius: 12px; padding: 10px 12px; background: rgba(10, 18, 28, 0.6); }
+
+/* ---------- bottom bar and composer ---------- */
+.rx-statusbar {
+  position: static;
+  flex: none;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  padding: 0 16px 5px;
+  gap: 3px;
+  font-size: 9px;
+}
+.rx-statusbar .rx-transcript { font-weight: 500; color: #a9c6da; }
+.rx-composer {
+  position: static;
+  flex: none;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  margin: 0 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 6px 6px 8px;
+  border-radius: 16px;
+  border-color: rgba(140, 205, 255, 0.2);
+  background: rgba(6, 12, 20, 0.92);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+.rx-composer .rx-btn { border-radius: 10px; border-color: rgba(140, 205, 255, 0.2); font-size: 9px; padding: 7px 8px; }
+.rx-composer .rx-btn.send:not(:disabled) { box-shadow: 0 0 14px rgba(255, 36, 66, 0.45); }
+
+/* ---------- ring ---------- */
+.rx-ring { top: 40%; }
+.rx-has-stage .rx-ring,
+.rx-ring.rx-ring-small {
+  right: 14px;
+  bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ---------- menu: bottom sheet ---------- */
+.rx-app .menu-panel {
+  position: fixed;
+  top: auto;
+  left: 10px;
+  right: 10px;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  width: auto;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(5, 11, 19, 0.98);
+  border: 1px solid rgba(140, 205, 255, 0.2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  max-height: min(68dvh, 520px);
+  overflow-y: auto;
+  animation: rx-sheet 0.24s cubic-bezier(0.22, 0.9, 0.25, 1) both;
+}
+@keyframes rx-sheet { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
+.rx-app .menu-panel button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 13px 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #e8f6ff;
+  font: 600 10.5px/1.2 var(--rx-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.rx-app .menu-panel button:active { background: rgba(140, 205, 255, 0.14); }
+.rx-menu-sep { display: block; height: 1px; margin: 6px 10px; background: rgba(140, 205, 255, 0.14); }
+.rx-menu-field {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px 4px;
+  font: 600 9px/1 var(--rx-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--rx-dim);
+}
+.rx-menu-field .rx-select { width: 100%; max-width: none; border-radius: 10px; }
+
+/* ---------- full-screen sheets ---------- */
+.rx-app .settings-panel,
+.rx-app .nova-knowledge-shell,
+.rx-app .activity-panel,
+.rx-app .permission-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  margin: 0;
+  height: 100%;
+  max-height: none;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  background: rgba(4, 9, 16, 0.99);
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  animation: rx-sheet-up 0.24s cubic-bezier(0.22, 0.9, 0.25, 1) both;
+}
+@keyframes rx-sheet-up { from { opacity: 0; transform: translateY(22px); } }
+
+/* ---------- tiny mode ---------- */
+.rx-tiny .rx-header .rx-mode-switch,
+.rx-tiny .rx-mode-note { display: none; }
+
+/* ---------- scroll feedback: the header settles as the feed moves ---------- */
+.rx-header,
+.rx-mode-note,
+.rx-brand-name {
+  transition: padding 0.22s ease, background 0.22s ease, box-shadow 0.22s ease,
+    opacity 0.18s ease, max-height 0.22s ease, font-size 0.22s ease, letter-spacing 0.22s ease;
+}
+.rx-mode-note { max-height: 22px; overflow: hidden; }
+.rx-app.rx-scrolled .rx-header {
+  padding-bottom: 6px;
+  background: rgba(3, 8, 14, 0.97);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
+}
+.rx-app.rx-scrolled .rx-brand-name { font-size: 13px; letter-spacing: 0.26em; }
+.rx-app.rx-scrolled .rx-mode-note { opacity: 0; max-height: 0; }
+
+/* ---------- quiet focus, quiet status buttons ---------- */
+.rx-composer textarea:focus,
+.rx-composer textarea:focus-visible { outline: none; }
+.rx-statusbar .rx-btn {
+  padding: 4px 8px;
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  border-color: rgba(140, 205, 255, 0.26);
+  background: rgba(0, 0, 0, 0.35);
+  color: #b9d4e6;
+  border-radius: 8px;
+}
+.rx-statusbar .rx-btn.on {
+  background: rgba(255, 36, 66, 0.16);
+  border-color: rgba(255, 36, 66, 0.5);
+  color: #ffb3bd;
+}
+
+/* A short answer sits in the middle of the feed, not stranded at the top. */
+.rx-stage .rx-grid { min-height: 100%; align-content: safe center; }
+
+/* History reads like a chat: separate turns, comfortable spacing. */
+.rx-history { gap: 8px; padding-bottom: 8px; }
+.rx-history .rx-msg.assistant { background: rgba(12, 20, 30, 0.66); }
+.rx-history .rx-msg.user { background: rgba(140, 205, 255, 0.06); }
+
+/* ---------- menu scrim + solid sheet ---------- */
+.rx-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(2, 5, 10, 0.58);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: rx-fade 0.2s ease both;
+}
+.rx-app .menu-panel { background: #060c14; }
+
+/* ---------- the ring becomes a floating button with its own backing ---------- */
+.rx-has-stage .rx-ring,
+.rx-ring.rx-ring-small {
+  background: radial-gradient(circle at 50% 50%, rgba(4, 9, 15, 0.94) 58%, rgba(4, 9, 15, 0.72) 100%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 36, 66, 0.22), 0 10px 24px rgba(0, 0, 0, 0.6);
+}
+.rx-has-stage .rx-stage { padding-bottom: 96px; }
+
+/* ---------- history reads like a chat ---------- */
+.rx-history .rx-msg { margin: 0; }
+.rx-history .rx-msg.user {
+  align-self: flex-end;
+  max-width: 88%;
+  border-bottom-right-radius: 4px;
+}
+.rx-history .rx-msg.assistant {
+  align-self: flex-start;
+  max-width: 94%;
+  border-bottom-left-radius: 4px;
+}
+
+/* Sheets span the whole screen, whatever width the old panel asked for. */
+.rx-app .settings-panel,
+.rx-app .nova-knowledge-shell,
+.rx-app .activity-panel,
+.rx-app .permission-panel {
+  width: auto;
+  max-width: none;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+}
+
+/* ---------- sheets speak the same visual language as the app ---------- */
+.rx-app .settings-panel,
+.rx-app .settings-panel *,
+.rx-app .nova-knowledge-shell,
+.rx-app .nova-knowledge-shell *,
+.rx-app .activity-panel,
+.rx-app .activity-panel *,
+.rx-app .permission-panel,
+.rx-app .permission-panel * {
+  font-family: var(--rx-mono);
+}
+.rx-app .settings-panel h2,
+.rx-app .nova-knowledge-shell h3,
+.rx-app .activity-panel h3,
+.rx-app .permission-panel h3 {
+  margin: 0 0 8px;
+  font: 700 13px/1.3 var(--rx-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.rx-app .settings-panel p,
+.rx-app .settings-panel span,
+.rx-app .settings-panel small,
+.rx-app .nova-knowledge-shell p,
+.rx-app .activity-panel p,
+.rx-app .activity-item span {
+  color: #93aec2;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.rx-app .settings-panel label,
+.rx-app .settings-panel .settings-token > label,
+.rx-app .mode-option strong {
+  display: block;
+  margin: 10px 0 6px;
+  font: 700 9px/1.3 var(--rx-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7fa2bd;
+}
+.rx-app .settings-panel input,
+.rx-app .settings-panel textarea,
+.rx-app .settings-panel select,
+.rx-app .activity-panel input,
+.rx-app .activity-panel textarea {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 10px 11px;
+  border: 1px solid rgba(140, 205, 255, 0.22);
+  border-radius: 10px;
+  background: #04090f;
+  color: #e8f6ff;
+  font: 400 12px/1.4 var(--rx-mono);
+}
+.rx-app .settings-panel input:focus,
+.rx-app .settings-panel textarea:focus,
+.rx-app .activity-panel textarea:focus { outline: 1px solid rgba(180, 228, 255, 0.5); }
+.rx-app .settings-panel button,
+.rx-app .activity-panel button,
+.rx-app .permission-panel button {
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 11px 12px;
+  border: 1px solid rgba(140, 205, 255, 0.25);
+  border-radius: 10px;
+  background: rgba(140, 205, 255, 0.09);
+  color: #e8f6ff;
+  font: 600 10px/1.2 var(--rx-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.rx-app .settings-panel button:active,
+.rx-app .activity-panel button:active { background: rgba(140, 205, 255, 0.2); }
+.rx-app .settings-panel .panel-close,
+.rx-app .activity-panel .panel-close {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 17px;
+  background: transparent;
+}
+.rx-app .settings-heading { margin-bottom: 12px; }
+.rx-app .activity-item {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: rgba(10, 18, 28, 0.7);
+  border: 1px solid rgba(140, 205, 255, 0.12);
+}
