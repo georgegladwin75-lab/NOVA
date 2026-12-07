@@ -139,6 +139,12 @@ const TOOLS = [
   fn('fetch_url', 'Read the text of a web page.', { url: S }, ['url']),
   fn('get_datetime', 'Current local date and time for the user.', {}),
   fn(
+    'plan_task',
+    'Create a numbered multi-step plan for a task. Use before executing complex work.',
+    { goal: S, steps: { type: 'array', items: S } },
+    ['goal', 'steps']
+  ),
+  fn(
     'show_cards',
     'Show 1 to 6 visual result cards in the app (text, list, steps, chart, or stat = one big number in body with a caption in items).',
     {
@@ -1205,6 +1211,15 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     }
 
     return `Showing ${ctx.cards.length} card(s).`
+  }
+
+  if (name === 'plan_task') {
+    const goal = String(args.goal ?? '').trim()
+    const steps = Array.isArray(args.steps) ? args.steps.map((s) => String(s).trim()).filter(Boolean) : []
+    if (!steps.length) return 'A plan needs at least one step.'
+    const plan = `Goal: ${goal || 'Task'}\n\n` + steps.map((step, index) => `${index + 1}. ${step}`).join('\n')
+    ctx.task.progress.push({ message: `Plan created: ${steps.length} step(s).` })
+    return plan
   }
 
   if (name === 'process_attachment') {
