@@ -217,37 +217,28 @@ footer {
   .hero { padding: 60px 5px 40px; }
   .status { font-size: 8px; }
 }
-.chat-heading { display: flex;
+.chat-heading {
+  display: flex;
   justify-content: space-between;
-  align-items: center; margin-bottom:
-  18px;
+  align-items: center;
+  margin-bottom: 18px;
 }
-.clear-chat { background: rgba(120,
-  140, 255, 0.12); color: #91caff;
-  border: 1px solid rgba(120, 160, 255,
-  0.35); border-radius: 10px; padding:
-  8px 14px; font-size: 13px; cursor:
-  pointer;
-}
-.clear-chat:active { background:
-  rgba(120, 140, 255, 0.25);
-}
-.activity-panel {
-  margin-top: 18px;
-  padding: 16px;
-  border: 1px solid rgba(120, 160, 255, 0.25);
-  border-radius: 14px;
-  background: rgba(120, 140, 255, 0.08);
-}
-
-.activity-item {
-  padding: 10px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+.clear-chat {
+  padding: 8px 14px;
+  border: 1px solid rgba(120, 160, 255, 0.35);
+  border-radius: 10px;
+  background: rgba(120, 140, 255, 0.12);
+  color: #91caff;
   font-size: 13px;
+  cursor: pointer;
+}
+.clear-chat:active {
+  background: rgba(120, 140, 255, 0.25);
 }
 
-.activity-item:last-child {
-  border-bottom: none;
+/* Panel frames live in hud.css; only content styling belongs here. */
+.activity-item {
+  font-size: 13px;
 }
 
 .activity-item small {
@@ -265,124 +256,7 @@ footer {
   background: rgba(120, 140, 255, 0.12);
   cursor: pointer;
 }
-/* NOVA Permission Panel */
-
-.permission-title {
-  display: block;
-  color: #82dcff;
-  letter-spacing: 3px;
-  margin-bottom: 18px;
-  font-size: 13px;
-}
-
-.permission-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.permission-buttons button {
-  padding: 14px 10px;
-  border: 1px solid #4389b8;
-  border-radius: 12px;
-  color: #a9eaff;
-  background: linear-gradient(135deg, #142c49, #171d38);
-  cursor: pointer;
-  transition: 0.25s;
-}
-
-.permission-buttons button:active {
-  background: #24527a;
-  box-shadow: 0 0 18px #55cfff66;
-}
-
-.permission-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-
-.permission-item {
-  padding: 14px;
-  border: 1px solid #ffffff18;
-  border-radius: 12px;
-  background: #111d35;
-}
-
-.permission-item strong {
-  color: #91caff;
-  font-size: 11px;
-  letter-spacing: 1px;
-}
-
-.permission-item p {
-  font-size: 12px;
-  color: #aab8d5;
-}
-
-.status-granted {
-  color: #53e6a2;
-  text-shadow: 0 0 10px #53e6a2;
-}
-
-.status-other {
-  color: #ffbd69;
-}
-
-@media (max-width: 400px) {
-  .permission-buttons button {
-    font-size: 12px;
-  }
-}
-
-/* Header menu */
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.menu-toggle {
-  width: 40px;
-  height: 40px;
-  border: 1px solid #ffffff20;
-  border-radius: 12px;
-  background: #111d35;
-  color: #ffffff;
-  font-size: 25px;
-  cursor: pointer;
-}
-
-.menu-panel {
-  position: absolute;
-  top: 75px;
-  right: 18px;
-  z-index: 20;
-  width: 210px;
-  padding: 8px;
-  border: 1px solid #ffffff20;
-  border-radius: 14px;
-  background: #111a30;
-  box-shadow: 0 12px 35px #0008;
-}
-
-.menu-panel button {
-  display: block;
-  width: 100%;
-  padding: 13px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: #f4f6ff;
-  text-align: left;
-  cursor: pointer;
-}
-
-.menu-panel button:hover {
-  background: #ffffff12;
-}
-
+/* Panels are bottom/full-screen sheets built by hud.css. */
 .activity-panel[hidden],
 .permission-panel[hidden] {
   display: none;
@@ -401,10 +275,6 @@ footer {
 }
 
 .attachment-menu {
-  position: absolute;
-  bottom: 75px;
-  left: 16px;
-  z-index: 30;
   padding: 10px;
   border: 1px solid #ffffff20;
   border-radius: 14px;
@@ -666,21 +536,6 @@ footer {
 }
 
 /* NOVA futuristic device permissions */
-.permission-panel {
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-.permission-title {
-  color: #82dcff;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 3px;
-  margin-bottom: 18px;
-}
-
 .permission-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -745,28 +600,11 @@ footer {
   }
 }
 
-/* Allow scrolling inside the permission panel */
-.permission-panel {
-  max-height: 32dvh;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  flex-shrink: 1;
-  padding-bottom: 14px;
-  scrollbar-width: thin;
-  -webkit-overflow-scrolling: touch;
-}
-
 /* NOVA panel close buttons */
 .panel-close {
   width: 38px;
   height: 38px;
   min-width: 38px;
-  border: 1px solid rgba(130, 170, 255, 0.5);
-  border-radius: 50%;
-  background: linear-gradient(135deg, #55c9ff, #8970ff);
-  color: #ffffff;
-  font-size: 25px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1122,59 +960,7 @@ footer {
 }
 
 
-/* NOVA backend connection indicator */
-.connection-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 9px;
-  letter-spacing: 0.7px;
-  white-space: nowrap;
-  color: #aebdca;
-}
-
-.connection-status span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #aebdca;
-}
-
-.connection-online span {
-  background: #53e6a2;
-  box-shadow: 0 0 8px #53e6a2;
-}
-
-.connection-offline span {
-  background: #ff6262;
-  box-shadow: 0 0 8px #ff6262;
-}
-
-.connection-checking span {
-  background: #e8c66a;
-}
-
-@media (max-width: 420px) {
-  .connection-status {
-    font-size: 8px;
-    gap: 4px;
-  }
-}
-
 /* NOVA Online / Offline AI settings */
-.settings-panel {
-  position: absolute;
-  z-index: 30;
-  top: 78px;
-  right: 18px;
-  width: min(340px, calc(100vw - 36px));
-  padding: 18px;
-  border: 1px solid #ffffff24;
-  border-radius: 16px;
-  background: #111a30;
-  color: #f4f6ff;
-  box-shadow: 0 16px 45px #000a;
-}
 .settings-heading {
   display: flex;
   align-items: flex-start;
@@ -1215,93 +1001,10 @@ footer {
   border-color: #42d9ff;
   background: #1b9cbb20;
 }
-.engine-status {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid #ffffff20;
-}
-.engine-status > div {
-  flex: 1;
-}
-.engine-status strong {
-  font-size: 13px;
-}
-.engine-status button {
-  padding: 7px 10px;
-  border: 1px solid #ffffff25;
-  border-radius: 8px;
-  background: #ffffff10;
-  color: white;
-}
-.engine-dot {
-  width: 9px;
-  height: 9px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: #ff6262;
-}
-.engine-dot.engine-ready {
-  background: #43e69a;
-  box-shadow: 0 0 10px #43e69a88;
-}
-.settings-warning {
-  margin: 13px 0 0;
-  color: #ffc477;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 /* ---------- agent extras: result cards, files, drafts, camera ---------- */
 .agent-extras { display: grid; gap: 10px; margin-top: 10px; }
-.agent-card {
-  border: 1px solid rgba(0, 220, 255, 0.35);
-  background: rgba(4, 18, 30, 0.72);
-  padding: 10px 12px;
-  border-radius: 4px;
-  text-align: left;
-}
-.agent-card h4 { margin: 0 0 6px; font-size: 0.95rem; color: #5ad7ff; }
-.agent-card p, .agent-card li { font-size: 0.9rem; margin: 2px 0; }
-.agent-card ul, .agent-card ol { margin: 0; padding-left: 20px; }
-.agent-card img { max-width: 100%; display: block; margin-bottom: 6px; border-radius: 3px; }
-.agent-card audio { width: 100%; margin-bottom: 6px; }
-.agent-card a { display: block; margin-top: 6px; color: #ff4d73; font-size: 0.82rem; word-break: break-all; }
-.agent-bar { display: grid; grid-template-columns: 80px 1fr 56px; gap: 8px; align-items: center; font-size: 0.82rem; margin: 4px 0; }
-.agent-bar i { display: block; height: 9px; background: linear-gradient(90deg, #ff2a55, #ff7a95); }
-.agent-draft { border-color: #ff2a55; }
-.agent-draft h4 { color: #ff4d73; }
-.agent-draft label { display: block; font-size: 0.75rem; opacity: 0.8; margin-top: 6px; }
-.agent-draft input, .agent-draft textarea {
-  width: 100%; box-sizing: border-box; background: #04060b; color: inherit;
-  border: 1px solid rgba(0, 220, 255, 0.35); padding: 6px; font: inherit; font-size: 0.9rem;
-}
-.agent-draft textarea { min-height: 90px; }
-.agent-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-.agent-row button, .camera-button {
-  background: transparent; color: #5ad7ff; border: 1px solid rgba(0, 220, 255, 0.4);
-  padding: 6px 12px; border-radius: 3px; cursor: pointer;
-}
-.agent-row .agent-go { background: #ff2a55; border-color: #ff2a55; color: #04060b; font-weight: 600; }
-.agent-status { color: #5ad7ff; font-size: 0.85rem; }
-.camera-panel {
-  position: fixed; left: 12px; right: 12px; bottom: 150px; z-index: 30; max-width: 420px; margin: 0 auto;
-  background: rgba(4, 12, 22, 0.94); border: 1px solid rgba(255, 42, 85, 0.6); padding: 10px; border-radius: 6px;
-}
-.camera-panel video { width: 100%; max-height: 260px; background: #000; border-radius: 4px; }
-.camera-panel p { font-size: 0.82rem; margin: 6px 0 0; opacity: 0.85; }
+/* Result cards, drafts and the camera view are styled by hud.css. */
 .settings-token { display: grid; gap: 6px; margin: 12px 0; }
-.settings-token input { padding: 8px; background: #04060b; color: inherit; border: 1px solid rgba(0, 220, 255, 0.35); }
-
-
-.nova-knowledge-shell {
-  position: relative; z-index: 26; margin: 8px; padding: 12px;
-  max-height: 65vh; overflow-y: auto;
-  border: 1px solid rgba(120, 160, 255, 0.25);
-  background: rgba(2, 9, 16, 0.97);
-}
 .nova-claim-review { max-height: 55vh; overflow-y: auto; }
 .nova-claim-review .activity-item p { overflow-wrap: anywhere; }
 .nova-claim-review a { color: #91caff; overflow-wrap: anywhere; }

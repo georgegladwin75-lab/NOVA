@@ -616,7 +616,8 @@ html, body { background: var(--rx-bg) !important; }
 .rx-app .settings-panel button:active,
 .rx-app .activity-panel button:active { background: rgba(140, 205, 255, 0.2); }
 .rx-app .settings-panel .panel-close,
-.rx-app .activity-panel .panel-close {
+.rx-app .activity-panel .panel-close,
+.rx-app .permission-panel .panel-close {
   width: 40px;
   height: 40px;
   padding: 0;
