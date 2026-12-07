@@ -421,6 +421,7 @@ export type Attachment = {
 
 type ToolContext = {
   fetchImpl: typeof fetch
+  signal: AbortSignal
   tavilyKey: string
   task: ChatTask
   cards: LocalCard[]
@@ -471,6 +472,7 @@ function csvRow(line: string): string[] {
 }
 
 async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   const attachment = ctx.attachment
   if (!attachment) return 'The user has not attached a file in this chat. Ask them to attach it first.'
 
@@ -482,7 +484,9 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     }
 
     ctx.task.progress.push({ message: `Working on ${attachment.name} on this phone...` })
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
     const image = await loadImage(attachment.dataUrl)
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
     const scale = kind === 'image-resize'
       ? Math.min(1, Math.max(0.05, Number(args.width) > 0 ? Number(args.width) / image.naturalWidth : 1))
       : 1
@@ -529,6 +533,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   }
 
   ctx.task.progress.push({ message: `Processing ${attachment.name} on this phone...` })
+  if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
   if (kind === 'json-format') {
     const parsed = JSON.parse(text) as unknown
@@ -570,6 +575,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 }
 
 async function runLocalTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   if (name === 'get_datetime') return localNow()
 
   if (name === 'web_search') {
@@ -589,6 +595,7 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
         include_answer: true,
         search_depth: 'basic',
       }),
+      signal: ctx.signal,
     })
 
     if (!response.ok) return `Search failed (HTTP ${response.status}).`
@@ -625,6 +632,7 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ api_key: ctx.tavilyKey, urls: [url] }),
+      signal: ctx.signal,
     })
 
     if (!response.ok) return `Could not read the page (HTTP ${response.status}).`
@@ -717,7 +725,7 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const text = String(args.text ?? '').trim()
     if (!text) return 'There is nothing to speak.'
     ctx.task.progress.push({ message: 'Recording the NOVA voice...' })
-    const file = await audioFile(text, ctx.fishKey, ctx.voice, ctx.fetchImpl, args.filename)
+    const file = await audioFile(text, ctx.fishKey, ctx.voice, ctx.fetchImpl, args.filename, ctx.signal)
     ctx.files.push(file)
     return `Created ${file.name}.`
   }
@@ -915,6 +923,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
       const ctx: ToolContext = {
     fetchImpl,
+    signal: controller.signal,
     tavilyKey,
     task,
     cards: [],
@@ -951,6 +960,12 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         reply = answer.reply
         model = answer.model
 
+        if (controller.signal.aborted) {
+          task.status = 'cancelled'
+          task.partial = ''
+          return
+        }
+
         if (!answer.toolCalls.length || round === MAX_TOOL_ROUNDS) break
 
         conversation.push({
@@ -965,6 +980,11 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
         const selfReporting = new Set(['web_search', 'fetch_url', 'process_attachment', 'create_audio', 'propose_phone_action'])
         for (const call of answer.toolCalls) {
+          if (controller.signal.aborted) {
+            task.status = 'cancelled'
+            task.partial = ''
+            return
+          }
           if (!selfReporting.has(call.name)) {
             ctx.task.progress.push({ message: `Running ${call.name.replace(/_/g, ' ')}...` })
           }
@@ -980,10 +1000,21 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           try {
             output = await runLocalTool(call.name, args, ctx)
           } catch (error) {
+            if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+              task.status = 'cancelled'
+              task.partial = ''
+              return
+            }
             output = `Tool failed: ${error instanceof Error ? error.message : 'unknown error'}`
           }
 
           conversation.push({ role: 'tool', tool_call_id: call.id, content: output.slice(0, 8000) })
+        }
+
+        if (controller.signal.aborted) {
+          task.status = 'cancelled'
+          task.partial = ''
+          return
         }
       }
 

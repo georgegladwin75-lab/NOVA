@@ -301,7 +301,8 @@ export async function audioFile(
   apiKey: string,
   voiceId: string,
   fetchImpl: typeof fetch,
-  filename?: unknown
+  filename?: unknown,
+  signal?: AbortSignal
 ): Promise<LocalFile> {
   if (!apiKey) throw new Error('Spoken files need a Fish Audio key in Settings.')
 
@@ -317,6 +318,7 @@ export async function audioFile(
       reference_id: voiceId || undefined,
       format: 'mp3',
     }),
+    ...(signal ? { signal } : {}),
   })
 
   if (!response.ok) throw new Error(`Fish Audio HTTP ${response.status}`)
