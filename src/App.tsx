@@ -316,26 +316,7 @@ export default function App() {
             const command = transcript.replace(/hey\s*nova/i, '').trim()
             if (command) {
               await sendMessage(command)
-              // Speak the reply but allow barge-in.
-              const speaking = speakText('Done')
-              let bargeActive = true
-              const barge = listenOnce().then((text) => {
-                if (!bargeActive) return null
-                stopSpeaking()
-                return text
-              })
-              const result = await Promise.race([
-                speaking.then(() => null),
-                barge,
-              ])
-              bargeActive = false
-              if (result) {
-                const lowerBarge = String(result).toLowerCase()
-                if (lowerBarge.includes('hey nova')) {
-                  const nextCommand = String(result).replace(/hey\s*nova/i, '').trim()
-                  if (nextCommand) await sendMessage(nextCommand)
-                }
-              }
+              await speakText('Done')
             } else {
               await speakText('I am listening')
             }
