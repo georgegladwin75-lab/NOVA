@@ -18,6 +18,7 @@ import {
   type LocalFile,
 } from './inAppFiles.ts'
 import { PDFDocument } from 'pdf-lib'
+import * as QRCode from 'qrcode'
 
 export type ChatTaskStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 
@@ -184,7 +185,7 @@ const TOOLS = [
   ),
   fn(
     'process_attachment',
-    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), pdf-merge (merges all attached PDFs into one), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode.',
+    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode.',
     { kind: S, quality: N, format: S, width: N },
     ['kind']
   ),
@@ -484,6 +485,18 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
 
 async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+  if (kind === 'qr-generate') {
+    const text = String(args.text ?? args.content ?? args.url ?? '').trim()
+    if (!text) return 'QR generation needs text or a link in "text".'
+    ctx.task.progress.push({ message: 'Generating a QR code on this phone...' })
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    const dataUrl = await (QRCode as any).toDataURL(text, { width: 512, margin: 2, errorCorrectionLevel: 'M' })
+    const file = await binaryFile('qr-code.png', new Blob([dataUrlToBytes(dataUrl).slice()], { type: 'image/png' }))
+    ctx.files.push(file)
+    return `Created ${file.name} for "${text.slice(0, 60)}".`
+  }
+
   const list = ctx.attachments && ctx.attachments.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
   if (!list.length) return 'The user has not attached a file in this chat. Ask them to attach it first.'
   const requested = typeof args.file === 'string' ? args.file : (typeof args.name === 'string' ? args.name : '')
@@ -502,11 +515,33 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
     const image = await loadImage(attachment.dataUrl)
     if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
-    const scale = kind === 'image-resize'
-      ? Math.min(1, Math.max(0.05, Number(args.width) > 0 ? Number(args.width) / image.naturalWidth : 1))
-      : 1
-    const width = Math.max(1, Math.round(image.naturalWidth * scale))
-    const height = Math.max(1, Math.round(image.naturalHeight * scale))
+    let width = image.naturalWidth
+    let height = image.naturalHeight
+    let sx = 0
+    let sy = 0
+    let sw = image.naturalWidth
+    let sh = image.naturalHeight
+    let rotation = 0
+
+    if (kind === 'image-resize') {
+      const scale = Math.min(1, Math.max(0.05, Number(args.width) > 0 ? Number(args.width) / image.naturalWidth : 1))
+      width = Math.max(1, Math.round(image.naturalWidth * scale))
+      height = Math.max(1, Math.round(image.naturalHeight * scale))
+    } else if (kind === 'image-crop') {
+      sx = Math.max(0, Math.min(image.naturalWidth - 1, Number(args.x) || 0))
+      sy = Math.max(0, Math.min(image.naturalHeight - 1, Number(args.y) || 0))
+      sw = Math.max(1, Math.min(image.naturalWidth - sx, Number(args.width) > 0 ? Number(args.width) : image.naturalWidth - sx))
+      sh = Math.max(1, Math.min(image.naturalHeight - sy, Number(args.height) > 0 ? Number(args.height) : image.naturalHeight - sy))
+      width = sw
+      height = sh
+    } else if (kind === 'image-rotate') {
+      rotation = (Number(args.degrees) || 0) * (Math.PI / 180)
+      const cos = Math.abs(Math.cos(rotation))
+      const sin = Math.abs(Math.sin(rotation))
+      width = Math.max(1, Math.round(image.naturalWidth * cos + image.naturalHeight * sin))
+      height = Math.max(1, Math.round(image.naturalWidth * sin + image.naturalHeight * cos))
+    }
+
     const format = kind === 'image-convert'
       ? (['png', 'jpeg', 'webp'].includes(String(args.format)) ? String(args.format) : 'jpeg')
       : (attachment.mime.split('/')[1] === 'png' ? 'png' : 'jpeg')
@@ -523,7 +558,15 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       context.fillStyle = '#ffffff'
       context.fillRect(0, 0, width, height)
     }
-    context.drawImage(image, 0, 0, width, height)
+    if (kind === 'image-crop') {
+      context.drawImage(image, sx, sy, sw, sh, 0, 0, width, height)
+    } else if (kind === 'image-rotate') {
+      context.translate(width / 2, height / 2)
+      context.rotate(rotation)
+      context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2)
+    } else {
+      context.drawImage(image, 0, 0, width, height)
+    }
 
     const blob = await new Promise<Blob | null>((resolve) => {
       canvas.toBlob(resolve, `image/${format}`, kind === 'image-resize' ? 0.92 : quality)
@@ -531,7 +574,11 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     if (!blob) return 'The image could not be written.'
 
     const extension = format === 'jpeg' ? 'jpg' : format
-    const suffix = kind === 'image-compress' ? 'compressed' : kind === 'image-resize' ? `${width}px` : extension
+    const suffix = kind === 'image-compress' ? 'compressed'
+      : kind === 'image-resize' ? `${width}px`
+      : kind === 'image-crop' ? 'cropped'
+      : kind === 'image-rotate' ? 'rotated'
+      : extension
     const file = await binaryFile(`${base}-${suffix}.${extension}`, blob)
     ctx.files.push(file)
 
@@ -561,6 +608,63 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     const file = await binaryFile('merged.pdf', new Blob([out.slice()], { type: 'application/pdf' }))
     ctx.files.push(file)
     return `Created ${file.name} with ${merged.getPageCount()} page(s) from ${pdfs.length} PDF(s).`
+  }
+
+  if (kind === 'pdf-split') {
+    const pdfs = list.filter((a) => /pdf/i.test(a.mime) || /\.pdf$/i.test(a.name))
+    if (pdfs.length < 1) return 'PDF split needs a PDF attachment.'
+    const att = pdfs[0]
+    if (!att.dataUrl) return 'That PDF has no readable data on this phone.'
+    const base = att.name.replace(/\.[a-z0-9]{1,5}$/i, '') || 'nova-file'
+
+    ctx.task.progress.push({ message: `Splitting ${att.name} on this phone...` })
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+    const doc = await PDFDocument.load(dataUrlToBytes(att.dataUrl))
+    const total = doc.getPageCount()
+    const spec = String(args.pages ?? '').trim()
+
+    const parseIndices = (): number[] => {
+      if (!spec) return doc.getPageIndices()
+      const out: number[] = []
+      for (const part of spec.split(',')) {
+        const range = part.trim().match(/^(\d+)\s*-\s*(\d+)$/)
+        if (range) {
+          const start = Math.max(1, Number(range[1]))
+          const end = Math.min(total, Number(range[2]))
+          for (let p = start; p <= end; p += 1) out.push(p - 1)
+        } else {
+          const n = Number(part.trim())
+          if (Number.isFinite(n) && n >= 1 && n <= total) out.push(n - 1)
+        }
+      }
+      return [...new Set(out)].sort((a, b) => a - b)
+    }
+
+    const indices = parseIndices()
+    if (!indices.length) return `That PDF has ${total} page(s). Use pages like "1,3-5".`
+
+    if (!spec) {
+      // Split every page into its own file.
+      for (const index of indices) {
+        if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+        const single = await PDFDocument.create()
+        const [page] = await single.copyPages(doc, [index])
+        single.addPage(page)
+        const bytes = await single.save()
+        const file = await binaryFile(`${base}-page-${index + 1}.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
+        ctx.files.push(file)
+      }
+      return `Split ${att.name} into ${indices.length} page file(s).`
+    }
+
+    const extracted = await PDFDocument.create()
+    const pages = await extracted.copyPages(doc, indices)
+    for (const page of pages) extracted.addPage(page)
+    const bytes = await extracted.save()
+    const file = await binaryFile(`${base}-pages.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
+    ctx.files.push(file)
+    return `Created ${file.name} with ${indices.length} page(s) from ${att.name}.`
   }
 
   const text = attachment.text ?? ''
