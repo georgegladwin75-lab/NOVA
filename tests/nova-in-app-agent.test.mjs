@@ -860,4 +860,130 @@ function toolRound(calls) {
   assert.equal(task.result.reply, 'ok')
 }
 
+// file-read reads a DOCX on the phone.
+{
+  const { Document, Packer, Paragraph, TextRun } = await import('docx')
+  const doc = new Document({ sections: [{ children: [new Paragraph({ children: [new TextRun('Nova DOCX text')] })] }] })
+  const buf = await Packer.toBuffer(doc)
+  const dataUrl = `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${Buffer.from(buf).toString('base64')}`
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read docx' }], attachment: { name: 'doc.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataUrl } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('Nova DOCX text') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+}
+
+// file-read reads an XLSX on the phone.
+{
+  const XLSX = await import('xlsx')
+  const wb = XLSX.utils.book_new()
+  const ws = XLSX.utils.aoa_to_sheet([['Name', 'City'], ['Anu', 'Kochi']])
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
+  const dataUrl = `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${Buffer.from(buf).toString('base64')}`
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read xlsx' }], attachment: { name: 'book.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', dataUrl } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('Anu') && output.includes('Kochi') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+}
+
+// file-read reads a PPTX on the phone.
+{
+  const pptxgen = (await import('pptxgenjs')).default
+  const pptx = new pptxgen()
+  const slide = pptx.addSlide()
+  slide.addText('Nova PPTX text', { x: 1, y: 1, w: 5, h: 1 })
+  const buf = await pptx.write({ outputType: 'nodebuffer' })
+  const dataUrl = `data:application/vnd.openxmlformats-officedocument.presentationml.presentation;base64,${Buffer.from(buf).toString('base64')}`
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read pptx' }], attachment: { name: 'deck.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', dataUrl } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('Nova PPTX text') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+}
+
+// file-edit saves edited text back as DOCX.
+{
+  const { Document, Packer, Paragraph, TextRun } = await import('docx')
+  const doc = new Document({ sections: [{ children: [new Paragraph({ children: [new TextRun('hello world')] })] }] })
+  const buf = await Packer.toBuffer(doc)
+  const dataUrl = `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${Buffer.from(buf).toString('base64')}`
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'edit docx' }], attachment: { name: 'doc.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataUrl, text: 'hello world' } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-edit', find: 'world', replace: 'NOVA' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('doc-edited.docx') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+  assert.equal(task.result.files.length, 1)
+  assert.equal(task.result.files[0].name, 'doc-edited.docx')
+}
+
 console.log('NOVA in-app agent tests passed.')
