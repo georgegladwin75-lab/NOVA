@@ -19,6 +19,7 @@ import {
 } from './inAppFiles.ts'
 import { PDFDocument } from 'pdf-lib'
 import * as QRCode from 'qrcode'
+import * as pdfjsLib from 'pdfjs-dist'
 
 export type ChatTaskStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 
@@ -99,7 +100,9 @@ const SYSTEM_PROMPT = [
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'When the user asks to message, email or text someone, call draft_message with send_now=true so it goes out at once; use send_now=false only when you are proposing a message they did not ask you to send.',
   'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for; set run_now=true when they clearly asked for it.',
-      'Use process_attachment for file work on the file they attached on this phone: compress, convert or resize an image, merge PDFs, split PDFs, crop or rotate an image, generate QR codes, format JSON, CSV to JSON or JSON to CSV. The finished file is returned in the chat. For video editing or trimming, audio trimming, editing PDF content, unit conversion and social-media image sizes, NOVA cannot do them on the phone yet and will say so and suggest an app instead.',
+      'Use process_attachment for file work on the file they attached on this phone: compress, convert or resize an image, merge PDFs, split PDFs, crop or rotate an image, generate QR codes, format JSON, CSV to JSON or JSON to CSV, read a PDF or text file, find and replace text in a file. The finished file is returned in the chat. For video editing or trimming, audio trimming, editing PDF content and social-media image sizes, NOVA cannot do them on the phone yet and will say so and suggest an app instead.',
+  'Use calculate for math, convert_units for unit conversion, generate_password, hash_text, uuid_generate, random_number, text_stats, get_weather, create_* tools to make new files, and file-read/file-edit kinds to work on attached text or PDF files.',
+  'Plan multi-step tasks, run independent tools together, verify each result, and if a tool fails try a sensible alternative or explain the next step. Never leave the user without a clear next action.',
   'Never claim you did something you did not do through a tool.',
 ].join(' ')
 
@@ -536,6 +539,30 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 
   if (kind === 'file-read' || kind === 'read-file' || kind === 'read') {
     if (attachment.text) return attachment.text.slice(0, 8000)
+    if (attachment.dataUrl && attachment.mime === 'application/pdf') {
+      try {
+        if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+          try {
+            const workerModule = await import('pdfjs-dist/build/pdf.worker.mjs?url')
+            pdfjsLib.GlobalWorkerOptions.workerSrc = (workerModule as { default: string }).default
+          } catch {
+            // fall through; pdfjs may still run without an explicit worker in some environments
+          }
+        }
+        const base64 = attachment.dataUrl.split(',')[1] || ''
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+        const doc = await pdfjsLib.getDocument({ data: bytes }).promise
+        let text = ''
+        for (let i = 1; i <= doc.numPages; i += 1) {
+          const page = await doc.getPage(i)
+          const content = await page.getTextContent()
+          text += content.items.map((item: any) => item.str || '').join(' ') + '\n'
+        }
+        return text.trim().slice(0, 8000) || 'The PDF has no readable text.'
+      } catch (error) {
+        return `Could not read the PDF: ${error instanceof Error ? error.message : 'unknown error'}`
+      }
+    }
     if (attachment.dataUrl) return `${attachment.name} is a binary file (${attachment.mime}, ${attachment.size ?? 0} bytes). NOVA cannot read its contents on the phone yet.`
     return 'That file has no readable content on this phone.'
   }
