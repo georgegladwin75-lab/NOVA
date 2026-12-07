@@ -514,4 +514,93 @@ function toolRound(calls) {
   assert.match(task.result.files[0].url, /^(blob:|data:image\/png)/)
 }
 
+// Image crop and rotate run on the phone using the WebView canvas.
+{
+  const { createCanvas, Image } = await import('canvas')
+  global.Image = Image
+  global.document = {
+    createElement(tag) {
+      if (tag !== 'canvas') return {}
+      const c = createCanvas(1, 1)
+      c.toBlob = (cb, type, quality) => {
+        const buf = c.toBuffer(type === 'image/jpeg' ? 'image/jpeg' : 'image/png', { quality: typeof quality === 'number' ? quality : undefined })
+        cb(new Blob([buf], { type: type || 'image/png' }))
+      }
+      return c
+    },
+  }
+
+  const sourceCanvas = createCanvas(6, 4)
+  const sourceCtx = sourceCanvas.getContext('2d')
+  sourceCtx.fillStyle = '#ff0000'
+  sourceCtx.fillRect(0, 0, 6, 4)
+  const imageDataUrl = sourceCanvas.toDataURL('image/png')
+
+  // crop
+  {
+    const started = await localRoute(
+      '/api/agent',
+      {
+        messages: [{ role: 'user', content: 'ഈ ചിത്രം crop ചെയ്യൂ' }],
+        attachment: { name: 'photo.png', mime: 'image/png', dataUrl: imageDataUrl, size: 1000 },
+      },
+      {
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(init.body)
+          if (!body.messages.some((m) => m.role === 'tool')) {
+            const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'image-crop', x: 1, y: 1, width: 2, height: 2 }) } }
+            return sseResponse([
+              `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+              'data: [DONE]\n\n',
+            ])
+          }
+          const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+          return sseResponse([event(output.includes('cropped') && output.includes('2x2') ? 'Crop തയ്യാറായി.' : `MISSING: ${output.slice(0, 300)}`), 'data: [DONE]\n\n'])
+        },
+        keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+        now: () => 1000,
+      }
+    )
+
+    const task = await waitFor(started.json.taskId, 'completed')
+    assert.equal(task.result.reply, 'Crop തയ്യാറായി.')
+    assert.equal(task.result.files.length, 1)
+    assert.match(task.result.files[0].name, /cropped/)
+    assert.match(task.result.files[0].url, /^(blob:|data:image\/)/)
+  }
+
+  // rotate
+  {
+    const started = await localRoute(
+      '/api/agent',
+      {
+        messages: [{ role: 'user', content: 'ഈ ചിത്രം rotate ചെയ്യൂ' }],
+        attachment: { name: 'photo.png', mime: 'image/png', dataUrl: imageDataUrl, size: 1000 },
+      },
+      {
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(init.body)
+          if (!body.messages.some((m) => m.role === 'tool')) {
+            const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'image-rotate', degrees: 90 }) } }
+            return sseResponse([
+              `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+              'data: [DONE]\n\n',
+            ])
+          }
+          const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+          return sseResponse([event(output.includes('rotated') && output.includes('4x6') ? 'Rotate തയ്യാറായി.' : `MISSING: ${output.slice(0, 300)}`), 'data: [DONE]\n\n'])
+        },
+        keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+        now: () => 1000,
+      }
+    )
+
+    const task = await waitFor(started.json.taskId, 'completed')
+    assert.equal(task.result.reply, 'Rotate തയ്യാറായി.')
+    assert.equal(task.result.files.length, 1)
+    assert.match(task.result.files[0].name, /rotated/)
+    assert.match(task.result.files[0].url, /^(blob:|data:image\/)/)
+  }
+}
+
 console.log('NOVA in-app agent tests passed.')
