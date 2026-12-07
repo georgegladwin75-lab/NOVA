@@ -972,8 +972,7 @@ footer {
   margin: 0 0 5px;
   font-size: 19px;
 }
-.settings-heading p,
-.engine-status p {
+.settings-heading p {
   margin: 0;
   color: #aab6d0;
   font-size: 12px;
