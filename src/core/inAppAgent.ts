@@ -793,7 +793,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     let file
     if (docKind === 'docx') {
       const { Document, Packer, Paragraph } = await import('docx')
-      const doc = new Document({ sections: [{ children: out.split(/\r?\n/).filter((line) => line.trim()).map((line) => new Paragraph(line)) }] })
+      const doc = new Document({ sections: [{ children: out.split(/\r?\n/).map((line) => new Paragraph(line)) }] })
       const blob = typeof Packer.toBlob === 'function'
         ? await Packer.toBlob(doc)
         : new Blob([await Packer.toBuffer(doc) as any], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
@@ -811,7 +811,8 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       const pptxgen = (await import('pptxgenjs')).default
       const pptx = new pptxgen()
       const slide = pptx.addSlide()
-      slide.addText(out, { x: 0.5, y: 0.5, w: 9, h: 6 })
+      const lines = out.split(/\r?\n/)
+      slide.addText(lines.map((line, index) => ({ text: line, options: { breakLine: index < lines.length - 1 } })), { x: 0.5, y: 0.5, w: 9, h: 6 })
       const buf = await pptx.write({ outputType: 'arraybuffer' })
       file = await binaryFile(`${base}-edited.pptx`, new Blob([buf as any], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }))
     } else {
