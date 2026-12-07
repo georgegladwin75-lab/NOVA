@@ -2,7 +2,7 @@
 // Uses TF-IDF vectors and cosine similarity to surface memories that are
 // related to the query, not only exact word matches.
 
-export type SemanticVector = Map<string, number>
+export type SearchVector = Map<string, number>
 
 export function tokenizeMemory(text: string): string[] {
   return (text.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])
@@ -32,7 +32,7 @@ export function buildIdf(documents: string[][]): Map<string, number> {
   return idf
 }
 
-export function toVector(tokens: string[], idf: Map<string, number>): SemanticVector {
+export function toVector(tokens: string[], idf: Map<string, number>): SearchVector {
   const tf = termFrequency(tokens)
   const vector = new Map<string, number>()
   for (const [token, value] of tf) {
@@ -42,7 +42,7 @@ export function toVector(tokens: string[], idf: Map<string, number>): SemanticVe
   return vector
 }
 
-export function cosineSimilarity(a: SemanticVector, b: SemanticVector): number {
+export function cosineSimilarity(a: SearchVector, b: SearchVector): number {
   let dot = 0
   let magA = 0
   let magB = 0
