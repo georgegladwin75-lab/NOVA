@@ -1,5 +1,7 @@
 import { apiFetch } from './api'
 import { openExternalUrl } from './nativeShell'
+import { sendSmsNative, openWhatsAppNative } from './smsService'
+import { Capacitor } from '@capacitor/core'
 
 export type AgentCard = {
   type: 'text' | 'list' | 'steps' | 'chart' | 'stat'
@@ -50,6 +52,32 @@ export async function sendDraft(draft: AgentDraft): Promise<DraftResult> {
     if (payload.mode === 'sent') return { spoken: 'Sent.', text: 'Sent.' }
 
     if (typeof payload.url === 'string') {
+      const isWhatsapp = draft.kind === 'whatsapp'
+      const isSms = draft.kind === 'sms'
+      if (Capacitor.isNativePlatform() && isSms) {
+        try {
+          await sendSmsNative(draft.to, draft.body)
+          return { spoken: 'Sent the message.', text: 'Sent.' }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Could not send.'
+          // Fall back to the SMS app handoff.
+          await openExternalUrl(payload.url).catch(() => undefined)
+          return { spoken: `Could not send silently. ${message} Opening the messaging app instead.`, text: `Not sent: ${message}` }
+        }
+      }
+      if (Capacitor.isNativePlatform() && isWhatsapp) {
+        try {
+          await openWhatsAppNative(draft.to, draft.body)
+          return {
+            spoken: 'Opened WhatsApp with the message ready. Tap Send there to finish.',
+            text: 'Opened WhatsApp. Tap Send to finish.',
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Could not open WhatsApp.'
+          await openExternalUrl(payload.url).catch(() => undefined)
+          return { spoken: `Could not open WhatsApp. ${message}`, text: `Failed: ${message}` }
+        }
+      }
       await openExternalUrl(payload.url).catch(() => undefined)
       const note = typeof payload.note === 'string' && payload.note ? ` ${payload.note}` : ''
       return {
