@@ -984,6 +984,90 @@ function toolRound(calls) {
   assert.equal(task.result.reply, 'ok')
   assert.equal(task.result.files.length, 1)
   assert.equal(task.result.files[0].name, 'doc-edited.docx')
+  const savedDocxRes = await fetch(task.result.files[0].url)
+  const savedDocx = Buffer.from(await savedDocxRes.arrayBuffer())
+  const mammoth = await import('mammoth')
+  const extracted = await mammoth.extractRawText({ buffer: savedDocx })
+  assert.ok(extracted.value.includes('NOVA'))
+}
+
+// file-edit saves edited text back as XLSX.
+{
+  const XLSX = await import('xlsx')
+  const wb = XLSX.utils.book_new()
+  const ws = XLSX.utils.aoa_to_sheet([['hello', 'world']])
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
+  const dataUrl = `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${Buffer.from(buf).toString('base64')}`
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'edit xlsx' }], attachment: { name: 'book.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', dataUrl, text: 'hello,world' } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-edit', find: 'world', replace: 'NOVA' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('book-edited.xlsx') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+  assert.equal(task.result.files[0].name, 'book-edited.xlsx')
+  const savedXlsxRes = await fetch(task.result.files[0].url)
+  const savedXlsx = Buffer.from(await savedXlsxRes.arrayBuffer())
+  const wb2 = XLSX.read(savedXlsx, { type: 'buffer' })
+  const csv = XLSX.utils.sheet_to_csv(wb2.Sheets[wb2.SheetNames[0]])
+  assert.ok(csv.includes('NOVA'))
+}
+
+// file-edit saves edited text back as PPTX.
+{
+  const pptxgen = (await import('pptxgenjs')).default
+  const pptx = new pptxgen()
+  const slide = pptx.addSlide()
+  slide.addText('hello world', { x: 1, y: 1, w: 5, h: 1 })
+  const buf = await pptx.write({ outputType: 'nodebuffer' })
+  const dataUrl = `data:application/vnd.openxmlformats-officedocument.presentationml.presentation;base64,${Buffer.from(buf).toString('base64')}`
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'edit pptx' }], attachment: { name: 'deck.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', dataUrl, text: 'hello world' } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-edit', find: 'world', replace: 'NOVA' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('deck-edited.pptx') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+  assert.equal(task.result.files[0].name, 'deck-edited.pptx')
+  const JSZip = (await import('jszip')).default
+  const savedPptxRes = await fetch(task.result.files[0].url)
+  const savedPptx = Buffer.from(await savedPptxRes.arrayBuffer())
+  const zip = await JSZip.loadAsync(savedPptx)
+  const slideFiles = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+  let text = ''
+  for (const f of slideFiles) text += await zip.files[f].async('text')
+  assert.ok(text.includes('NOVA'))
 }
 
 console.log('NOVA in-app agent tests passed.')

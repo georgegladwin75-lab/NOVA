@@ -782,19 +782,23 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     const count = text.split(find).length - 1
     if (!count) return 'That text was not found in the file.'
     const out = text.split(find).join(replace)
-    const isDocx = attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name)
-    const isXlsx = attachment.mime.includes('spreadsheetml') || /\.xlsx$/i.test(attachment.name)
-    const isPptx = attachment.mime.includes('presentationml') || /\.pptx$/i.test(attachment.name)
+    const docKind = attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name)
+      ? 'docx'
+      : attachment.mime.includes('spreadsheetml') || /\.xlsx$/i.test(attachment.name)
+        ? 'xlsx'
+        : attachment.mime.includes('presentationml') || /\.pptx$/i.test(attachment.name)
+          ? 'pptx'
+          : null
 
     let file
-    if (isDocx) {
+    if (docKind === 'docx') {
       const { Document, Packer, Paragraph } = await import('docx')
       const doc = new Document({ sections: [{ children: out.split(/\r?\n/).filter((line) => line.trim()).map((line) => new Paragraph(line)) }] })
       const blob = typeof Packer.toBlob === 'function'
         ? await Packer.toBlob(doc)
         : new Blob([await Packer.toBuffer(doc) as any], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
       file = await binaryFile(`${base}-edited.docx`, blob)
-    } else if (isXlsx) {
+    } else if (docKind === 'xlsx') {
       const XLSX = await import('xlsx')
       const rows = out.split(/\r?\n/).map((line) => line.split(','))
       const ws = XLSX.utils.aoa_to_sheet(rows)
@@ -802,7 +806,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
       const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
       file = await binaryFile(`${base}-edited.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
-    } else if (isPptx) {
+    } else if (docKind === 'pptx') {
       const pptxgen = (await import('pptxgenjs')).default
       const pptx = new pptxgen()
       const slide = pptx.addSlide()
