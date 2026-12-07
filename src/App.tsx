@@ -75,7 +75,6 @@ type Message = {
   files?: AgentFile[]
   drafts?: AgentDraft[]
   actions?: AgentAction[]
-  toolTrace?: { name: string; args: Record<string, unknown>; output: string }[]
   taskId?: string
   claimReviews?: ClaimReview[]
 }
@@ -1024,7 +1023,6 @@ window.speechSynthesis?.cancel?.()
         files: Array.isArray(data.files) && data.files.length ? data.files : undefined,
         drafts: Array.isArray(data.drafts) && data.drafts.length ? data.drafts : undefined,
         actions: Array.isArray(data.actions) && data.actions.length ? data.actions : undefined,
-        toolTrace: Array.isArray(data.toolTrace) && data.toolTrace.length ? data.toolTrace : undefined,
         taskId,
         claimReviews: Array.isArray(data.claimVerification?.results) && data.claimVerification.results.length
           ? data.claimVerification.results as ClaimReview[]
@@ -1652,13 +1650,6 @@ window.speechSynthesis?.cancel?.()
     <>
     {message.claimReviews?.length ? (
       <ClaimReviewPanel taskId={message.taskId} claims={message.claimReviews} />
-    ) : null}
-    {message.toolTrace?.length ? (
-      <div className="rx-tool-trace">
-        {message.toolTrace.map((trace, index) => (
-          <span key={index} className="rx-tool-chip">{trace.name.replace(/_/g, ' ')}</span>
-        ))}
-      </div>
     ) : null}
     <MessageExtras
       cards={message.cards}
