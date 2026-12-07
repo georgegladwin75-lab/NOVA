@@ -1103,17 +1103,6 @@ window.speechSynthesis?.cancel?.()
         }
       }
 
-      // NOVA opens the exact Jellykit tool herself instead of leaving the user a link to find.
-      const jellykitLink = assistantMessage.cards
-        ?.flatMap(card => card.links || [])
-        .find(link => /jellykit\.site/i.test(link.url))
-      if (currentRequest === requestId.current && jellykitLink) {
-        setAgentProgress(`Opening ${jellykitLink.title}...`)
-        logActivity('Opened Jellykit', jellykitLink.url)
-        refreshActivity()
-        await openExternalUrl(jellykitLink.url).catch(() => undefined)
-      }
-
       // A message the user clearly asked to send goes out now; anything NOVA
       // merely proposed is still read out and waits for a clear yes.
       if (currentRequest === requestId.current && assistantMessage.drafts?.length) {

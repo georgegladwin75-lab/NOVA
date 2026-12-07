@@ -99,8 +99,7 @@ const SYSTEM_PROMPT = [
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'When the user asks to message, email or text someone, call draft_message with send_now=true so it goes out at once; use send_now=false only when you are proposing a message they did not ask you to send.',
   'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for; set run_now=true when they clearly asked for it.',
-      'Use process_attachment for file work on the file they attached on this phone: compress, convert or resize an image, merge PDFs, format JSON, CSV to JSON or JSON to CSV. The finished file is returned in the chat.',
-  'Use jellykit only for file jobs you cannot do here (PDF editing, audio trim, video, QR codes): it opens that exact Jellykit tool in the phone browser by itself. Do not tell the user to open it manually.',
+      'Use process_attachment for file work on the file they attached on this phone: compress, convert or resize an image, merge PDFs, split PDFs, crop or rotate an image, generate QR codes, format JSON, CSV to JSON or JSON to CSV. The finished file is returned in the chat. For video editing or trimming, audio trimming, editing PDF content, unit conversion and social-media image sizes, NOVA cannot do them on the phone yet and will say so and suggest an app instead.',
   'Never claim you did something you did not do through a tool.',
 ].join(' ')
 
@@ -185,15 +184,9 @@ const TOOLS = [
   ),
   fn(
     'process_attachment',
-    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode.',
+    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode. Not available on the phone yet (NOVA will say so and suggest an app): video editing or trimming, audio trimming, editing PDF content, unit conversion, and social-media image sizes.',
     { kind: S, quality: N, format: S, width: N },
     ['kind']
-  ),
-  fn(
-    'jellykit',
-    'Open the exact Jellykit tool page in the phone browser for a file job NOVA cannot finish on the phone: PDF merge or split, PDF editing, audio trimming, QR codes, unit conversion, social image sizes. The app opens the page by itself. Pass the Jellykit tool slug (pdf-merge, pdf-split, image-compressor, json-formatter, qr-generator) or a category (images, pdf, data, developer, text, design, files, business, social, security, media, career).',
-    { tool: S },
-    ['tool']
   ),
   fn('create_text_file', 'Create a .txt, .md, .csv, .json or .html file.', { filename: S, content: S }, ['filename', 'content']),
   fn(
@@ -259,61 +252,6 @@ const TOOLS = [
     ['text']
   ),
 ]
-
-// The slugs people (and models) say do not always match Jellykit's own paths.
-const JELLYKIT_ALIASES: Record<string, string> = {
-  'merge-pdf': 'pdf-merge',
-  'combine-pdf': 'pdf-merge',
-  'split-pdf': 'pdf-split',
-  'compress-pdf': 'pdf-compress',
-  'edit-pdf': 'pdf-editor',
-  'unlock-pdf': 'pdf-unlock',
-  'image-compressor': 'image-compress',
-  'compress-image': 'image-compress',
-  'convert-image': 'image-convert',
-  'resize-image': 'image-resize',
-  'image-resizer': 'image-resize',
-  'crop-image': 'image-crop',
-  'jpg-to-pdf': 'images-to-pdf',
-  'qr-code': 'qr-generator',
-  'qr': 'qr-generator',
-  'csv-to-json': 'csv-studio',
-  'format-json': 'json-formatter',
-  'json-pretty': 'json-formatter',
-}
-
-const JELLYKIT_CATEGORIES = new Set([
-  'images',
-  'pdf',
-  'data',
-  'developer',
-  'text',
-  'design',
-  'files',
-  'business',
-  'social',
-  'security',
-  'media',
-  'career',
-])
-
-/** The Jellykit page for a job: a category, a tool slug, or the toolbox itself. */
-export function jellykitUrl(tool = '', url = ''): string {
-  const direct = String(url ?? '').trim()
-  if (/^https:\/\/([a-z0-9-]+\.)*jellykit\.site(\/|$)/i.test(direct)) return direct
-
-  const slug = String(tool ?? '')
-    .toLowerCase()
-    .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
-
-  if (!slug) return 'https://jellykit.site/'
-  if (JELLYKIT_CATEGORIES.has(slug)) return `https://jellykit.site/${slug}/`
-  const mapped = JELLYKIT_ALIASES[slug] || slug
-  return `https://jellykit.site/tools/${mapped}/`
-}
 
 /** The intent URL a draft opens when the user taps Send; nothing is sent by NOVA itself. */
 export function draftHandoff(draftId: string, approvalToken: string): { url: string; note: string } | null {
@@ -532,8 +470,31 @@ function imageQuality(kind: string, args: Record<string, unknown>): number {
   return 0.7
 }
 
+function unsupportedFileJobReply(kind: string): string | null {
+  const k = kind.toLowerCase().replace(/[_\s]+/g, '-')
+  if (k.includes('video')) {
+    return 'NOVA cannot edit or trim video on the phone yet. Use your phone’s video or gallery editor for that.'
+  }
+  if (k.includes('audio')) {
+    return 'NOVA cannot edit or trim audio on the phone yet. Use an audio editor app for that.'
+  }
+  if (k.includes('pdf') && !k.includes('merge') && !k.includes('split')) {
+    return 'NOVA cannot read or edit PDF content on the phone yet; it can merge or split PDFs. For editing, use a PDF editor app.'
+  }
+  if (k.includes('unit') || (k.includes('convert') && !k.includes('image') && !k.includes('pdf') && !k.includes('csv') && !k.includes('json') && !k.includes('base64') && !k.includes('url'))) {
+    return 'NOVA cannot convert units on the phone yet. Use a calculator or converter app.'
+  }
+  if (k.includes('social') || k.includes('instagram') || k.includes('facebook') || k.includes('twitter') || k.includes('linkedin') || k.includes('tiktok')) {
+    return 'NOVA cannot resize images to social-media sizes on the phone yet. Use image-resize with a width in pixels instead.'
+  }
+  return null
+}
+
 async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+  const unsupportedReply = unsupportedFileJobReply(kind)
+  if (unsupportedReply) return unsupportedReply
 
   if (kind === 'qr-generate') {
     const text = String(args.text ?? args.content ?? args.url ?? '').trim()
@@ -695,7 +656,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   const text = attachment.text ?? ''
   if (!text.trim()) {
     if (/pdf$/i.test(attachment.mime) || /\.pdf$/i.test(attachment.name)) {
-      return 'NOVA cannot read PDF contents on the phone yet. Use jellykit with pdf-merge or pdf-split, or attach a text file.'
+      return 'NOVA cannot read PDF contents on the phone yet. Attach a text, CSV or JSON file instead.'
     }
     return 'That file has no readable text on this phone. A text, CSV or JSON file works here.'
   }
@@ -782,7 +743,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     return `Created ${file.name}.`
   }
 
-  return 'Unsupported file job.'
+  return 'That file job is not supported on the phone yet. NOVA can: compress, convert, resize, crop and rotate images; merge or split PDFs; generate QR codes; format, convert and case-change text; and encode/decode text.'
 }
 
 async function runLocalTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
@@ -873,21 +834,6 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
 
   if (name === 'process_attachment') {
     return processAttachment(String(args.kind ?? ''), args, ctx)
-  }
-
-  if (name === 'jellykit') {
-    const tool = String(args.tool ?? '').trim()
-    const url = jellykitUrl(tool, String(args.url ?? ''))
-    const label = tool || 'the toolbox'
-
-    ctx.cards.push({
-      type: 'text',
-      title: 'Jellykit',
-      body: `Opened ${label} in the phone browser, ready for the file.`,
-      links: [{ title: `Open Jellykit — ${label}`, url }],
-    })
-
-    return `The app is opening ${url} in the phone browser now, with ${label} ready. Nothing was uploaded or converted here. Keep the reply to one short line telling the user what to pick there.`
   }
 
   if (name === 'create_text_file') {
