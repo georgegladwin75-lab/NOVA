@@ -60,7 +60,7 @@ import {
   updateMemorySettings,
   type MemoryItem,
 } from './core/memoryManager'
-import { rankMemoriesSemantic } from './core/memorySemantic'
+import { rankMemoriesRelated } from './core/memorySearch'
 import {
   getActivityLog,
   logActivity,
@@ -2332,7 +2332,7 @@ window.speechSynthesis?.cancel?.()
           <p>No saved memories yet.</p>
         ) : (
           (memorySearch.trim()
-            ? rankMemoriesSemantic(memories, memorySearch.trim(), memories.length)
+            ? rankMemoriesRelated(memories, memorySearch.trim(), memories.length)
             : memories
           ).map(memory => (
             <div className="activity-item" key={memory.id}>
