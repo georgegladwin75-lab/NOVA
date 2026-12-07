@@ -445,4 +445,73 @@ function toolRound(calls) {
   assert.match(task.result.files[0].url, /^(blob:|data:application\/json)/)
 }
 
+// A two-page PDF is split into one file per page on the phone.
+{
+  const { PDFDocument } = await import('pdf-lib')
+  const pdfDoc = await PDFDocument.create()
+  pdfDoc.addPage()
+  pdfDoc.addPage()
+  const pdfBytes = await pdfDoc.save()
+  const pdfDataUrl = `data:application/pdf;base64,${Buffer.from(pdfBytes).toString('base64')}`
+
+  const started = await localRoute(
+    '/api/agent',
+    {
+      messages: [{ role: 'user', content: 'ഈ PDF പേജുകൾ വേർത്തെടുക്കൂ' }],
+      attachment: { name: 'doc.pdf', mime: 'application/pdf', dataUrl: pdfDataUrl },
+    },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'pdf-split' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('Split') ? 'PDF വേർത്തെടുത്തു.' : `MISSING: ${output.slice(0, 300)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'PDF വേർത്തെടുത്തു.')
+  assert.equal(task.result.files.length, 2)
+  assert.deepEqual(task.result.files.map((f) => f.name), ['doc-page-1.pdf', 'doc-page-2.pdf'])
+}
+
+// A QR code is generated on the phone without any attachment.
+{
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'ഈ ലിങ്കിന് QR ഉണ്ടാക്കൂ' }] },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'qr-generate', text: 'https://example.com' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('qr-code.png') ? 'QR തയ്യാറായി.' : `MISSING: ${output.slice(0, 300)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'QR തയ്യാറായി.')
+  assert.equal(task.result.files.length, 1)
+  assert.equal(task.result.files[0].name, 'qr-code.png')
+  assert.match(task.result.files[0].url, /^(blob:|data:image\/png)/)
+}
+
 console.log('NOVA in-app agent tests passed.')

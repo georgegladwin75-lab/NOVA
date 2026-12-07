@@ -483,6 +483,10 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
   return bytes
 }
 
+function pdfAttachments(list: Attachment[]): Attachment[] {
+  return list.filter((a) => /pdf/i.test(a.mime) || /\.pdf$/i.test(a.name))
+}
+
 async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
@@ -587,7 +591,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   }
 
   if (kind === 'pdf-merge') {
-    const pdfs = list.filter((a) => /pdf/i.test(a.mime) || /\.pdf$/i.test(a.name))
+    const pdfs = pdfAttachments(list)
     if (pdfs.length < 1) return 'PDF merge needs at least one PDF attachment.'
     if (pdfs.some((a) => !a.dataUrl)) {
       return 'A PDF attachment has no readable data on this phone. Attach the PDF again.'
@@ -611,7 +615,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   }
 
   if (kind === 'pdf-split') {
-    const pdfs = list.filter((a) => /pdf/i.test(a.mime) || /\.pdf$/i.test(a.name))
+    const pdfs = pdfAttachments(list)
     if (pdfs.length < 1) return 'PDF split needs a PDF attachment.'
     const att = pdfs[0]
     if (!att.dataUrl) return 'That PDF has no readable data on this phone.'
