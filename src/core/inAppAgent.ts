@@ -578,7 +578,8 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       try {
         const mammoth = await import('mammoth')
         const bytes = dataUrlToBytes(attachment.dataUrl)
-        const result = await mammoth.extractRawText({ arrayBuffer: bytes.buffer as ArrayBuffer })
+        const options = typeof Buffer !== 'undefined' ? { buffer: Buffer.from(bytes) } : { arrayBuffer: bytes.buffer as ArrayBuffer }
+        const result = await mammoth.extractRawText(options as any)
         return (result.value || '').trim().slice(0, 8000) || 'The document has no readable text.'
       } catch (error) {
         return `Could not read the document: ${error instanceof Error ? error.message : 'unknown error'}`
@@ -781,8 +782,38 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     const count = text.split(find).length - 1
     if (!count) return 'That text was not found in the file.'
     const out = text.split(find).join(replace)
-    const ext = attachment.name.match(/\.[a-z0-9]{1,8}$/i)?.[0] || '.txt'
-    const file = await textFile(`${base}-edited${ext}`, out)
+    const isDocx = attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name)
+    const isXlsx = attachment.mime.includes('spreadsheetml') || /\.xlsx$/i.test(attachment.name)
+    const isPptx = attachment.mime.includes('presentationml') || /\.pptx$/i.test(attachment.name)
+
+    let file
+    if (isDocx) {
+      const { Document, Packer, Paragraph } = await import('docx')
+      const doc = new Document({ sections: [{ children: out.split(/\r?\n/).filter((line) => line.trim()).map((line) => new Paragraph(line)) }] })
+      const blob = typeof Packer.toBlob === 'function'
+        ? await Packer.toBlob(doc)
+        : new Blob([await Packer.toBuffer(doc) as any], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
+      file = await binaryFile(`${base}-edited.docx`, blob)
+    } else if (isXlsx) {
+      const XLSX = await import('xlsx')
+      const rows = out.split(/\r?\n/).map((line) => line.split(','))
+      const ws = XLSX.utils.aoa_to_sheet(rows)
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
+      const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
+      file = await binaryFile(`${base}-edited.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+    } else if (isPptx) {
+      const pptxgen = (await import('pptxgenjs')).default
+      const pptx = new pptxgen()
+      const slide = pptx.addSlide()
+      slide.addText(out, { x: 0.5, y: 0.5, w: 9, h: 6 })
+      const buf = await pptx.write({ outputType: 'arraybuffer' })
+      file = await binaryFile(`${base}-edited.pptx`, new Blob([buf as any], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }))
+    } else {
+      const ext = attachment.name.match(/\.[a-z0-9]{1,8}$/i)?.[0] || '.txt'
+      file = await textFile(`${base}-edited${ext}`, out)
+    }
+
     ctx.files.push(file)
     return `Created ${file.name} with ${count} replacement(s).`
   }
