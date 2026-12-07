@@ -800,10 +800,11 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       file = await binaryFile(`${base}-edited.docx`, blob)
     } else if (docKind === 'xlsx') {
       const XLSX = await import('xlsx')
-      const rows = out.split(/\r?\n/).map((line) => line.split(','))
-      const ws = XLSX.utils.aoa_to_sheet(rows)
-      const wb = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
+      const wb = XLSX.read(out, { type: 'string' })
+      if (!wb.SheetNames.length) {
+        const ws = XLSX.utils.aoa_to_sheet(out.split(/\r?\n/).map((line) => line.split(',')))
+        XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
+      }
       const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
       file = await binaryFile(`${base}-edited.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
     } else if (docKind === 'pptx') {

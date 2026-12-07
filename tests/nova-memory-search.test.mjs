@@ -28,7 +28,7 @@ try {
   assert.equal(ranked[0].id, 'c')
   assert.ok(ranked.length <= 2)
 
-  assert.deepEqual(rankMemoriesRelated(memories, '', 2).map(item => item.id), memories.slice(0, 2).map(item => item.id))
+  assert.deepEqual(rankMemoriesRelated(memories, '', 2).map(item => item.id), ['d', 'c'])
   assert.equal(rankMemoriesRelated(memories, 'hiking', 100).length, 1)
   assert.deepEqual(rankMemoriesRelated(memories, 'hiking', 0), [])
   assert.deepEqual(rankMemoriesRelated([], 'anything', 5), [])

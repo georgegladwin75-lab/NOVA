@@ -66,7 +66,12 @@ export function rankMemoriesRelated<T extends { content: string }>(
   const boundedLimit = Math.min(50, Math.floor(limit))
   const queryTokens = tokenizeMemory(query)
   if (queryTokens.length === 0) {
-    return items.slice(0, boundedLimit)
+    return [...items]
+      .sort((a: any, b: any) =>
+        Number(b?.pinned) - Number(a?.pinned) ||
+        Number(b?.importance === 'important') - Number(a?.importance === 'important') ||
+        (b?.createdAt || 0) - (a?.createdAt || 0))
+      .slice(0, boundedLimit)
   }
   const docs = items.map((item) => tokenizeMemory(item.content))
   const idf = buildIdf([...docs, queryTokens])
