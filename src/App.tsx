@@ -318,7 +318,9 @@ export default function App() {
               await sendMessage(command)
               // Speak the reply but allow barge-in.
               const speaking = speakText('Done')
+              let bargeActive = true
               const barge = listenOnce().then((text) => {
+                if (!bargeActive) return null
                 stopSpeaking()
                 return text
               })
@@ -326,6 +328,7 @@ export default function App() {
                 speaking.then(() => null),
                 barge,
               ])
+              bargeActive = false
               if (result) {
                 const lowerBarge = String(result).toLowerCase()
                 if (lowerBarge.includes('hey nova')) {
