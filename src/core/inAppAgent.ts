@@ -548,7 +548,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 
   const base = fileBase(attachment.name)
 
-  if (kind === 'file-read' || kind === 'read-file' || kind === 'read') {
+  if (kind === 'file-read') {
     if (attachment.text) return attachment.text.slice(0, 8000)
     if (attachment.dataUrl && attachment.mime === 'application/pdf') {
       try {
@@ -727,7 +727,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   ctx.task.progress.push({ message: `Processing ${attachment.name} on this phone...` })
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
-  if (kind === 'file-edit' || kind === 'text-replace' || kind === 'replace' || kind === 'edit') {
+  if (kind === 'file-edit') {
     const find = String(args.find ?? args.search ?? args.old ?? '')
     const replace = String(args.replace ?? args.replacement ?? args.new ?? '')
     if (!find) return 'Editing needs "find" text to replace.'
@@ -822,6 +822,144 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   return 'That file job is not supported on the phone yet. NOVA can: compress, convert, resize, crop and rotate images; merge or split PDFs; generate QR codes; format, convert and case-change text; and encode/decode text.'
 }
 
+function safeEvaluate(expression: string): number {
+  const tokens = tokenizeMath(expression)
+  let pos = 0
+  const peek = () => tokens[pos]
+  const next = () => tokens[pos++]
+
+  function parseExpression(): number {
+    let value = parseTerm()
+    while (peek()?.type === 'op' && (peek().value === '+' || peek().value === '-')) {
+      const op = next().value
+      const rhs = parseTerm()
+      value = op === '+' ? value + rhs : value - rhs
+    }
+    return value
+  }
+
+  function parseTerm(): number {
+    let value = parsePower()
+    while (peek()?.type === 'op' && (peek().value === '*' || peek().value === '/' || peek().value === '%')) {
+      const op = next().value
+      const rhs = parsePower()
+      if (op === '*') value *= rhs
+      else if (op === '/') value /= rhs
+      else value %= rhs
+    }
+    return value
+  }
+
+  function parsePower(): number {
+    const base = parseUnary()
+    if (peek()?.type === 'op' && peek().value === '^') {
+      next()
+      const exponent = parsePower()
+      return Math.pow(base, exponent)
+    }
+    return base
+  }
+
+  function parseUnary(): number {
+    if (peek()?.type === 'op' && (peek().value === '-' || peek().value === '+')) {
+      const op = next().value
+      const value = parseUnary()
+      return op === '-' ? -value : value
+    }
+    return parsePrimary()
+  }
+
+  function parsePrimary(): number {
+    const token = peek()
+    if (!token) throw new Error('Unexpected end of expression')
+    if (token.type === 'number') {
+      next()
+      return token.value as number
+    }
+    if (token.type === 'paren' && token.value === '(') {
+      next()
+      const value = parseExpression()
+      if (peek()?.type !== 'paren' || peek().value !== ')') throw new Error('Missing closing parenthesis')
+      next()
+      return value
+    }
+    if (token.type === 'ident') {
+      const name = token.value as string
+      next()
+      const constants: Record<string, number> = { pi: Math.PI, e: Math.E }
+      if (name in constants && !(peek()?.type === 'paren' && peek().value === '(')) return constants[name]
+      if (peek()?.type === 'paren' && peek().value === '(') {
+        next()
+        const args: number[] = []
+        if (!(peek()?.type === 'paren' && peek().value === ')')) {
+          args.push(parseExpression())
+          while (peek()?.type === 'comma') {
+            next()
+            args.push(parseExpression())
+          }
+        }
+        if (peek()?.type !== 'paren' || peek().value !== ')') throw new Error('Missing closing parenthesis')
+        next()
+        const functions: Record<string, (...values: number[]) => number> = {
+          sqrt: (x) => Math.sqrt(x),
+          sin: (x) => Math.sin(x),
+          cos: (x) => Math.cos(x),
+          tan: (x) => Math.tan(x),
+          log: (x) => Math.log(x),
+          abs: (x) => Math.abs(x),
+          round: (x) => Math.round(x),
+          floor: (x) => Math.floor(x),
+          ceil: (x) => Math.ceil(x),
+          min: (...values) => Math.min(...values),
+          max: (...values) => Math.max(...values),
+          pow: (a, b) => Math.pow(a, b),
+        }
+        const fn = functions[name.toLowerCase()]
+        if (!fn) throw new Error(`Unknown function: ${name}`)
+        return fn(...args)
+      }
+      throw new Error(`Unknown identifier: ${name}`)
+    }
+    throw new Error(`Unexpected token: ${JSON.stringify(token)}`)
+  }
+
+  const result = parseExpression()
+  if (pos !== tokens.length) throw new Error('Unexpected trailing tokens')
+  return result
+}
+
+type MathToken = { type: 'number' | 'ident' | 'op' | 'paren' | 'comma'; value: string | number }
+
+function tokenizeMath(expression: string): MathToken[] {
+  const tokens: MathToken[] = []
+  let i = 0
+  while (i < expression.length) {
+    const ch = expression[i]
+    if (/\s/.test(ch)) { i += 1; continue }
+    if (/[0-9.]/.test(ch)) {
+      let j = i
+      while (j < expression.length && /[0-9.]/.test(expression[j])) j += 1
+      const raw = expression.slice(i, j)
+      if (!/^\d*\.?\d+$/.test(raw)) throw new Error('Invalid number')
+      tokens.push({ type: 'number', value: Number(raw) })
+      i = j
+      continue
+    }
+    if (/[a-zA-Z_]/.test(ch)) {
+      let j = i
+      while (j < expression.length && /[a-zA-Z0-9_]/.test(expression[j])) j += 1
+      tokens.push({ type: 'ident', value: expression.slice(i, j) })
+      i = j
+      continue
+    }
+    if ('+-*/%^'.includes(ch)) { tokens.push({ type: 'op', value: ch }); i += 1; continue }
+    if (ch === '(' || ch === ')') { tokens.push({ type: 'paren', value: ch }); i += 1; continue }
+    if (ch === ',') { tokens.push({ type: 'comma', value: ',' }); i += 1; continue }
+    throw new Error(`Unsupported character: ${ch}`)
+  }
+  return tokens
+}
+
 async function runLocalTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   if (name === 'get_datetime') return localNow()
@@ -829,10 +967,8 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
   if (name === 'calculate') {
     const expression = String(args.expression ?? '').trim()
     if (!expression) return 'A calculation needs an expression.'
-    if (!/^[\d\s+\-*/().,%^a-zA-Z_]+$/.test(expression)) return 'That expression contains unsupported characters.'
     try {
-      const fn = new Function(`return (${expression})`)
-      const result = fn()
+      const result = safeEvaluate(expression)
       if (typeof result !== 'number' || !Number.isFinite(result)) return 'That did not evaluate to a number.'
       return `${expression} = ${result}`
     } catch (error) {
