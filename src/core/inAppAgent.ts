@@ -20,6 +20,12 @@ import {
 import { PDFDocument } from 'pdf-lib'
 import * as QRCode from 'qrcode'
 
+declare global {
+  interface Uint8Array {
+    toHex(): string
+  }
+}
+
 if (typeof Uint8Array.prototype.toHex !== 'function') {
   Uint8Array.prototype.toHex = function toHex() {
     return Array.from(this, (byte) => byte.toString(16).padStart(2, '0')).join('')
