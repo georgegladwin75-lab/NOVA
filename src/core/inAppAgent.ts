@@ -487,6 +487,51 @@ function pdfAttachments(list: Attachment[]): Attachment[] {
   return list.filter((a) => /pdf/i.test(a.mime) || /\.pdf$/i.test(a.name))
 }
 
+function fileBase(name: string): string {
+  return name.replace(/\.[a-z0-9]{1,5}$/i, '') || 'nova-file'
+}
+
+function imageGeometry(kind: string, image: { naturalWidth: number; naturalHeight: number }, args: Record<string, unknown>) {
+  const iw = image.naturalWidth
+  const ih = image.naturalHeight
+  let width = iw
+  let height = ih
+  let sx = 0
+  let sy = 0
+  let sw = iw
+  let sh = ih
+  let rotation = 0
+
+  if (kind === 'image-resize') {
+    const scale = Math.min(1, Math.max(0.05, Number(args.width) > 0 ? Number(args.width) / iw : 1))
+    width = Math.max(1, Math.round(iw * scale))
+    height = Math.max(1, Math.round(ih * scale))
+  } else if (kind === 'image-crop') {
+    sx = Math.max(0, Math.min(iw - 1, Number(args.x) || 0))
+    sy = Math.max(0, Math.min(ih - 1, Number(args.y) || 0))
+    sw = Math.max(1, Math.min(iw - sx, Number(args.width) > 0 ? Number(args.width) : iw - sx))
+    sh = Math.max(1, Math.min(ih - sy, Number(args.height) > 0 ? Number(args.height) : ih - sy))
+    width = sw
+    height = sh
+  } else if (kind === 'image-rotate') {
+    rotation = (Number(args.degrees) || 0) * (Math.PI / 180)
+    const cos = Math.abs(Math.cos(rotation))
+    const sin = Math.abs(Math.sin(rotation))
+    width = Math.max(1, Math.round(iw * cos + ih * sin))
+    height = Math.max(1, Math.round(iw * sin + ih * cos))
+  }
+
+  return { width, height, sx, sy, sw, sh, rotation }
+}
+
+function imageQuality(kind: string, args: Record<string, unknown>): number {
+  if (kind === 'image-compress' && Number(args.quality) > 0 && Number(args.quality) <= 1) {
+    return Number(args.quality)
+  }
+  if (kind === 'image-resize') return 0.92
+  return 0.7
+}
+
 async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
@@ -508,7 +553,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     ? (list.find(a => a.name === requested) || list[0])
     : list[0]
 
-  const base = attachment.name.replace(/\.[a-z0-9]{1,5}$/i, '') || 'nova-file'
+  const base = fileBase(attachment.name)
 
   if (kind.startsWith('image-')) {
     if (!attachment.dataUrl || !attachment.mime.startsWith('image/')) {
@@ -519,39 +564,12 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
     const image = await loadImage(attachment.dataUrl)
     if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
-    let width = image.naturalWidth
-    let height = image.naturalHeight
-    let sx = 0
-    let sy = 0
-    let sw = image.naturalWidth
-    let sh = image.naturalHeight
-    let rotation = 0
-
-    if (kind === 'image-resize') {
-      const scale = Math.min(1, Math.max(0.05, Number(args.width) > 0 ? Number(args.width) / image.naturalWidth : 1))
-      width = Math.max(1, Math.round(image.naturalWidth * scale))
-      height = Math.max(1, Math.round(image.naturalHeight * scale))
-    } else if (kind === 'image-crop') {
-      sx = Math.max(0, Math.min(image.naturalWidth - 1, Number(args.x) || 0))
-      sy = Math.max(0, Math.min(image.naturalHeight - 1, Number(args.y) || 0))
-      sw = Math.max(1, Math.min(image.naturalWidth - sx, Number(args.width) > 0 ? Number(args.width) : image.naturalWidth - sx))
-      sh = Math.max(1, Math.min(image.naturalHeight - sy, Number(args.height) > 0 ? Number(args.height) : image.naturalHeight - sy))
-      width = sw
-      height = sh
-    } else if (kind === 'image-rotate') {
-      rotation = (Number(args.degrees) || 0) * (Math.PI / 180)
-      const cos = Math.abs(Math.cos(rotation))
-      const sin = Math.abs(Math.sin(rotation))
-      width = Math.max(1, Math.round(image.naturalWidth * cos + image.naturalHeight * sin))
-      height = Math.max(1, Math.round(image.naturalWidth * sin + image.naturalHeight * cos))
-    }
+    const { width, height, sx, sy, sw, sh, rotation } = imageGeometry(kind, image, args)
 
     const format = kind === 'image-convert'
       ? (['png', 'jpeg', 'webp'].includes(String(args.format)) ? String(args.format) : 'jpeg')
       : (attachment.mime.split('/')[1] === 'png' ? 'png' : 'jpeg')
-    const quality = kind === 'image-compress' && Number(args.quality) > 0 && Number(args.quality) <= 1
-      ? Number(args.quality)
-      : 0.7
+    const quality = imageQuality(kind, args)
 
     const canvas = document.createElement('canvas')
     canvas.width = width
@@ -573,16 +591,18 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     }
 
     const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, `image/${format}`, kind === 'image-resize' ? 0.92 : quality)
+      canvas.toBlob(resolve, `image/${format}`, quality)
     })
     if (!blob) return 'The image could not be written.'
 
     const extension = format === 'jpeg' ? 'jpg' : format
-    const suffix = kind === 'image-compress' ? 'compressed'
-      : kind === 'image-resize' ? `${width}px`
-      : kind === 'image-crop' ? 'cropped'
-      : kind === 'image-rotate' ? 'rotated'
-      : extension
+    const suffixByKind: Record<string, string> = {
+      'image-compress': 'compressed',
+      'image-resize': `${width}px`,
+      'image-crop': 'cropped',
+      'image-rotate': 'rotated',
+    }
+    const suffix = suffixByKind[kind] ?? extension
     const file = await binaryFile(`${base}-${suffix}.${extension}`, blob)
     ctx.files.push(file)
 
@@ -619,7 +639,8 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     if (pdfs.length < 1) return 'PDF split needs a PDF attachment.'
     const att = pdfs[0]
     if (!att.dataUrl) return 'That PDF has no readable data on this phone.'
-    const base = att.name.replace(/\.[a-z0-9]{1,5}$/i, '') || 'nova-file'
+        const base = fileBase(att.name)
+
 
     ctx.task.progress.push({ message: `Splitting ${att.name} on this phone...` })
     if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
