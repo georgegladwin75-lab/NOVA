@@ -14,6 +14,7 @@ import {
   type Verdict,
 } from './services/agentActions'
 import { runPhoneAction } from './services/deviceActions'
+import { scheduleReminder, cancelReminder } from './services/schedulerService'
 import { openExternalUrl } from './services/nativeShell'
 import MessageExtras from './components/MessageExtras'
 import { ClaimReviewPanel, ReviewedKnowledgePanel, type ClaimReview } from './components/ClaimReviewPanel'
@@ -172,6 +173,12 @@ export default function App() {
   )
   const [showActivity, setShowActivity] = useState(false)
   const [showMemory, setShowMemory] = useState(false)
+  const [showReminders, setShowReminders] = useState(false)
+  const [reminderText, setReminderText] = useState('')
+  const [reminderTime, setReminderTime] = useState('')
+  const [reminders, setReminders] = useState<Array<{ id: number; text: string; when: number }>>(() => {
+    try { return JSON.parse(localStorage.getItem('nova-reminders') || '[]') } catch { return [] }
+  })
   const [showKnowledge, setShowKnowledge] = useState(false)
   const [showDraftHistory, setShowDraftHistory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
@@ -437,6 +444,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('nova-chat-mode', chatMode)
   }, [chatMode])
+
+  useEffect(() => {
+    localStorage.setItem('nova-reminders', JSON.stringify(reminders))
+  }, [reminders])
 
   useEffect(() => {
     // If the server is unavailable but a phone model is loaded, prefer usable offline chat.
@@ -1569,6 +1580,7 @@ window.speechSynthesis?.cancel?.()
       if (showMenu) { setShowMenu(false); return true }
       if (showActivity) { setShowActivity(false); return true }
       if (showMemory) { setShowMemory(false); return true }
+      if (showReminders) { setShowReminders(false); return true }
       if (showPermissions) { setShowPermissions(false); return true }
       return false
     }
@@ -1590,6 +1602,7 @@ window.speechSynthesis?.cancel?.()
     showMenu,
     showActivity,
     showMemory,
+    showReminders,
     showPermissions,
   ])
 
@@ -1665,6 +1678,9 @@ window.speechSynthesis?.cancel?.()
             setShowMenu(false)
           }}>
             Memory ({memories.length})
+          </button>
+          <button onClick={() => { setShowReminders(true); setShowMenu(false) }}>
+            Reminders
           </button>
           <button onClick={() => { setShowKnowledge(true); setShowMenu(false) }}>
             Reviewed Knowledge
@@ -2344,6 +2360,49 @@ window.speechSynthesis?.cancel?.()
                   </button>
                 </>
               )}
+            </div>
+          ))
+        )}
+      </section>
+
+      <section className="activity-panel" hidden={!showReminders}>
+        <div className="chat-heading">
+          <h3>Reminders ({reminders.length})</h3>
+          <button className="panel-close" onClick={() => setShowReminders(false)}>×</button>
+        </div>
+        <div className="activity-item">
+          <label htmlFor="nova-reminder-text">Reminder text</label>
+          <input id="nova-reminder-text" value={reminderText} onChange={event => setReminderText(event.target.value)} placeholder="Drink water" />
+          <label htmlFor="nova-reminder-time">When</label>
+          <input id="nova-reminder-time" type="datetime-local" value={reminderTime} onChange={event => setReminderTime(event.target.value)} />
+          <button
+            className="clear-chat"
+            disabled={!reminderText.trim() || !reminderTime}
+            onClick={async () => {
+              const when = new Date(reminderTime).getTime()
+              if (!Number.isFinite(when) || when <= Date.now()) return
+              const id = Date.now()
+              const next = [...reminders, { id, text: reminderText.trim(), when }]
+              setReminders(next)
+              await scheduleReminder(id, when, 'NOVA reminder', reminderText.trim()).catch(() => undefined)
+              setReminderText('')
+              setReminderTime('')
+            }}
+          >
+            Schedule
+          </button>
+        </div>
+        {reminders.length === 0 ? (
+          <p>No reminders yet.</p>
+        ) : (
+          reminders.map(reminder => (
+            <div className="activity-item" key={reminder.id}>
+              <span>{reminder.text}</span>
+              <small>{new Date(reminder.when).toLocaleString()}</small>
+              <button className="clear-chat" onClick={async () => {
+                setReminders(current => current.filter(item => item.id !== reminder.id))
+                await cancelReminder(reminder.id).catch(() => undefined)
+              }}>Delete</button>
             </div>
           ))
         )}

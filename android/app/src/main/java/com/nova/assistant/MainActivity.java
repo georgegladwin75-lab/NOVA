@@ -33,6 +33,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaPhoneServerPlugin.class);
         registerPlugin(NovaShellPlugin.class);
         registerPlugin(NovaSmsPlugin.class);
+        registerPlugin(NovaSchedulerPlugin.class);
         super.onCreate(savedInstanceState);
 
         applySystemBars();
