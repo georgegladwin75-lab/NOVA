@@ -370,16 +370,17 @@ function toolRound(calls) {
 
 // Jellykit handoff: a category, a tool slug, the toolbox, and no other host.
 {
-  assert.equal(jellykitUrl('merge pdf'), 'https://jellykit.site/tools/merge-pdf/')
+  assert.equal(jellykitUrl('merge pdf'), 'https://jellykit.site/tools/pdf-merge/')
+  assert.equal(jellykitUrl('merge-pdf'), 'https://jellykit.site/tools/pdf-merge/')
   assert.equal(jellykitUrl('pdf'), 'https://jellykit.site/pdf/')
   assert.equal(jellykitUrl('  '), 'https://jellykit.site/')
-  assert.equal(jellykitUrl('Image Compressor'), 'https://jellykit.site/tools/image-compressor/')
+  assert.equal(jellykitUrl('Image Compressor'), 'https://jellykit.site/tools/image-compress/')
   assert.equal(jellykitUrl('x', 'https://jellykit.site/tools/qr-code/'), 'https://jellykit.site/tools/qr-code/')
   assert.equal(jellykitUrl('x', 'https://evil.example/tools/qr-code/'), 'https://jellykit.site/tools/x/')
   assert.equal(jellykitUrl('x', 'http://jellykit.site/tools/qr-code/'), 'https://jellykit.site/tools/x/')
 }
 
-// The jellykit tool shows one tappable link instead of opening anything itself.
+// The jellykit tool points at the real tool page; the app opens that page itself.
 {
   const started = await localRoute(
     '/api/agent',
@@ -395,7 +396,7 @@ function toolRound(calls) {
           ])
         }
         const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
-        return sseResponse([event(output.includes('jellykit.site/tools/merge-pdf') ? 'Jellykit തുറക്കാം.' : 'MISSING'), 'data: [DONE]\n\n'])
+        return sseResponse([event(output.includes('jellykit.site/tools/pdf-merge') ? 'Jellykit തുറക്കാം.' : 'MISSING'), 'data: [DONE]\n\n'])
       },
       keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
       now: () => 1000,
@@ -407,8 +408,41 @@ function toolRound(calls) {
   assert.equal(task.result.cards.length, 1)
   assert.equal(task.result.cards[0].title, 'Jellykit')
   assert.deepEqual(task.result.cards[0].links, [
-    { title: 'Open Jellykit — merge pdf', url: 'https://jellykit.site/tools/merge-pdf/' },
+    { title: 'Open Jellykit — merge pdf', url: 'https://jellykit.site/tools/pdf-merge/' },
   ])
+}
+
+// An attached CSV is converted on the phone and the finished file comes back.
+{
+  const started = await localRoute(
+    '/api/agent',
+    {
+      messages: [{ role: 'user', content: 'ഈ CSV JSON ആക്കൂ' }],
+      attachment: { name: 'rows.csv', mime: 'text/csv', text: 'name,city\nAnu,Kochi\nRavi,Delhi' },
+    },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'csv-to-json' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('rows.json') ? 'ഫയൽ തയ്യാർ.' : 'MISSING'), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ഫയൽ തയ്യാർ.')
+  assert.equal(task.result.files.length, 1)
+  assert.equal(task.result.files[0].name, 'rows.json')
+  assert.match(task.result.files[0].url, /^(blob:|data:application\/json)/)
 }
 
 console.log('NOVA in-app agent tests passed.')

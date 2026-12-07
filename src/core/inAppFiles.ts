@@ -56,6 +56,11 @@ async function makeFile(name: string, blob: Blob): Promise<LocalFile> {
   return { name, url }
 }
 
+/** A finished binary the agent produced on the phone (processed image, converted data). */
+export async function binaryFile(name: string, blob: Blob): Promise<LocalFile> {
+  return makeFile(name, blob)
+}
+
 function sectionsOf(input: unknown): DocSection[] {
   return Array.isArray(input)
     ? input

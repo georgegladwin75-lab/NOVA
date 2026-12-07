@@ -217,6 +217,7 @@ export default function App() {
   const [showAttachments, setShowAttachments] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
+  const [selectedFile, setSelectedFile] = useState<{ name: string; mime: string; size: number; text?: string } | null>(null)
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
@@ -473,29 +474,55 @@ export default function App() {
 
   function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
+    event.target.value = ''
     if (!file) return
 
-    if (!file.type.startsWith('image/')) {
-      alert('Please select an image file.')
-      event.target.value = ''
+    if (file.size > 30 * 1024 * 1024) {
+      alert('File must be smaller than 30 MB.')
       return
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Image must be smaller than 5 MB.')
-      event.target.value = ''
+    if (file.type.startsWith('image/')) {
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Image must be smaller than 5 MB.')
+        return
+      }
+
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setSelectedImage(reader.result)
+          setSelectedFile(null)
+          setShowAttachments(false)
+        }
+      }
+      reader.readAsDataURL(file)
       return
     }
 
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setSelectedImage(reader.result)
+    const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
+
+    if (textLike) {
+      const reader = new FileReader()
+      reader.onload = () => {
+        setSelectedFile({
+          name: file.name,
+          mime: file.type || 'text/plain',
+          size: file.size,
+          text: (typeof reader.result === 'string' ? reader.result : '').slice(0, 40000),
+        })
+        setSelectedImage(null)
         setShowAttachments(false)
       }
+      reader.readAsText(file)
+      return
     }
-    reader.readAsDataURL(file)
-    event.target.value = ''
+
+    // Any other file can still be chosen: NOVA gets its name and type, and says
+    // honestly when the contents cannot be read on this phone.
+    setSelectedFile({ name: file.name, mime: file.type || 'application/octet-stream', size: file.size })
+    setSelectedImage(null)
+    setShowAttachments(false)
   }
 
   function refreshActivity() {
@@ -624,7 +651,8 @@ export default function App() {
   async function sendMessage(text = input, imageOverride?: string) {
     const content = text.trim()
     const imageToSend = imageOverride ?? selectedImage
-    if (!content && !imageToSend) return
+    const fileToSend = selectedFile
+    if (!content && !imageToSend && !fileToSend) return
     dismissReply()
     void stopWakeWord()
     requestController.current?.abort()
@@ -642,15 +670,37 @@ window.speechSynthesis?.cancel?.()
     })
     streamSpeakerRef.current = streamSpeaker
 
+    const fileBlock = fileToSend?.text
+      ? `\n\nAttached file: ${fileToSend.name}\n\`\`\`\n${fileToSend.text}\n\`\`\``
+      : fileToSend
+        ? `\n\nAttached file: ${fileToSend.name} (${fileToSend.mime || 'unknown type'}, ${Math.max(1, Math.round(fileToSend.size / 1024))} KB). The contents of this file cannot be read on the phone; say so plainly and offer what can be done with it.`
+        : ''
+    const outgoing = `${content}${fileBlock}`.trim()
+    const attachmentForAgent = fileToSend
+      ? {
+          name: fileToSend.name,
+          mime: fileToSend.mime,
+          size: fileToSend.size,
+          ...(fileToSend.text ? { text: fileToSend.text } : {}),
+        }
+      : imageToSend
+        ? {
+            name: `attached-image.${(imageToSend.match(/^data:image\/([a-z0-9+.-]+)/i)?.[1] || 'jpeg').replace('jpeg', 'jpg')}`,
+            mime: imageToSend.match(/^data:(image\/[a-z0-9+.-]+)/i)?.[1] || 'image/jpeg',
+            dataUrl: imageToSend,
+          }
+        : undefined
+
     const userMessage: Message = {
       id: createId(),
       role: 'user',
-      content: content || 'Please describe this image.',
+      content: outgoing || 'Please describe this image.',
     }
     const nextMessages = [...messages, userMessage].slice(-30)
     setMessages(nextMessages)
     setInput('')
     setSelectedImage(null)
+    setSelectedFile(null)
     setLiveReply('')
     setBusy(true)
     logActivity('Message sent', content.slice(0, 80))
@@ -758,6 +808,7 @@ window.speechSynthesis?.cancel?.()
           ).map(memory => memory.content),
           webResults,
           webSearchStatus,
+          ...(attachmentForAgent ? { attachment: attachmentForAgent } : {}),
           messages: nextMessages.map(({ role, content: messageContent }, index) => ({
             role,
             content: imageToSend && index === nextMessages.length - 1
@@ -986,14 +1037,43 @@ window.speechSynthesis?.cancel?.()
         }
       }
 
-      // NOVA never sends anything on her own: she reads the draft and waits for a clear spoken yes.
-      if (currentRequest === requestId.current && assistantMessage.drafts?.length) {
-        await confirmDraftsByVoice(assistantMessage.drafts)
+      // NOVA opens the exact Jellykit tool herself instead of leaving the user a link to find.
+      const jellykitLink = assistantMessage.cards
+        ?.flatMap(card => card.links || [])
+        .find(link => /jellykit\.site/i.test(link.url))
+      if (currentRequest === requestId.current && jellykitLink) {
+        setAgentProgress(`Opening ${jellykitLink.title}...`)
+        logActivity('Opened Jellykit', jellykitLink.url)
+        refreshActivity()
+        await openExternalUrl(jellykitLink.url).catch(() => undefined)
       }
 
-      // Phone actions (alarm, timer, calendar, open app, dialer) also wait for a spoken yes.
+      // A message the user clearly asked to send goes out now; anything NOVA
+      // merely proposed is still read out and waits for a clear yes.
+      if (currentRequest === requestId.current && assistantMessage.drafts?.length) {
+        const direct = assistantMessage.drafts.filter(draft => draft.sendNow)
+        const ask = assistantMessage.drafts.filter(draft => !draft.sendNow)
+        for (const draft of direct) {
+          setAgentProgress(`Sending the ${draft.kind} to ${draft.to}...`)
+          const spoken = await resolveDraft(draft, 'send')
+          logActivity('Message sent', `${draft.kind} to ${draft.to}`)
+          refreshActivity()
+          await speakNow(spoken)
+        }
+        if (ask.length) await confirmDraftsByVoice(ask)
+      }
+
+      // Phone actions the user asked for run at once; the rest wait for a yes.
       if (currentRequest === requestId.current && assistantMessage.actions?.length) {
-        await confirmActionsByVoice(assistantMessage.actions)
+        const direct = assistantMessage.actions.filter(action => action.runNow)
+        const ask = assistantMessage.actions.filter(action => !action.runNow)
+        for (const action of direct) {
+          const spoken = await resolveAction(action, 'run')
+          logActivity('Phone action', action.summary)
+          refreshActivity()
+          await speakNow(spoken)
+        }
+        if (ask.length) await confirmActionsByVoice(ask)
       }
     } catch (error) {
       if (controller.signal.aborted || currentRequest !== requestId.current) return
@@ -1472,6 +1552,7 @@ window.speechSynthesis?.cancel?.()
       if (showCamera) { setShowCamera(false); return true }
       if (showAttachments) { setShowAttachments(false); return true }
       if (selectedImage) { setSelectedImage(null); return true }
+      if (selectedFile) { setSelectedFile(null); return true }
       if (showFullHistory) { setShowFullHistory(false); return true }
       if (showDraftHistory) { setShowDraftHistory(false); return true }
       if (showKnowledge) { setShowKnowledge(false); return true }
@@ -1492,6 +1573,7 @@ window.speechSynthesis?.cancel?.()
     showCamera,
     showAttachments,
     selectedImage,
+    selectedFile,
     showFullHistory,
     showDraftHistory,
     showKnowledge,
@@ -2271,12 +2353,19 @@ window.speechSynthesis?.cancel?.()
 
       </div>
 
-      {showAttachments && <div className="attachment-menu"><button type="button" onClick={() => fileInputRef.current?.click()}>＋ Add image or file</button></div>}
-      <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFileSelect} />
+      {showAttachments && <div className="attachment-menu"><button type="button" onClick={() => fileInputRef.current?.click()}>＋ Add any image or file</button></div>}
+      <input ref={fileInputRef} type="file" hidden onChange={handleFileSelect} />
       {selectedImage && (
         <div className="image-preview">
           <img src={selectedImage} alt="Selected image" />
           <button type="button" onClick={() => setSelectedImage(null)}>×</button>
+        </div>
+      )}
+      {selectedFile && (
+        <div className="file-chip">
+          <span>{selectedFile.name}</span>
+          <small>{selectedFile.text ? 'text ready for NOVA' : 'contents not readable here'}</small>
+          <button type="button" onClick={() => setSelectedFile(null)}>×</button>
         </div>
       )}
       <form
@@ -2307,7 +2396,7 @@ window.speechSynthesis?.cancel?.()
     aria-label="Message NOVA"
   />
         <button type="button" className="rx-btn" onClick={() => setShowAttachments(value => !value)}>
-          Img
+          File
         </button>
         <button
           type="button"
@@ -2325,7 +2414,7 @@ window.speechSynthesis?.cancel?.()
           type="button"
           className="rx-btn send"
           onClick={() => void sendMessage()}
-          disabled={!input.trim() && !selectedImage}
+          disabled={!input.trim() && !selectedImage && !selectedFile}
         >
           {busy ? '...' : 'Send'}
         </button>

@@ -198,6 +198,21 @@ export async function localRoute(
       ? body.memories.filter((memory): memory is string => typeof memory === 'string').slice(0, 20)
       : []
 
+    const raw = body.attachment
+    const attachment = raw && typeof raw === 'object'
+      ? (() => {
+          const value = raw as Record<string, unknown>
+          if (typeof value.name !== 'string' || typeof value.mime !== 'string') return undefined
+          return {
+            name: value.name.slice(0, 200),
+            mime: value.mime.slice(0, 120),
+            ...(typeof value.size === 'number' ? { size: value.size } : {}),
+            ...(typeof value.text === 'string' ? { text: value.text.slice(0, 40000) } : {}),
+            ...(typeof value.dataUrl === 'string' ? { dataUrl: value.dataUrl } : {}),
+          }
+        })()
+      : undefined
+
     const taskId = startChatTask({
       messages,
       memories,
@@ -206,6 +221,7 @@ export async function localRoute(
       fishKey: deps.keys.fish,
       voice: deps.keys.voice,
       fetchImpl: deps.fetchImpl,
+      ...(attachment ? { attachment } : {}),
     })
 
     return json(200, { taskId })

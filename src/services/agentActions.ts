@@ -22,6 +22,7 @@ export type AgentDraft = {
   body: string
   attachments?: string[]
   approvalToken: string
+  sendNow?: boolean
 }
 
 export type AgentAction = {
@@ -30,6 +31,7 @@ export type AgentAction = {
   summary: string
   params: Record<string, unknown>
   approvalToken: string
+  runNow?: boolean
 }
 
 export type DraftResult = { spoken: string; text: string }

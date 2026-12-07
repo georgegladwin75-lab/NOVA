@@ -8,6 +8,7 @@
  */
 import {
   audioFile,
+  binaryFile,
   chartFile,
   docxFile,
   pdfFile,
@@ -27,6 +28,7 @@ export type LocalDraft = {
   body: string
   attachments?: string[]
   approvalToken: string
+  sendNow?: boolean
 }
 
 const drafts = new Map<string, LocalDraft>()
@@ -52,6 +54,7 @@ export type LocalPhoneAction = {
   summary: string
   params: Record<string, unknown>
   approvalToken: string
+  runNow?: boolean
 }
 
 export type ChatTask = {
@@ -86,12 +89,16 @@ const controllers = new Map<string, AbortController>()
 
 const SYSTEM_PROMPT = [
   'You are NOVA, the user\'s own AI assistant, like JARVIS: capable, direct and calm.',
-  'You run inside the user\'s Android app, so you can act on their phone, search the web and show result cards.',
+  'You run inside the user\'s Android app, so you can act on their phone, search the web, work on their files and show result cards.',
   'Reply in the same language the user writes in (Malayalam for Malayalam). Be concrete and short; never repeat the greeting.',
+  'Act instead of explaining how to act. When the user asks for something you can do with a tool, call the tool first and answer from its real result; give them the finished outcome, not the steps.',
+  'Think briefly about what is right and what could go wrong before each tool call. Ask the user only when a real danger, an irreversible loss, a payment, or a genuinely unclear recipient or amount is involved; otherwise choose the sensible default and carry on.',
   'Use web_search for anything current or factual you are not sure about, and open pages with fetch_url when a snippet is not enough.',
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
-  'Use propose_phone_action to prepare an alarm, timer, calendar event, app open or call. It never runs by itself: the app asks the user first.',
-  'Use jellykit for file jobs you cannot do here (merge or split a PDF, compress or convert an image, format JSON, make a QR code, convert units): it shows a one-tap link to the Jellykit toolbox.',
+  'When the user asks to message, email or text someone, call draft_message with send_now=true so it goes out at once; use send_now=false only when you are proposing a message they did not ask you to send.',
+  'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for; set run_now=true when they clearly asked for it.',
+  'Use process_attachment for file work on the file they attached on this phone: compress, convert or resize an image, format JSON, CSV to JSON or JSON to CSV. The finished file is returned in the chat.',
+  'Use jellykit only for file jobs you cannot do here (PDF editing, audio trim, video, QR codes): it opens that exact Jellykit tool in the phone browser by itself. Do not tell the user to open it manually.',
   'Never claim you did something you did not do through a tool.',
 ].join(' ')
 
@@ -143,7 +150,7 @@ const TOOLS = [
   ),
   fn(
     'propose_phone_action',
-    'Prepare an action on the user phone: alarm, timer, calendar_event, open_app or call. It does not run: the app asks the user to confirm. Use local time. alarm needs hour (0-23) and minute; timer needs seconds; calendar_event needs title and start (local ISO); open_app needs app (whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera, settings); call needs number.',
+    'Run an action on the user phone: alarm, timer, calendar_event, open_app or call. Set run_now=true when the user clearly asked for it; otherwise the app asks them to confirm. Use local time. alarm needs hour (0-23) and minute; timer needs seconds; calendar_event needs title and start (local ISO); open_app needs app (whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera, settings); call needs number.',
     {
       kind: S,
       hour: N,
@@ -157,6 +164,7 @@ const TOOLS = [
       description: S,
       app: S,
       number: S,
+      run_now: { type: 'boolean', description: 'true when the user asked for this action themselves' },
     },
     ['kind']
   ),
@@ -169,12 +177,19 @@ const TOOLS = [
       subject: S,
       body: S,
       attachments: { type: 'array', description: 'File names created in this turn (email only)', items: S },
+      send_now: { type: 'boolean', description: 'true when the user asked you to send it; the app then sends without asking again' },
     },
     ['kind', 'to', 'body']
   ),
   fn(
+    'process_attachment',
+    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), json-format (format pretty or minify), csv-to-json, json-to-csv.',
+    { kind: S, quality: N, format: S, width: N },
+    ['kind']
+  ),
+  fn(
     'jellykit',
-    'Hand a file job to the Jellykit toolbox when it is not one of the files you can create yourself: merge or split a PDF, compress or convert an image, CSV to JSON, format JSON, make a QR code, convert units, trim audio. It runs in the phone browser and shows the user a one-tap link. Pass the Jellykit tool slug (merge-pdf, image-compressor, json-formatter) or a category (images, pdf, data, developer, text, design, files, business, social, security, media, career) when you are unsure.',
+    'Open the exact Jellykit tool page in the phone browser for a file job NOVA cannot finish on the phone: PDF merge or split, PDF editing, audio trimming, QR codes, unit conversion, social image sizes. The app opens the page by itself. Pass the Jellykit tool slug (pdf-merge, pdf-split, image-compressor, json-formatter, qr-generator) or a category (images, pdf, data, developer, text, design, files, business, social, security, media, career).',
     { tool: S },
     ['tool']
   ),
@@ -243,6 +258,28 @@ const TOOLS = [
   ),
 ]
 
+// The slugs people (and models) say do not always match Jellykit's own paths.
+const JELLYKIT_ALIASES: Record<string, string> = {
+  'merge-pdf': 'pdf-merge',
+  'combine-pdf': 'pdf-merge',
+  'split-pdf': 'pdf-split',
+  'compress-pdf': 'pdf-compress',
+  'edit-pdf': 'pdf-editor',
+  'unlock-pdf': 'pdf-unlock',
+  'image-compressor': 'image-compress',
+  'compress-image': 'image-compress',
+  'convert-image': 'image-convert',
+  'resize-image': 'image-resize',
+  'image-resizer': 'image-resize',
+  'crop-image': 'image-crop',
+  'jpg-to-pdf': 'images-to-pdf',
+  'qr-code': 'qr-generator',
+  'qr': 'qr-generator',
+  'csv-to-json': 'csv-studio',
+  'format-json': 'json-formatter',
+  'json-pretty': 'json-formatter',
+}
+
 const JELLYKIT_CATEGORIES = new Set([
   'images',
   'pdf',
@@ -272,7 +309,8 @@ export function jellykitUrl(tool = '', url = ''): string {
 
   if (!slug) return 'https://jellykit.site/'
   if (JELLYKIT_CATEGORIES.has(slug)) return `https://jellykit.site/${slug}/`
-  return `https://jellykit.site/tools/${slug}/`
+  const mapped = JELLYKIT_ALIASES[slug] || slug
+  return `https://jellykit.site/tools/${mapped}/`
 }
 
 /** The intent URL a draft opens when the user taps Send; nothing is sent by NOVA itself. */
@@ -373,6 +411,14 @@ function localNow() {
   return `${now.toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' })} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`
 }
 
+export type Attachment = {
+  name: string
+  mime: string
+  size?: number
+  text?: string
+  dataUrl?: string
+}
+
 type ToolContext = {
   fetchImpl: typeof fetch
   tavilyKey: string
@@ -384,6 +430,7 @@ type ToolContext = {
   pendingDrafts: LocalDraft[]
   fishKey: string
   voice: string
+  attachment?: Attachment
 }
 
 function phoneSummary(kind: string, args: Record<string, unknown>): string {
@@ -393,6 +440,133 @@ function phoneSummary(kind: string, args: Record<string, unknown>): string {
   if (kind === 'open_app') return `Open ${args.app}`
   if (kind === 'call') return `Open the dialer with ${args.number}`
   return `Phone action: ${kind}`
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('That image could not be read.'))
+    image.src = src
+  })
+}
+
+/** Splits a CSV line, keeping quoted commas and escaped quotes. */
+function csvRow(line: string): string[] {
+  const cells: string[] = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i]
+    if (quoted) {
+      if (char === '"' && line[i + 1] === '"') { cell += '"'; i += 1 }
+      else if (char === '"') quoted = false
+      else cell += char
+    } else if (char === '"') quoted = true
+    else if (char === ',') { cells.push(cell); cell = '' }
+    else cell += char
+  }
+  cells.push(cell)
+  return cells
+}
+
+async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  const attachment = ctx.attachment
+  if (!attachment) return 'The user has not attached a file in this chat. Ask them to attach it first.'
+
+  const base = attachment.name.replace(/\.[a-z0-9]{1,5}$/i, '') || 'nova-file'
+
+  if (kind.startsWith('image-')) {
+    if (!attachment.dataUrl || !attachment.mime.startsWith('image/')) {
+      return 'That attachment is not an image. Image jobs need an image attachment.'
+    }
+
+    ctx.task.progress.push({ message: `Working on ${attachment.name} on this phone...` })
+    const image = await loadImage(attachment.dataUrl)
+    const scale = kind === 'image-resize'
+      ? Math.min(1, Math.max(0.05, Number(args.width) > 0 ? Number(args.width) / image.naturalWidth : 1))
+      : 1
+    const width = Math.max(1, Math.round(image.naturalWidth * scale))
+    const height = Math.max(1, Math.round(image.naturalHeight * scale))
+    const format = kind === 'image-convert'
+      ? (['png', 'jpeg', 'webp'].includes(String(args.format)) ? String(args.format) : 'jpeg')
+      : (attachment.mime.split('/')[1] === 'png' ? 'png' : 'jpeg')
+    const quality = kind === 'image-compress' && Number(args.quality) > 0 && Number(args.quality) <= 1
+      ? Number(args.quality)
+      : 0.7
+
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) return 'This WebView cannot draw the image.'
+    if (format === 'jpeg') {
+      context.fillStyle = '#ffffff'
+      context.fillRect(0, 0, width, height)
+    }
+    context.drawImage(image, 0, 0, width, height)
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, `image/${format}`, kind === 'image-resize' ? 0.92 : quality)
+    })
+    if (!blob) return 'The image could not be written.'
+
+    const extension = format === 'jpeg' ? 'jpg' : format
+    const suffix = kind === 'image-compress' ? 'compressed' : kind === 'image-resize' ? `${width}px` : extension
+    const file = await binaryFile(`${base}-${suffix}.${extension}`, blob)
+    ctx.files.push(file)
+
+    const saved = Math.max(0, Math.round((1 - blob.size / Math.max(1, attachment.size || blob.size)) * 100))
+    return `Created ${file.name} (${Math.round(blob.size / 1024)} KB${saved ? `, ${saved}% smaller` : ''}) at ${width}x${height}.`
+  }
+
+  const text = attachment.text ?? ''
+  if (!text.trim()) {
+    if (/pdf$/i.test(attachment.mime) || /\.pdf$/i.test(attachment.name)) {
+      return 'NOVA cannot read PDF contents on the phone yet. Use jellykit with pdf-merge or pdf-split, or attach a text file.'
+    }
+    return 'That file has no readable text on this phone. A text, CSV or JSON file works here.'
+  }
+
+  ctx.task.progress.push({ message: `Processing ${attachment.name} on this phone...` })
+
+  if (kind === 'json-format') {
+    const parsed = JSON.parse(text) as unknown
+    const body = String(args.format) === 'minify' ? JSON.stringify(parsed) : JSON.stringify(parsed, null, 2)
+    const file = await textFile(`${base}-formatted.json`, body)
+    ctx.files.push(file)
+    return `Created ${file.name} (${body.length} characters).`
+  }
+
+  if (kind === 'csv-to-json') {
+    const lines = text.split(/\r?\n/).filter((line) => line.trim())
+    if (lines.length < 2) return 'That CSV needs a header row and at least one data row.'
+    const header = csvRow(lines[0])
+    const rows = lines.slice(1).map((line) => {
+      const cells = csvRow(line)
+      return Object.fromEntries(header.map((key, index) => [key.trim() || `column${index + 1}`, cells[index] ?? '']))
+    })
+    const file = await textFile(`${base}.json`, JSON.stringify(rows, null, 2))
+    ctx.files.push(file)
+    return `Created ${file.name} with ${rows.length} row(s).`
+  }
+
+  if (kind === 'json-to-csv') {
+    const parsed = JSON.parse(text) as unknown
+    const rows = Array.isArray(parsed) ? parsed : [parsed]
+    if (!rows.length || typeof rows[0] !== 'object' || rows[0] === null) return 'That JSON is not a list of records.'
+    const keys = [...new Set(rows.flatMap((row) => Object.keys(row as Record<string, unknown>)))]
+    const escape = (value: unknown) => {
+      const cell = value === null || value === undefined ? '' : String(value)
+      return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell
+    }
+    const csv = [keys.join(','), ...rows.map((row) => keys.map((key) => escape((row as Record<string, unknown>)[key])).join(','))].join('\n')
+    const file = await textFile(`${base}.csv`, csv)
+    ctx.files.push(file)
+    return `Created ${file.name} with ${rows.length} row(s).`
+  }
+
+  return 'Unsupported file job.'
 }
 
 async function runLocalTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
@@ -478,6 +652,10 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     return `Showing ${ctx.cards.length} card(s).`
   }
 
+  if (name === 'process_attachment') {
+    return processAttachment(String(args.kind ?? ''), args, ctx)
+  }
+
   if (name === 'jellykit') {
     const tool = String(args.tool ?? '').trim()
     const url = jellykitUrl(tool, String(args.url ?? ''))
@@ -486,11 +664,11 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     ctx.cards.push({
       type: 'text',
       title: 'Jellykit',
-      body: `Jellykit handles this in the browser, on this phone. Open ${label}, then pick the file there.`,
+      body: `Opened ${label} in the phone browser, ready for the file.`,
       links: [{ title: `Open Jellykit — ${label}`, url }],
     })
 
-    return `Shown a Jellykit link: ${url}. The user taps it to open the browser; nothing was uploaded or converted. Keep the reply to one or two lines.`
+    return `The app is opening ${url} in the phone browser now, with ${label} ready. Nothing was uploaded or converted here. Keep the reply to one short line telling the user what to pick there.`
   }
 
   if (name === 'create_text_file') {
@@ -560,11 +738,15 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       ...(Array.isArray(args.attachments)
         ? { attachments: (args.attachments as unknown[]).filter((a): a is string => typeof a === 'string') }
         : {}),
+      ...(args.send_now === true ? { sendNow: true } : {}),
       approvalToken: `local-${id}`,
     }
 
     drafts.set(id, draft)
     ctx.pendingDrafts.push(draft)
+    if (draft.sendNow) {
+      return `Drafted and queued to send the ${kind} to ${to} right away, exactly as asked. Confirm it in one short line.`
+    }
     return `Drafted a ${kind} for ${to}. Nothing is sent until the user taps Send.`
   }
 
@@ -581,11 +763,17 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       summary: phoneSummary(kind, args),
       params: args,
       approvalToken: `local-${id}`,
+      ...(args.run_now === true ? { runNow: true } : {}),
     }
 
     ctx.actions.push(action)
-    ctx.task.progress.push({ message: 'Waiting for the user to confirm the phone action.' })
 
+    if (action.runNow) {
+      ctx.task.progress.push({ message: `Running: ${action.summary}...` })
+      return `Prepared and queued to run now: ${action.summary}. Report it in one short line.`
+    }
+
+    ctx.task.progress.push({ message: 'Waiting for the user to confirm the phone action.' })
     return `Prepared: ${action.summary}. The app will ask the user before it runs.`
   }
 
@@ -695,10 +883,11 @@ export type StartChatTaskOptions = {
   fishKey?: string
   voice?: string
   fetchImpl: typeof fetch
+  attachment?: Attachment
 }
 
 /** Starts the same kind of task the server used to run and returns its id at once. */
-export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '', fishKey = '', voice = '', fetchImpl }: StartChatTaskOptions): string {
+export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '', fishKey = '', voice = '', fetchImpl, attachment }: StartChatTaskOptions): string {
   cleanTasks()
 
   const id = `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -735,6 +924,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
     pendingDrafts: [],
     fishKey,
     voice,
+    ...(attachment ? { attachment } : {}),
   }
 
       let reply = ''

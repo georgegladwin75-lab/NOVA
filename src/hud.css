@@ -455,6 +455,20 @@ html, body { background: var(--rx-bg) !important; }
 .rx-app .panel-close { border-radius: 0; background: transparent; border: 1px solid #cfe9ff; color: #cfe9ff; font-size: 18px; }
 .rx-app .image-preview { position: absolute; left: 10px; bottom: calc(112px + env(safe-area-inset-bottom, 0px)); z-index: 20; padding: 4px; background: rgba(0, 0, 0, 0.8); border: 1px solid var(--rx-line); }
 .rx-app .image-preview button { border-radius: 0; background: var(--rx-red); border-color: var(--rx-red); width: 28px; height: 28px; min-width: 28px; font-size: 16px; }
+.rx-app .file-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 6px;
+  padding: 7px 8px 7px 10px;
+  border: 1px solid rgba(140, 205, 255, 0.25);
+  border-radius: 10px;
+  background: rgba(6, 12, 20, 0.92);
+  font-family: var(--rx-mono);
+}
+.rx-app .file-chip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #e8f6ff; }
+.rx-app .file-chip small { flex: none; font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--rx-dim); }
+.rx-app .file-chip button { flex: none; width: 26px; height: 26px; padding: 0; border: 1px solid var(--rx-red); border-radius: 8px; background: var(--rx-red); color: #fff; font-size: 15px; line-height: 1; }
 .rx-app .settings-token input { border-radius: 0; }
 
 /* ---------- menu: bottom sheet ---------- */
