@@ -549,7 +549,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 
   const base = fileBase(attachment.name)
 
-  if (kind === 'file-read') {
+  if (kind === 'file-read' || kind === 'read-file' || kind === 'read') {
     if (attachment.text) return attachment.text.slice(0, 8000)
     if (attachment.dataUrl && attachment.mime === 'application/pdf') {
       try {
@@ -728,7 +728,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   ctx.task.progress.push({ message: `Processing ${attachment.name} on this phone...` })
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
-  if (kind === 'file-edit') {
+  if (kind === 'file-edit' || kind === 'text-replace' || kind === 'replace' || kind === 'edit') {
     const find = String(args.find ?? args.search ?? args.old ?? '')
     const replace = String(args.replace ?? args.replacement ?? args.new ?? '')
     if (!find) return 'Editing needs "find" text to replace.'
