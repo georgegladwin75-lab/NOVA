@@ -400,6 +400,7 @@ type ToolContext = {
   actions: LocalPhoneAction[]
   sources: { title: string; url: string }[]
   files: LocalFile[]
+  toolTrace: { name: string; args: Record<string, unknown>; output: string }[]
   pendingDrafts: LocalDraft[]
   fishKey: string
   voice: string
@@ -1414,6 +1415,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
     actions: [],
     sources: [],
     files: [],
+    toolTrace: [],
     pendingDrafts: [],
     fishKey,
     voice,
@@ -1468,7 +1470,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           if (controller.signal.aborted) {
             task.status = 'cancelled'
             task.partial = ''
-            return { output: '', files: [] as LocalFile[] }
+            return { output: '', files: [] as LocalFile[], name: call.name, args: {} }
           }
           if (!selfReporting.has(call.name)) {
             ctx.task.progress.push({ message: `Running ${call.name.replace(/_/g, ' ')}...` })
@@ -1489,16 +1491,17 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
             if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
               task.status = 'cancelled'
               task.partial = ''
-              return { output: '', files: [] as LocalFile[] }
+              return { output: '', files: [] as LocalFile[], name: call.name, args }
             }
             output = `Tool failed: ${error instanceof Error ? error.message : 'unknown error'}`
           }
 
-          return { output, files: childCtx.files }
+          return { output, files: childCtx.files, name: call.name, args }
         }))
 
         for (const run of toolRuns) {
           for (const file of run.files) ctx.files.push(file)
+          ctx.toolTrace.push({ name: run.name, args: run.args, output: (run.output ?? '').slice(0, 4000) })
         }
 
         for (let i = 0; i < answer.toolCalls.length; i += 1) {
@@ -1526,6 +1529,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         ...(ctx.actions.length ? { actions: ctx.actions } : {}),
         ...(ctx.sources.length ? { sources: ctx.sources } : {}),
         ...(ctx.files.length ? { files: ctx.files } : {}),
+        ...(ctx.toolTrace.length ? { toolTrace: ctx.toolTrace } : {}),
         ...(ctx.pendingDrafts.length ? { drafts: ctx.pendingDrafts } : {}),
       }
     } catch (error) {
