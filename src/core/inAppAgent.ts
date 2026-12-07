@@ -196,7 +196,7 @@ const TOOLS = [
   ),
   fn(
     'process_attachment',
-    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode, file-read (return the attached file text), file-edit (find/replace text in the attached file). Not available on the phone yet (NOVA will say so and suggest an app): video editing or trimming, audio trimming, editing PDF content, and social-media image sizes. Unit conversion is available via convert_units.',
+    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode, file-read (return the attached file text; works for text, PDF, DOCX, XLSX and PPTX), file-edit (find/replace text in the attached file). Not available on the phone yet (NOVA will say so and suggest an app): video editing or trimming, audio trimming, editing PDF content, and social-media image sizes. Unit conversion is available via convert_units.',
     { kind: S, quality: N, format: S, width: N },
     ['kind']
   ),
@@ -574,6 +574,52 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         return `Could not read the PDF: ${error instanceof Error ? error.message : 'unknown error'}`
       }
     }
+    if (attachment.dataUrl && (attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name))) {
+      try {
+        const mammoth = await import('mammoth')
+        const bytes = dataUrlToBytes(attachment.dataUrl)
+        const result = await mammoth.extractRawText({ arrayBuffer: bytes.buffer as ArrayBuffer })
+        return (result.value || '').trim().slice(0, 8000) || 'The document has no readable text.'
+      } catch (error) {
+        return `Could not read the document: ${error instanceof Error ? error.message : 'unknown error'}`
+      }
+    }
+
+    if (attachment.dataUrl && (attachment.mime.includes('spreadsheetml') || /\.xlsx$/i.test(attachment.name))) {
+      try {
+        const XLSX = await import('xlsx')
+        const bytes = dataUrlToBytes(attachment.dataUrl)
+        const workbook = XLSX.read(bytes, { type: 'array' })
+        const parts: string[] = []
+        for (const sheetName of workbook.SheetNames) {
+          const sheet = workbook.Sheets[sheetName]
+          parts.push(`# ${sheetName}\n${XLSX.utils.sheet_to_csv(sheet)}`)
+        }
+        return parts.join('\n\n').trim().slice(0, 8000) || 'The spreadsheet has no readable content.'
+      } catch (error) {
+        return `Could not read the spreadsheet: ${error instanceof Error ? error.message : 'unknown error'}`
+      }
+    }
+
+    if (attachment.dataUrl && (attachment.mime.includes('presentationml') || /\.pptx$/i.test(attachment.name))) {
+      try {
+        const JSZip = (await import('jszip')).default
+        const bytes = dataUrlToBytes(attachment.dataUrl)
+        const zip = await JSZip.loadAsync(bytes)
+        const slideFiles = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).sort()
+        const texts: string[] = []
+        for (const slideFile of slideFiles) {
+          const xml = await zip.files[slideFile].async('text')
+          const matches = [...xml.matchAll(/<a:t[^>]*>([^<]*)<\/a:t>/g)]
+          const slideText = matches.map((m) => m[1]).join(' ').trim()
+          if (slideText) texts.push(slideText)
+        }
+        return texts.join('\n\n').trim().slice(0, 8000) || 'The presentation has no readable text.'
+      } catch (error) {
+        return `Could not read the presentation: ${error instanceof Error ? error.message : 'unknown error'}`
+      }
+    }
+
     if (attachment.dataUrl) return `${attachment.name} is a binary file (${attachment.mime}, ${attachment.size ?? 0} bytes). NOVA cannot read its contents on the phone yet.`
     return 'That file has no readable content on this phone.'
   }
