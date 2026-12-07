@@ -228,7 +228,7 @@ export default function App() {
   const [showAttachments, setShowAttachments] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
-  const [selectedFile, setSelectedFile] = useState<{ name: string; mime: string; size: number; text?: string } | null>(null)
+  const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string }>>([])
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
@@ -513,56 +513,57 @@ export default function App() {
   }, [])
 
   function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
+    const files = Array.from(event.target.files || [])
     event.target.value = ''
-    if (!file) return
+    if (!files.length) return
 
-    if (file.size > 30 * 1024 * 1024) {
-      alert('File must be smaller than 30 MB.')
-      return
+    for (const file of files) {
+      if (file.size > 30 * 1024 * 1024) {
+        alert(`${file.name} must be smaller than 30 MB.`)
+        return
+      }
     }
 
-    if (file.type.startsWith('image/')) {
-      if (file.size > 5 * 1024 * 1024) {
+    const imageFile = files.find(f => f.type.startsWith('image/'))
+    if (imageFile) {
+      if (imageFile.size > 5 * 1024 * 1024) {
         alert('Image must be smaller than 5 MB.')
         return
       }
-
       const reader = new FileReader()
       reader.onload = () => {
         if (typeof reader.result === 'string') {
           setSelectedImage(reader.result)
-          setSelectedFile(null)
           setShowAttachments(false)
         }
       }
-      reader.readAsDataURL(file)
-      return
+      reader.readAsDataURL(imageFile)
     }
 
-    const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
-
-    if (textLike) {
-      const reader = new FileReader()
-      reader.onload = () => {
-        setSelectedFile({
-          name: file.name,
-          mime: file.type || 'text/plain',
-          size: file.size,
-          text: (typeof reader.result === 'string' ? reader.result : '').slice(0, 40000),
-        })
-        setSelectedImage(null)
-        setShowAttachments(false)
-      }
-      reader.readAsText(file)
-      return
+    const otherFiles = files.filter(f => !f.type.startsWith('image/'))
+    if (otherFiles.length) {
+      setSelectedImage(null)
+      void Promise.all(otherFiles.map(file => new Promise<void>((resolve) => {
+        const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
+        if (textLike) {
+          const reader = new FileReader()
+          reader.onload = () => {
+            setSelectedFiles(current => [...current, {
+              name: file.name,
+              mime: file.type || 'text/plain',
+              size: file.size,
+              text: (typeof reader.result === 'string' ? reader.result : '').slice(0, 40000),
+            }])
+            resolve()
+          }
+          reader.readAsText(file)
+        } else {
+          setSelectedFiles(current => [...current, { name: file.name, mime: file.type || 'application/octet-stream', size: file.size }])
+          resolve()
+        }
+      })))
+      setShowAttachments(false)
     }
-
-    // Any other file can still be chosen: NOVA gets its name and type, and says
-    // honestly when the contents cannot be read on this phone.
-    setSelectedFile({ name: file.name, mime: file.type || 'application/octet-stream', size: file.size })
-    setSelectedImage(null)
-    setShowAttachments(false)
   }
 
   function refreshActivity() {
@@ -691,8 +692,8 @@ export default function App() {
   async function sendMessage(text = input, imageOverride?: string) {
     const content = text.trim()
     const imageToSend = imageOverride ?? selectedImage
-    const fileToSend = selectedFile
-    if (!content && !imageToSend && !fileToSend) return
+    const filesToSend = selectedFiles
+    if (!content && !imageToSend && !filesToSend.length) return
     dismissReply()
     void stopWakeWord()
     requestController.current?.abort()
@@ -711,25 +712,29 @@ window.speechSynthesis?.cancel?.()
     })
     streamSpeakerRef.current = streamSpeaker
 
-    const fileBlock = fileToSend?.text
-      ? `\n\nAttached file: ${fileToSend.name}\n\`\`\`\n${fileToSend.text}\n\`\`\``
-      : fileToSend
-        ? `\n\nAttached file: ${fileToSend.name} (${fileToSend.mime || 'unknown type'}, ${Math.max(1, Math.round(fileToSend.size / 1024))} KB). The contents of this file cannot be read on the phone; say so plainly and offer what can be done with it.`
-        : ''
+    const fileBlock = filesToSend.length
+      ? filesToSend.map(f => f.text
+          ? `\n\nAttached file: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``
+          : `\n\nAttached file: ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.size / 1024))} KB). The contents of this file cannot be read on the phone; say so plainly and offer what can be done with it.`
+        ).join('')
+      : ''
     const outgoing = `${content}${fileBlock}`.trim()
-    const attachmentForAgent = fileToSend
+    const attachmentsForAgent = filesToSend.length
+      ? filesToSend.map(f => ({
+          name: f.name,
+          mime: f.mime,
+          size: f.size,
+          ...(f.text ? { text: f.text } : {}),
+        }))
+      : undefined
+    const attachmentForAgent = imageToSend
       ? {
-          name: fileToSend.name,
-          mime: fileToSend.mime,
-          size: fileToSend.size,
-          ...(fileToSend.text ? { text: fileToSend.text } : {}),
+          name: `attached-image.${(imageToSend.match(/^data:image\/([a-z0-9+.-]+)/i)?.[1] || 'jpeg').replace('jpeg', 'jpg')}`,
+          mime: imageToSend.match(/^data:(image\/[a-z0-9+.-]+)/i)?.[1] || 'image/jpeg',
+          dataUrl: imageToSend,
         }
-      : imageToSend
-        ? {
-            name: `attached-image.${(imageToSend.match(/^data:image\/([a-z0-9+.-]+)/i)?.[1] || 'jpeg').replace('jpeg', 'jpg')}`,
-            mime: imageToSend.match(/^data:(image\/[a-z0-9+.-]+)/i)?.[1] || 'image/jpeg',
-            dataUrl: imageToSend,
-          }
+      : filesToSend.length === 1
+        ? attachmentsForAgent?.[0]
         : undefined
 
     const userMessage: Message = {
@@ -741,7 +746,7 @@ window.speechSynthesis?.cancel?.()
     setMessages(nextMessages)
     setInput('')
     setSelectedImage(null)
-    setSelectedFile(null)
+    setSelectedFiles([])
     setLiveReply('')
     setAgentProgressSteps([])
     setBusy(true)
@@ -851,6 +856,8 @@ window.speechSynthesis?.cancel?.()
           webResults,
           webSearchStatus,
           ...(attachmentForAgent ? { attachment: attachmentForAgent } : {}),
+          ...(attachmentsForAgent && attachmentsForAgent.length > 1 ? { attachments: attachmentsForAgent } : {}),
+          ...(attachmentsForAgent && attachmentsForAgent.length > 1 ? { attachments: attachmentsForAgent } : {}),
           messages: nextMessages.map(({ role, content: messageContent }, index) => ({
             role,
             content: imageToSend && index === nextMessages.length - 1
@@ -1606,7 +1613,7 @@ window.speechSynthesis?.cancel?.()
       if (showCamera) { setShowCamera(false); return true }
       if (showAttachments) { setShowAttachments(false); return true }
       if (selectedImage) { setSelectedImage(null); return true }
-      if (selectedFile) { setSelectedFile(null); return true }
+      if (selectedFiles.length) { setSelectedFiles([]); return true }
       if (showFullHistory) { setShowFullHistory(false); return true }
       if (showDraftHistory) { setShowDraftHistory(false); return true }
       if (showKnowledge) { setShowKnowledge(false); return true }
@@ -1628,7 +1635,7 @@ window.speechSynthesis?.cancel?.()
     showCamera,
     showAttachments,
     selectedImage,
-    selectedFile,
+    selectedFiles,
     showFullHistory,
     showDraftHistory,
     showKnowledge,
@@ -2489,18 +2496,19 @@ window.speechSynthesis?.cancel?.()
       </div>
 
       {showAttachments && <div className="attachment-menu"><button type="button" onClick={() => fileInputRef.current?.click()}>＋ Add any image or file</button></div>}
-      <input ref={fileInputRef} type="file" hidden onChange={handleFileSelect} />
+             <input ref={fileInputRef} type="file" multiple hidden onChange={handleFileSelect} />
       {selectedImage && (
         <div className="image-preview">
           <img src={selectedImage} alt="Selected image" />
           <button type="button" onClick={() => setSelectedImage(null)}>×</button>
         </div>
       )}
-      {selectedFile && (
+      {selectedFiles.length > 0 && (
         <div className="file-chip">
-          <span>{selectedFile.name}</span>
-          <small>{selectedFile.text ? 'text ready for NOVA' : 'contents not readable here'}</small>
-          <button type="button" onClick={() => setSelectedFile(null)}>×</button>
+          {selectedFiles.map((f, i) => (
+            <span key={i}>{f.name}</span>
+          ))}
+          <button type="button" onClick={() => setSelectedFiles([])}>×</button>
         </div>
       )}
       <form
@@ -2549,7 +2557,7 @@ window.speechSynthesis?.cancel?.()
           type="button"
           className="rx-btn send"
           onClick={() => void sendMessage()}
-          disabled={!input.trim() && !selectedImage && !selectedFile}
+          disabled={!input.trim() && !selectedImage && !selectedFiles.length}
         >
           {busy ? '...' : 'Send'}
         </button>

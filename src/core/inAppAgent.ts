@@ -432,6 +432,7 @@ type ToolContext = {
   fishKey: string
   voice: string
   attachment?: Attachment
+  attachments?: Attachment[]
 }
 
 function phoneSummary(kind: string, args: Record<string, unknown>): string {
@@ -473,8 +474,12 @@ function csvRow(line: string): string[] {
 
 async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
-  const attachment = ctx.attachment
-  if (!attachment) return 'The user has not attached a file in this chat. Ask them to attach it first.'
+  const list = ctx.attachments && ctx.attachments.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
+  if (!list.length) return 'The user has not attached a file in this chat. Ask them to attach it first.'
+  const requested = typeof args.file === 'string' ? args.file : (typeof args.name === 'string' ? args.name : '')
+  const attachment = requested
+    ? (list.find(a => a.name === requested) || list[0])
+    : list[0]
 
   const base = attachment.name.replace(/\.[a-z0-9]{1,5}$/i, '') || 'nova-file'
 
@@ -935,10 +940,11 @@ export type StartChatTaskOptions = {
   voice?: string
   fetchImpl: typeof fetch
   attachment?: Attachment
+  attachments?: Attachment[]
 }
 
 /** Starts the same kind of task the server used to run and returns its id at once. */
-export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '', fishKey = '', voice = '', fetchImpl, attachment }: StartChatTaskOptions): string {
+export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '', fishKey = '', voice = '', fetchImpl, attachment, attachments }: StartChatTaskOptions): string {
   cleanTasks()
 
   const id = `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -977,6 +983,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
     fishKey,
     voice,
     ...(attachment ? { attachment } : {}),
+    ...(attachments && attachments.length ? { attachments } : {}),
   }
 
       let reply = ''

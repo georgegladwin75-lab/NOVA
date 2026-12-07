@@ -213,6 +213,23 @@ export async function localRoute(
         })()
       : undefined
 
+    const rawList = body.attachments
+    const attachments = Array.isArray(rawList)
+      ? rawList
+          .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+          .map((value) => {
+            if (typeof value.name !== 'string' || typeof value.mime !== 'string') return undefined
+            return {
+              name: value.name.slice(0, 200),
+              mime: value.mime.slice(0, 120),
+              ...(typeof value.size === 'number' ? { size: value.size } : {}),
+              ...(typeof value.text === 'string' ? { text: value.text.slice(0, 40000) } : {}),
+              ...(typeof value.dataUrl === 'string' ? { dataUrl: value.dataUrl } : {}),
+            }
+          })
+          .filter((item): item is NonNullable<typeof item> => !!item)
+      : undefined
+
     const taskId = startChatTask({
       messages,
       memories,
@@ -222,6 +239,7 @@ export async function localRoute(
       voice: deps.keys.voice,
       fetchImpl: deps.fetchImpl,
       ...(attachment ? { attachment } : {}),
+      ...(attachments && attachments.length ? { attachments } : {}),
     })
 
     return json(200, { taskId })
