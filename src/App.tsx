@@ -36,7 +36,7 @@ import {
   stopWakeWord,
   isWakeWordSupported,
 } from './services/wakeWordService'
-import { speakText, stopSpeaking } from './services/speechService'
+import { speakText } from './services/speechService'
 import { speakWithFishAudio, stopFishAudio } from './services/fishAudioService'
 import { createStreamingSpeaker, type StreamingSpeaker } from './services/streamingSpeech'
 import { MAX_POLL_RETRIES, isRetryablePollStatus, pollRetryDelay } from './services/pollRetry'
@@ -154,7 +154,6 @@ export default function App() {
   const replyHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const replyFadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [input, setInput] = useState('')
-  const [voiceMode, setVoiceMode] = useState(false)
   const hasSavedChatMode = useRef(Boolean(localStorage.getItem('nova-chat-mode')))
   const [chatMode, setChatMode] = useState<'server' | 'local'>(() => localStorage.getItem('nova-chat-mode') === 'local' ? 'local' : 'server')
   const [busy, setBusy] = useState(false)
@@ -301,36 +300,6 @@ export default function App() {
     document.addEventListener('visibilitychange', handleVisibility)
     return () => document.removeEventListener('visibilitychange', handleVisibility)
   }, [])
-
-  useEffect(() => {
-    if (!voiceMode) return
-    let active = true
-    const run = async () => {
-      while (active && voiceMode) {
-        try {
-          stopSpeaking()
-          const transcript = await listenOnce()
-          if (!active) break
-          const lower = transcript.toLowerCase()
-          if (lower.includes('hey nova')) {
-            const command = transcript.replace(/hey\s*nova/i, '').trim()
-            if (command) {
-              await sendMessage(command)
-              await speakText('Done')
-            } else {
-              await speakText('I am listening')
-            }
-          }
-        } catch {
-          await new Promise((resolve) => setTimeout(resolve, 1000))
-        }
-      }
-    }
-    void run()
-    return () => {
-      active = false
-    }
-  }, [voiceMode])
 
   useEffect(() => {
     let active = true
@@ -2586,9 +2555,6 @@ window.speechSynthesis?.cancel?.()
         </button>
         <button type="button" className={`rx-btn ${listening ? 'on' : ''}`} onClick={startListening} disabled={listening || busy}>
           {listening ? 'Listening' : speaking ? 'Speaking' : busy ? 'Thinking' : 'Mic'}
-        </button>
-        <button type="button" className={`rx-btn ${voiceMode ? 'on' : ''}`} onClick={() => setVoiceMode((v) => !v)}>
-          {voiceMode ? 'Voice On' : 'Voice Mode'}
         </button>
         <button
           type="button"
