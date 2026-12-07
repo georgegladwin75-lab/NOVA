@@ -62,7 +62,8 @@ export function rankMemoriesRelated<T extends { content: string }>(
   limit = 8
 ): T[] {
   if (!Array.isArray(items) || items.length === 0) return []
-  const boundedLimit = Math.min(50, Math.max(1, Math.floor(limit)))
+  if (!Number.isFinite(limit) || limit <= 0) return []
+  const boundedLimit = Math.min(50, Math.floor(limit))
   const queryTokens = tokenizeMemory(query)
   if (queryTokens.length === 0) {
     return items.slice(0, boundedLimit)
