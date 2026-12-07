@@ -6,7 +6,6 @@
 import { jsPDF } from 'jspdf'
 import { Document, Packer, Paragraph, HeadingLevel } from 'docx'
 import * as XLSX from 'xlsx'
-import PptxGenJS from 'pptxgenjs'
 
 export type LocalFile = { name: string; url: string }
 export type DocSection = { heading?: string; text?: string; bullets?: string[] }
@@ -189,6 +188,7 @@ export async function xlsxFile(sheets: unknown, filename?: unknown): Promise<Loc
 }
 
 export async function pptxFile(title: string, slides: unknown, filename?: unknown): Promise<LocalFile> {
+  const PptxGenJS = (await import('pptxgenjs')).default
   const deck = new PptxGenJS()
   deck.layout = 'LAYOUT_16x9'
 
