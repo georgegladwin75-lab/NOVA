@@ -50,6 +50,11 @@ export function scheduleReminder(title: string, when: number): Reminder {
 }
 
 export function cancelReminder(id: string): void {
+  const timer = timers.get(id)
+  if (timer) {
+    clearTimeout(timer)
+    timers.delete(id)
+  }
   saveReminders(loadReminders().filter((r) => r.id !== id))
 }
 
