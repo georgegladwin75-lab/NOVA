@@ -36,7 +36,7 @@ import {
   stopWakeWord,
   isWakeWordSupported,
 } from './services/wakeWordService'
-import { speakText } from './services/speechService'
+import { speakText, stopSpeaking } from './services/speechService'
 import { speakWithFishAudio, stopFishAudio } from './services/fishAudioService'
 import { createStreamingSpeaker, type StreamingSpeaker } from './services/streamingSpeech'
 import { MAX_POLL_RETRIES, isRetryablePollStatus, pollRetryDelay } from './services/pollRetry'
@@ -308,6 +308,7 @@ export default function App() {
     const run = async () => {
       while (active && voiceMode) {
         try {
+          stopSpeaking()
           const transcript = await listenOnce()
           if (!active) break
           const lower = transcript.toLowerCase()
