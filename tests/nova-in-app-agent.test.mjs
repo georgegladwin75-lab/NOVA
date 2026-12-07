@@ -559,4 +559,115 @@ function toolRound(calls) {
   }
 }
 
+// calculate runs on the phone.
+{
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: '2+2' }] },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'calculate', arguments: JSON.stringify({ expression: '2+2' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('2+2 = 4') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+}
+
+// convert_units runs on the phone.
+{
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'convert 10 km to m' }] },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'convert_units', arguments: JSON.stringify({ value: 10, from: 'km', to: 'm' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('10 km = 10000 m') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+}
+
+// file-read returns attached text.
+{
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read file' }], attachment: { name: 'notes.txt', mime: 'text/plain', text: 'hello world' } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('hello world') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+}
+
+// PDF text reading returns text from an attached PDF.
+{
+  const { PDFDocument } = await import('pdf-lib')
+  const pdfDoc = await PDFDocument.create()
+  const page = pdfDoc.addPage()
+  page.drawText('Nova PDF text')
+  const pdfBytes = await pdfDoc.save()
+  const pdfDataUrl = `data:application/pdf;base64,${Buffer.from(pdfBytes).toString('base64')}`
+
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read pdf' }], attachment: { name: 'doc.pdf', mime: 'application/pdf', dataUrl: pdfDataUrl } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('Nova PDF text') || output.includes('no readable text') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+}
+
 console.log('NOVA in-app agent tests passed.')

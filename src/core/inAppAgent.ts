@@ -19,7 +19,12 @@ import {
 } from './inAppFiles.ts'
 import { PDFDocument } from 'pdf-lib'
 import * as QRCode from 'qrcode'
-import * as pdfjsLib from 'pdfjs-dist'
+
+if (typeof Uint8Array.prototype.toHex !== 'function') {
+  Uint8Array.prototype.toHex = function toHex() {
+    return Array.from(this, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  }
+}
 
 export type ChatTaskStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 
@@ -541,6 +546,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     if (attachment.text) return attachment.text.slice(0, 8000)
     if (attachment.dataUrl && attachment.mime === 'application/pdf') {
       try {
+        const pdfjsLib = await import('pdfjs-dist')
         if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
           try {
             const workerModule = await import('pdfjs-dist/build/pdf.worker.mjs?url')
