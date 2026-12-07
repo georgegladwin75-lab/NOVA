@@ -1062,4 +1062,30 @@ function toolRound(calls) {
   assert.ok(savedPptxText.includes('NOVA'))
 }
 
+// plan_task creates a numbered plan.
+{
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'plan' }] },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'plan_task', arguments: JSON.stringify({ goal: 'Write report', steps: ['Research', 'Draft', 'Review'] }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('1. Research') && output.includes('3. Review') ? 'ok' : `MISSING: ${output.slice(0, 200)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+}
+
 console.log('NOVA in-app agent tests passed.')

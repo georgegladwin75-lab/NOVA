@@ -74,6 +74,7 @@ export type ChatTask = {
   status: ChatTaskStatus
   partial: string
   progress: { message: string }[]
+  plan?: { goal: string; steps: string[]; completed: number[] }
   result?: {
     reply: string
     model: string
@@ -144,6 +145,13 @@ const TOOLS = [
     { goal: S, steps: { type: 'array', items: S } },
     ['goal', 'steps']
   ),
+  fn(
+    'complete_step',
+    'Mark a step in the current plan as completed.',
+    { step: N },
+    ['step']
+  ),
+  fn('resume_plan', 'Show the current plan with completed steps marked.', {}),
   fn(
     'show_cards',
     'Show 1 to 6 visual result cards in the app (text, list, steps, chart, or stat = one big number in body with a caption in items).',
@@ -1219,7 +1227,24 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     if (!steps.length) return 'A plan needs at least one step.'
     const plan = `Goal: ${goal || 'Task'}\n\n` + steps.map((step, index) => `${index + 1}. ${step}`).join('\n')
     ctx.task.progress.push({ message: `Plan created: ${steps.length} step(s).` })
+    ctx.task.plan = { goal: goal || 'Task', steps, completed: [] }
     return plan
+  }
+
+  if (name === 'complete_step') {
+    const plan = ctx.task.plan
+    if (!plan) return 'No active plan. Create one with plan_task first.'
+    const step = Number(args.step)
+    if (!Number.isFinite(step) || step < 1 || step > plan.steps.length) return 'Invalid step number.'
+    if (!plan.completed.includes(step)) plan.completed.push(step)
+    const remaining = plan.steps.filter((_, i) => !plan.completed.includes(i + 1))
+    return `Completed step ${step}. ${remaining.length} step(s) remaining.`
+  }
+
+  if (name === 'resume_plan') {
+    const plan = ctx.task.plan
+    if (!plan) return 'No active plan.'
+    return `Goal: ${plan.goal}\n\n` + plan.steps.map((step, i) => `${plan.completed.includes(i + 1) ? '[x]' : '[ ]'} ${i + 1}. ${step}`).join('\n')
   }
 
   if (name === 'process_attachment') {
