@@ -15,6 +15,7 @@ import {
 } from './services/agentActions'
 import { runPhoneAction } from './services/deviceActions'
 import { scheduleReminder, cancelReminder } from './services/schedulerService'
+import { isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
 import { openExternalUrl } from './services/nativeShell'
 import MessageExtras from './components/MessageExtras'
 import { ClaimReviewPanel, ReviewedKnowledgePanel, type ClaimReview } from './components/ClaimReviewPanel'
@@ -174,6 +175,8 @@ export default function App() {
   const [showActivity, setShowActivity] = useState(false)
   const [showMemory, setShowMemory] = useState(false)
   const [showReminders, setShowReminders] = useState(false)
+  const [appLocked, setAppLocked] = useState(false)
+  const [biometricEnabledState, setBiometricEnabledState] = useState(false)
   const [reminderText, setReminderText] = useState('')
   const [reminderTime, setReminderTime] = useState('')
   const [reminders, setReminders] = useState<Array<{ id: number; text: string; when: number }>>(() => {
@@ -448,6 +451,24 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('nova-reminders', JSON.stringify(reminders))
   }, [reminders])
+
+  useEffect(() => {
+    let active = true
+    void isBiometricEnabled().then(enabled => {
+      if (active) {
+        setBiometricEnabledState(enabled)
+        if (enabled) setAppLocked(true)
+      }
+    })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!appLocked) return
+    void biometricAuthenticate('NOVA', 'Unlock NOVA').then(ok => {
+      if (ok) setAppLocked(false)
+    })
+  }, [appLocked])
 
   useEffect(() => {
     // If the server is unavailable but a phone model is loaded, prefer usable offline chat.
@@ -1778,6 +1799,25 @@ window.speechSynthesis?.cancel?.()
             {apiBaseUrlMessage && <p role="status">{apiBaseUrlMessage}</p>}
           </div>
           <div className="settings-token">
+            <label>Biometric lock</label>
+            <p>Require fingerprint or device PIN to open NOVA.</p>
+            <button
+              type="button"
+              onClick={async () => {
+                const enabled = await isBiometricEnabled()
+                const next = !enabled
+                if (next) {
+                  const ok = await biometricAuthenticate('NOVA', 'Confirm to enable lock')
+                  if (!ok) return
+                }
+                await setBiometricEnabled(next)
+                setBiometricEnabledState(next)
+              }}
+            >
+              {biometricEnabledState ? 'Disable lock' : 'Enable lock'}
+            </button>
+          </div>
+          <div className="settings-token">
             <label>In-app keys (chat, spoken replies and web search without a NOVA server)</label>
             <p>
               Leave the server URL blank to run these on the phone. Keys stay in this device's app
@@ -2501,6 +2541,17 @@ window.speechSynthesis?.cancel?.()
           {busy ? '...' : 'Send'}
         </button>
       </form>
+      {appLocked && (
+        <div className="rx-scrim" style={{ zIndex: 9999 }}>
+          <section className="activity-panel" style={{ margin: 'auto', maxWidth: 320 }}>
+            <h3>NOVA is locked</h3>
+            <p>Use your fingerprint or device PIN to unlock.</p>
+            <button className="clear-chat" onClick={() => void biometricAuthenticate('NOVA', 'Unlock NOVA').then(ok => { if (ok) setAppLocked(false) })}>
+              Unlock
+            </button>
+          </section>
+        </div>
+      )}
     </main>
   )
 }

@@ -34,6 +34,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaShellPlugin.class);
         registerPlugin(NovaSmsPlugin.class);
         registerPlugin(NovaSchedulerPlugin.class);
+        registerPlugin(NovaBiometricPlugin.class);
         super.onCreate(savedInstanceState);
 
         applySystemBars();
