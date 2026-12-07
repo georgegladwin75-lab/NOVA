@@ -228,7 +228,7 @@ export default function App() {
   const [showAttachments, setShowAttachments] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
-  const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string }>>([])
+  const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string; dataUrl?: string }>>([])
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
@@ -558,8 +558,17 @@ export default function App() {
           }
           reader.readAsText(file)
         } else {
-          setSelectedFiles(current => [...current, { name: file.name, mime: file.type || 'application/octet-stream', size: file.size }])
-          resolve()
+          const reader = new FileReader()
+          reader.onload = () => {
+            setSelectedFiles(current => [...current, {
+              name: file.name,
+              mime: file.type || 'application/octet-stream',
+              size: file.size,
+              ...(typeof reader.result === 'string' ? { dataUrl: reader.result } : {}),
+            }])
+            resolve()
+          }
+          reader.readAsDataURL(file)
         }
       })))
       setShowAttachments(false)
@@ -725,6 +734,7 @@ window.speechSynthesis?.cancel?.()
           mime: f.mime,
           size: f.size,
           ...(f.text ? { text: f.text } : {}),
+          ...(f.dataUrl ? { dataUrl: f.dataUrl } : {}),
         }))
       : undefined
     const attachmentForAgent = imageToSend

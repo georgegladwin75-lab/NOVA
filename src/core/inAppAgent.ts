@@ -17,6 +17,7 @@ import {
   xlsxFile,
   type LocalFile,
 } from './inAppFiles.ts'
+import { PDFDocument } from 'pdf-lib'
 
 export type ChatTaskStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 
@@ -97,7 +98,7 @@ const SYSTEM_PROMPT = [
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'When the user asks to message, email or text someone, call draft_message with send_now=true so it goes out at once; use send_now=false only when you are proposing a message they did not ask you to send.',
   'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for; set run_now=true when they clearly asked for it.',
-  'Use process_attachment for file work on the file they attached on this phone: compress, convert or resize an image, format JSON, CSV to JSON or JSON to CSV. The finished file is returned in the chat.',
+      'Use process_attachment for file work on the file they attached on this phone: compress, convert or resize an image, merge PDFs, format JSON, CSV to JSON or JSON to CSV. The finished file is returned in the chat.',
   'Use jellykit only for file jobs you cannot do here (PDF editing, audio trim, video, QR codes): it opens that exact Jellykit tool in the phone browser by itself. Do not tell the user to open it manually.',
   'Never claim you did something you did not do through a tool.',
 ].join(' ')
@@ -183,7 +184,7 @@ const TOOLS = [
   ),
   fn(
     'process_attachment',
-    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode.',
+    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), pdf-merge (merges all attached PDFs into one), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode.',
     { kind: S, quality: N, format: S, width: N },
     ['kind']
   ),
@@ -472,6 +473,15 @@ function csvRow(line: string): string[] {
   return cells
 }
 
+function dataUrlToBytes(dataUrl: string): Uint8Array {
+  const comma = dataUrl.indexOf(',')
+  const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl
+  const binary = atob(base64.replace(/\s/g, ''))
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
 async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   const list = ctx.attachments && ctx.attachments.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
@@ -527,6 +537,30 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 
     const saved = Math.max(0, Math.round((1 - blob.size / Math.max(1, attachment.size || blob.size)) * 100))
     return `Created ${file.name} (${Math.round(blob.size / 1024)} KB${saved ? `, ${saved}% smaller` : ''}) at ${width}x${height}.`
+  }
+
+  if (kind === 'pdf-merge') {
+    const pdfs = list.filter((a) => /pdf/i.test(a.mime) || /\.pdf$/i.test(a.name))
+    if (pdfs.length < 1) return 'PDF merge needs at least one PDF attachment.'
+    if (pdfs.some((a) => !a.dataUrl)) {
+      return 'A PDF attachment has no readable data on this phone. Attach the PDF again.'
+    }
+
+    ctx.task.progress.push({ message: `Merging ${pdfs.length} PDF(s) on this phone...` })
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+    const merged = await PDFDocument.create()
+    for (const att of pdfs) {
+      if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      const doc = await PDFDocument.load(dataUrlToBytes(att.dataUrl as string))
+      const pages = await merged.copyPages(doc, doc.getPageIndices())
+      for (const page of pages) merged.addPage(page)
+    }
+
+    const out = await merged.save()
+    const file = await binaryFile('merged.pdf', new Blob([out.slice()], { type: 'application/pdf' }))
+    ctx.files.push(file)
+    return `Created ${file.name} with ${merged.getPageCount()} page(s) from ${pdfs.length} PDF(s).`
   }
 
   const text = attachment.text ?? ''

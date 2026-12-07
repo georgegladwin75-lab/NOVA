@@ -57,7 +57,11 @@ public class NovaSmsPlugin extends Plugin {
 
     private void doSend(PluginCall call, String to, String body) {
         try {
-            SmsManager manager = SmsManager.getDefault();
+            SmsManager manager = (SmsManager) getContext().getSystemService("sms");
+            if (manager == null) {
+                call.reject("This phone cannot send SMS.");
+                return;
+            }
             if (body.length() > 160) {
                 java.util.ArrayList<String> parts = manager.divideMessage(body);
                 manager.sendMultipartTextMessage(to, null, parts, null, null);
