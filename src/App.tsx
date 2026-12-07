@@ -825,6 +825,7 @@ window.speechSynthesis?.cancel?.()
 
       const startPayload = await startResponse.json()
       if (!startResponse.ok) {
+        if (startResponse.status === 503) setShowSettings(true)
         throw new Error(startPayload.error || 'NOVA could not start the task.')
       }
 

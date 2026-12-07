@@ -183,7 +183,7 @@ const TOOLS = [
   ),
   fn(
     'process_attachment',
-    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), json-format (format pretty or minify), csv-to-json, json-to-csv.',
+    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode.',
     { kind: S, quality: N, format: S, width: N },
     ['kind']
   ),
@@ -569,6 +569,49 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     const file = await textFile(`${base}.csv`, csv)
     ctx.files.push(file)
     return `Created ${file.name} with ${rows.length} row(s).`
+  }
+
+  if (kind === 'text-uppercase') {
+    const out = text.toUpperCase()
+    const file = await textFile(`${base}-upper.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'text-lowercase') {
+    const out = text.toLowerCase()
+    const file = await textFile(`${base}-lower.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'text-titlecase') {
+    const out = text.replace(/\b\w/g, (c) => c.toUpperCase())
+    const file = await textFile(`${base}-title.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'base64-encode') {
+    const out = btoa(unescape(encodeURIComponent(text)))
+    const file = await textFile(`${base}-base64.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'base64-decode') {
+    const out = decodeURIComponent(escape(atob(text.trim())))
+    const file = await textFile(`${base}-decoded.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'url-encode') {
+    const out = encodeURIComponent(text)
+    const file = await textFile(`${base}-url.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'url-decode') {
+    const out = decodeURIComponent(text.trim())
+    const file = await textFile(`${base}-decoded.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
   }
 
   return 'Unsupported file job.'
