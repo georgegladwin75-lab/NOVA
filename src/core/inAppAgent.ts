@@ -140,6 +140,13 @@ const TOOLS = [
   fn('fetch_url', 'Read the text of a web page.', { url: S }, ['url']),
   fn('get_datetime', 'Current local date and time for the user.', {}),
   fn(
+    'schedule_reminder',
+    'Schedule an on-device reminder notification.',
+    { title: S, when: S },
+    ['title', 'when']
+  ),
+  fn('list_reminders', 'List scheduled reminders.', {}),
+  fn(
     'plan_task',
     'Create a numbered multi-step plan for a task. Use before executing complex work.',
     { goal: S, steps: { type: 'array', items: S } },
@@ -1245,6 +1252,25 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const plan = ctx.task.plan
     if (!plan) return 'No active plan.'
     return `Goal: ${plan.goal}\n\n` + plan.steps.map((step, i) => `${plan.completed.includes(i + 1) ? '[x]' : '[ ]'} ${i + 1}. ${step}`).join('\n')
+  }
+
+  if (name === 'schedule_reminder') {
+    const { scheduleReminder, requestNotificationPermission } = await import('../services/reminderService')
+    await requestNotificationPermission()
+    const whenRaw = String(args.when ?? '').trim()
+    const when = /^\d+$/.test(whenRaw)
+      ? Date.now() + Number(whenRaw) * 60_000
+      : Date.parse(whenRaw)
+    if (!Number.isFinite(when)) return 'Invalid time. Use an ISO date or minutes from now.'
+    const reminder = scheduleReminder(String(args.title ?? 'Reminder'), when)
+    return `Scheduled reminder "${reminder.title}" for ${new Date(reminder.when).toLocaleString()}.`
+  }
+
+  if (name === 'list_reminders') {
+    const { loadReminders } = await import('../services/reminderService')
+    const reminders = loadReminders()
+    if (!reminders.length) return 'No reminders scheduled.'
+    return reminders.map((r) => `${r.fired ? '[x]' : '[ ]'} ${r.title} — ${new Date(r.when).toLocaleString()}`).join('\n')
   }
 
   if (name === 'process_attachment') {

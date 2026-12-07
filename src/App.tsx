@@ -29,6 +29,7 @@ import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
 import { useEffect, useRef, useState } from 'react'
 import { listenOnce, listenNativeLive } from './services/voiceService'
+import { startReminderScheduler } from './services/reminderService'
 import {
   addWakeWordListener,
   addWakeWordErrorListener,
@@ -288,6 +289,10 @@ export default function App() {
       if (replyHideTimer.current) clearTimeout(replyHideTimer.current)
       if (replyFadeTimer.current) clearTimeout(replyFadeTimer.current)
     }
+  }, [])
+
+  useEffect(() => {
+    startReminderScheduler()
   }, [])
 
   useEffect(() => {
