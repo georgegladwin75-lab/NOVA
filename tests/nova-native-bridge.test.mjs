@@ -3,13 +3,13 @@ import { readFile } from 'node:fs/promises'
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8')
 
-const [runtime, plugin, modelStore, jni, cmake, workflow, ui, service] = await Promise.all([
+const [runtime, plugin, modelStore, jni, cmake, nativeBuild, ui, service] = await Promise.all([
   read('../android/app/src/main/java/com/nova/assistant/NativeLlamaRuntime.java'),
   read('../android/app/src/main/java/com/nova/assistant/NovaInferencePlugin.java'),
   read('../android/app/src/main/java/com/nova/assistant/NovaModelStorePlugin.java'),
   read('../android/app/src/main/cpp/nova_llama_jni.cpp'),
   read('../android/app/src/main/cpp/CMakeLists.txt'),
-  read('../.github/workflows/android-ci.yml'),
+  read('../tools/build-llama-android.sh'),
   read('../src/App.tsx'),
   read('../src/services/onDeviceModels.ts'),
 ])
@@ -41,8 +41,8 @@ assert.ok(jni.includes('0x10000 + ((codepoint - 0xD800) << 10)'), 'supplementary
 assert.ok(!jni.includes('GetStringUTFChars'), 'JNI does not use modified UTF-8 for model prompts')
 assert.ok(jni.includes('if (tmpl == nullptr) return nullptr;'), 'models without a chat template fail safely')
 assert.ok(cmake.includes('lib${required_lib}.so'), 'CMake verifies all shared library inputs')
-assert.ok(workflow.includes('1579b02545274244eb159d204218d8dfab37baf0'), 'Android CI pins llama.cpp')
-assert.ok(workflow.includes('LLAMA_CPP_LICENSE'), 'APK includes llama.cpp license notice')
+assert.ok(nativeBuild.includes('1579b02545274244eb159d204218d8dfab37baf0'), 'Android native build pins llama.cpp')
+assert.ok(nativeBuild.includes('LLAMA_CPP_LICENSE'), 'APK includes llama.cpp license notice')
 assert.ok(service.includes('generateNativeResponse'), 'TypeScript service exposes local generation')
 assert.ok(service.includes('bytesPerSecond'), 'download progress exposes transfer speed');
 assert.ok(modelStore.includes('nova-qwen-download.partial'), 'model download retains a partial file for resuming');

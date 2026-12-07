@@ -53,6 +53,7 @@ assert.equal(result.ok, true);
 assert.equal(result.data.model, 'demo-model');
 assert.equal(captured.options.headers.Authorization, undefined, 'local Ollama must not require a bearer token');
 assert.equal(captured.body.tool_choice, 'auto');
+assert.equal(captured.body.stream, undefined, 'non-streaming calls must not request a stream');
 
 const controller = new AbortController();
 await requestNOVAChatCompletion({
@@ -103,5 +104,71 @@ await assert.rejects(
   }),
   /Invalid model provider endpoint/
 );
+
+const sseChunks = [
+  'data: {"model":"stream-model","choices":[{"delta":{"content":"Hel"}}]}\n\n',
+  'data: {"choices":[{"delta":{"content":"lo"}}]}\n\n',
+  'data: [DONE]\n\n'
+];
+const streamedTokens = [];
+const streamFetch = async (url, options) => {
+  assert.equal(JSON.parse(options.body).stream, true, 'streaming calls must set stream: true');
+  const encoder = new TextEncoder();
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: name => (String(name).toLowerCase() === 'content-type' ? 'text/event-stream' : null) },
+    body: new ReadableStream({
+      start(controller) {
+        for (const chunk of sseChunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      }
+    }),
+    text: async () => ''
+  };
+};
+
+const streamed = await requestNOVAChatCompletion({
+  provider: 'ollama',
+  config: { url: 'http://127.0.0.1:11434/v1/chat/completions', model: 'demo-model', key: '' },
+  messages: [{ role: 'user', content: 'hello' }],
+  fetchImpl: streamFetch,
+  onToken: token => streamedTokens.push(token)
+});
+assert.equal(streamed.ok, true);
+assert.equal(streamed.data.model, 'stream-model');
+assert.equal(streamed.data.choices[0].message.content, 'Hello', 'streamed deltas must assemble the final message');
+assert.deepEqual(streamedTokens, ['Hel', 'lo'], 'each content delta must be forwarded live');
+
+const toolChunks = [
+  'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"web_search","arguments":"{\\"que"}}]}}]}\n\n',
+  'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ry\\":\\"x\\"}"}}]}}]}\n\n',
+  'data: [DONE]\n\n'
+];
+const toolStreamTokens = [];
+const toolStream = await requestNOVAChatCompletion({
+  provider: 'ollama',
+  config: { url: 'http://127.0.0.1:11434/v1/chat/completions', model: 'demo-model', key: '' },
+  messages: [{ role: 'user', content: 'search' }],
+  fetchImpl: async () => {
+    const encoder = new TextEncoder();
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => 'text/event-stream' },
+      body: new ReadableStream({
+        start(controller) {
+          for (const chunk of toolChunks) controller.enqueue(encoder.encode(chunk));
+          controller.close();
+        }
+      }),
+      text: async () => ''
+    };
+  },
+  onToken: token => toolStreamTokens.push(token)
+});
+assert.equal(toolStream.data.choices[0].message.tool_calls[0].function.name, 'web_search');
+assert.equal(toolStream.data.choices[0].message.tool_calls[0].function.arguments, '{"query":"x"}', 'streamed tool arguments must be reassembled');
+assert.deepEqual(toolStreamTokens, [], 'tool-call deltas must not be shown as answer text');
 
 console.log('NOVA model adapter tests passed.');

@@ -1,0 +1,62 @@
+/* =========================================================
+   Installed-app shell. The WebView should never behave like a
+   browser page: no pinch zoom, no text selection on chrome, no
+   long-press previews, no pull-to-refresh, no scrollbars.
+   ========================================================= */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* NOVA's own words stay selectable; controls behave like native controls. */
+.rx-md,
+.rx-md *,
+.rx-query,
+.rx-history,
+.agent-body,
+.agent-card h4,
+.agent-card p,
+.agent-card li,
+.activity-item span,
+input,
+textarea,
+select,
+pre {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+a,
+img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+button,
+.rx-btn,
+.panel-close,
+.agent-go {
+  touch-action: manipulation;
+}
+
+::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}

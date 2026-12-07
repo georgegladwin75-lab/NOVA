@@ -1,6 +1,7 @@
 /* =========================================================
-   NOVA HUD interface: black screen, glowing red ring, floating
-   cyan-framed cards, tiny mono controls, status line at the bottom.
+   NOVA interface: black screen, glowing red ring, floating
+   cyan-framed cards, tiny mono controls. A real app shell: a fixed
+   header, one scrolling feed, a pinned composer.
    ========================================================= */
 :root {
   --rx-bg: #02040a;
@@ -13,6 +14,7 @@
 
 html, body { background: var(--rx-bg) !important; }
 
+/* ---------- app shell ---------- */
 .app.rx-app {
   position: fixed;
   inset: 0;
@@ -21,39 +23,99 @@ html, body { background: var(--rx-bg) !important; }
   padding: 0;
   height: 100dvh;
   overflow: hidden;
-  display: block;
+  display: flex;
+  flex-direction: column;
   background: radial-gradient(ellipse at 50% 38%, #08141f 0%, var(--rx-bg) 64%);
   color: var(--rx-ink);
   font-family: var(--rx-mono);
 }
 
-/* ---------- top-right control strip ---------- */
-.rx-topbar {
-  position: absolute;
-  z-index: 30;
-  top: calc(8px + env(safe-area-inset-top, 0px));
-  left: 8px;
-  right: 8px;
+/* ---------- header ---------- */
+.rx-header {
+  flex: none;
+  z-index: 20;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: linear-gradient(180deg, rgba(3, 8, 14, 0.98) 0%, rgba(3, 8, 14, 0.93) 66%, rgba(3, 8, 14, 0) 100%);
 }
-.rx-tags {
-  position: absolute;
-  z-index: 29;
-  top: calc(10px + env(safe-area-inset-top, 0px));
-  left: 10px;
-  font-size: 9px;
-  letter-spacing: 0.18em;
-  line-height: 1.6;
-  color: var(--rx-dim);
+.rx-header-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rx-brand {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2ee6a8;
+  box-shadow: 0 0 10px rgba(46, 230, 168, 0.85);
+}
+.rx-brand.offline { background: var(--rx-red); box-shadow: 0 0 10px rgba(255, 36, 66, 0.85); }
+.rx-brand.linking, .rx-brand.unknown { background: #ffc247; box-shadow: 0 0 10px rgba(255, 194, 71, 0.7); animation: rx-blink 1.3s ease-in-out infinite; }
+@keyframes rx-blink { 50% { opacity: 0.35; } }
+.rx-brand-name {
+  flex: none;
+  margin: 0;
+  font: 800 15px/1 var(--rx-mono);
+  letter-spacing: 0.3em;
   text-transform: uppercase;
-  pointer-events: none;
+  color: #fff;
 }
-.rx-tags b { color: var(--rx-ink); font-weight: 600; }
-.rx-tags .rx-off { color: var(--rx-red); }
+.rx-mode-switch {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(140, 205, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.rx-mode-switch button {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 13px;
+  background: transparent;
+  color: var(--rx-dim);
+  font: 600 9.5px/1 var(--rx-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+.rx-mode-switch button.on {
+  background: rgba(140, 205, 255, 0.16);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(180, 228, 255, 0.38);
+}
+.rx-mode-switch button:disabled { opacity: 0.38; cursor: default; }
+.rx-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 1px solid rgba(140, 205, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.4);
+  color: #e8f6ff;
+  cursor: pointer;
+}
+.rx-icon span { display: block; width: 14px; height: 1.6px; border-radius: 2px; background: currentColor; }
+.rx-icon.on { background: rgba(140, 205, 255, 0.18); }
+.rx-mode-note {
+  margin: 0;
+  font: 400 9.5px/1.35 var(--rx-mono);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #6f92aa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- controls ---------- */
 .rx-btn {
   font: 600 10px/1 var(--rx-mono);
   letter-spacing: 0.14em;
@@ -70,7 +132,6 @@ html, body { background: var(--rx-bg) !important; }
 .rx-btn.alert.on { background: var(--rx-red); color: #fff; }
 .rx-btn:disabled { opacity: 0.4; cursor: default; }
 .rx-btn:focus-visible, .rx-select:focus-visible, .rx-composer textarea:focus-visible { outline: 2px solid var(--rx-red); outline-offset: 2px; }
-.rx-label { font-size: 8px; letter-spacing: 0.2em; color: var(--rx-dim); text-transform: uppercase; }
 .rx-select {
   font: 600 10px/1 var(--rx-mono);
   letter-spacing: 0.1em;
@@ -83,23 +144,25 @@ html, body { background: var(--rx-bg) !important; }
   max-width: 150px;
 }
 
-/* ---------- stage: the card wall ---------- */
+/* ---------- scrolling feed ---------- */
 .rx-stage {
-  position: absolute;
-  z-index: 10;
-  left: 0;
-  right: 0;
-  top: calc(52px + env(safe-area-inset-top, 0px));
-  bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
   overflow-x: hidden;
-  padding: 6px 10px 18px;
+  overscroll-behavior-y: contain;
+  scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: #35607e transparent;
+  padding: 6px 14px 22px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 14px), transparent 100%);
 }
+.rx-stage::-webkit-scrollbar { width: 0; height: 0; }
+.rx-has-stage .rx-stage { padding-bottom: 96px; }
+/* A short answer sits in the middle of the feed, not stranded at the top. */
+.rx-stage .rx-grid { min-height: 100%; align-content: safe center; }
+
 .rx-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
@@ -108,35 +171,32 @@ html, body { background: var(--rx-bg) !important; }
 }
 .rx-grid .agent-extras { display: contents; }
 
+/* ---------- cards ---------- */
 .rx-card,
 .rx-grid .agent-card,
 .rx-grid .camera-panel,
 .rx-history .agent-card {
   position: relative;
-  background: rgba(2, 9, 16, 0.82);
-  border: 1px solid var(--rx-line);
-  border-radius: 0;
-  padding: 11px 12px 20px;
+  padding: 12px 14px 20px;
+  border: 1px solid rgba(140, 205, 255, 0.18);
+  border-radius: 14px;
+  background: rgba(8, 15, 24, 0.78);
   color: var(--rx-ink);
-  box-shadow: 0 0 14px rgba(70, 160, 255, 0.2), inset 0 0 18px rgba(30, 90, 150, 0.12);
-  animation: rx-in 0.5s ease both;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
   text-align: left;
+  animation: rx-rise 0.36s cubic-bezier(0.22, 0.9, 0.25, 1) both;
 }
-.rx-card::before, .rx-grid .agent-card::before, .rx-grid .camera-panel::before,
-.rx-card::after, .rx-grid .agent-card::after, .rx-grid .camera-panel::after {
+@keyframes rx-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.rx-grid .camera-panel::before,
+.rx-grid .camera-panel::after {
   content: '';
   position: absolute;
   width: 11px;
   height: 11px;
   pointer-events: none;
 }
-.rx-card::before, .rx-grid .agent-card::before, .rx-grid .camera-panel::before {
-  left: -1px; top: -1px; border-left: 2px solid #b4e4ff; border-top: 2px solid #b4e4ff;
-}
-.rx-card::after, .rx-grid .agent-card::after, .rx-grid .camera-panel::after {
-  right: -1px; bottom: -1px; border-right: 2px solid #b4e4ff; border-bottom: 2px solid #b4e4ff;
-}
-@keyframes rx-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.rx-grid .camera-panel::before { left: -1px; top: -1px; border-left: 2px solid #b4e4ff; border-top: 2px solid #b4e4ff; }
+.rx-grid .camera-panel::after { right: -1px; bottom: -1px; border-right: 2px solid #b4e4ff; border-bottom: 2px solid #b4e4ff; }
 
 .rx-card-head, .rx-card > header, .agent-card h4 {
   display: flex;
@@ -153,28 +213,54 @@ html, body { background: var(--rx-bg) !important; }
   flex: none;
   width: 6px;
   height: 6px;
+  display: inline-block;
   background: var(--rx-red);
   box-shadow: 0 0 7px var(--rx-red);
 }
-.agent-card h4::before { display: inline-block; }
 
-.rx-response { grid-column: 1 / -1; }
-.rx-response.rx-fresh { border-color: #ffb3bd; box-shadow: 0 0 22px rgba(255, 36, 66, 0.35), inset 0 0 18px rgba(30, 90, 150, 0.12); }
+.rx-response { grid-column: 1 / -1; padding-bottom: 12px; }
+.rx-response.rx-fresh { border-color: rgba(255, 179, 189, 0.5); box-shadow: 0 10px 30px rgba(255, 36, 66, 0.2); }
 .rx-query { margin: 0 0 8px; font-size: 11px; color: var(--rx-dim); word-break: break-word; }
 .rx-query::before { content: '> '; color: var(--rx-red); }
-.rx-response .rx-md { font: 400 14px/1.55 var(--rx-mono); }
-.rx-response .rx-md p { margin: 0 0 8px; }
+.rx-response .rx-md { font: 400 14px/1.55 var(--rx-mono); min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+.rx-response .rx-md p { margin: 0 0 8px; overflow-wrap: anywhere; word-break: break-word; }
 .rx-response .rx-md a { color: #ff7a8c; }
 .rx-response .rx-md pre, .rx-response .rx-md table { max-width: 100%; overflow-x: auto; display: block; }
 
 .agent-card p, .agent-card li { font: 400 12.5px/1.5 var(--rx-mono); margin: 2px 0; color: var(--rx-ink); }
 .agent-card ul, .agent-card ol { margin: 0; padding-left: 18px; }
-.agent-card img { display: block; width: 100%; max-height: 210px; object-fit: cover; margin: 0 0 8px; border: 1px solid rgba(140, 205, 255, 0.35); }
+.agent-card img { display: block; width: 100%; max-width: 100%; max-height: 210px; object-fit: contain; margin: 0 0 8px; border: 1px solid rgba(140, 205, 255, 0.35); }
 .agent-card audio { width: 100%; }
 .agent-card a { display: block; margin-top: 7px; color: #ff7a8c; font-size: 11px; word-break: break-all; }
+
+.rx-progress-steps {
+  margin: 8px 0 10px;
+  padding-left: 18px;
+  font: 400 11px/1.5 var(--rx-mono);
+  color: #9ec4dc;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.rx-progress-steps li { margin: 2px 0; }
+.rx-stop-button {
+  margin-top: 6px;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 90, 110, 0.5);
+  border-radius: 8px;
+  background: rgba(255, 36, 66, 0.15);
+  color: #ffd0d6;
+  font: 700 10px/1 var(--rx-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.rx-stop-button:active { background: rgba(255, 36, 66, 0.3); }
 .agent-meta { position: absolute; left: 12px; bottom: 5px; font: 400 8px var(--rx-mono); letter-spacing: 0.16em; color: #5b7d94; }
 .agent-big { font: 700 36px/1.05 Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif !important; letter-spacing: 0.01em; color: #fff !important; margin: 4px 0 8px !important; }
 .agent-stat { border-color: #ffd0d6; }
+.agent-field { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 !important; word-break: break-word; }
+.agent-field span { font: 700 8px var(--rx-mono); letter-spacing: 0.18em; color: var(--rx-dim); text-transform: uppercase; }
+.agent-body { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 
 .agent-vbars { display: flex; align-items: flex-end; gap: 7px; padding-top: 4px; border-bottom: 1px solid rgba(140, 205, 255, 0.5); }
 .agent-vcol { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
@@ -191,16 +277,31 @@ html, body { background: var(--rx-bg) !important; }
 .agent-row .agent-go { background: var(--rx-red); border-color: var(--rx-red); color: #fff; }
 .agent-status { color: #9ee7ff; font-size: 11px; }
 
-.rx-grid .camera-panel { position: relative; left: auto; right: auto; bottom: auto; max-width: none; margin: 0; z-index: auto; grid-column: span 1; }
-.rx-grid .camera-panel video { width: 100%; max-height: 240px; background: #000; border: 1px solid rgba(140, 205, 255, 0.4); }
+/* ---------- camera ---------- */
+.rx-grid .camera-panel { background: rgba(2, 9, 16, 0.55); animation: rx-fade 0.4s ease both; }
+/* The camera card must not use transform, filter or backdrop-filter: they would trap the fixed full-screen video. */
+.rx-grid .camera-panel video {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  object-fit: cover;
+  opacity: 0.42;
+  filter: grayscale(0.35) contrast(1.05);
+  border: 0;
+  pointer-events: none;
+}
 .rx-grid .camera-panel p { font: 400 10px var(--rx-mono); color: var(--rx-dim); margin: 6px 0 0; }
+@keyframes rx-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- the ring ---------- */
 .rx-ring {
   position: absolute;
   z-index: 12;
   left: 50%;
-  top: 42%;
+  top: 40%;
   width: min(64vw, 290px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
@@ -214,11 +315,14 @@ html, body { background: var(--rx-bg) !important; }
 .rx-ring:disabled { cursor: default; }
 .rx-has-stage .rx-ring, .rx-ring.rx-ring-small {
   left: auto;
-  right: 12px;
+  right: 14px;
   top: auto;
-  bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(126px + env(safe-area-inset-bottom, 0px));
   width: 84px;
   transform: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(4, 9, 15, 0.94) 58%, rgba(4, 9, 15, 0.72) 100%);
+  box-shadow: 0 0 0 1px rgba(255, 36, 66, 0.22), 0 10px 24px rgba(0, 0, 0, 0.6);
 }
 .rx-ring svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 12px rgba(255, 36, 66, 0.55)); }
 .rx-ring-caption {
@@ -260,26 +364,31 @@ html, body { background: var(--rx-bg) !important; }
 @keyframes rx-spin { to { transform: rotate(360deg); } }
 @keyframes rx-pulse { 50% { transform: scale(1.045); } }
 
-/* ---------- bottom status line + command line ---------- */
+/* ---------- status line + composer ---------- */
 .rx-statusbar {
-  position: absolute;
-  z-index: 14;
-  left: 10px;
-  right: 108px;
-  bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 5px;
+  gap: 3px;
+  padding: 0 16px 5px;
   font: 400 10px var(--rx-mono);
   letter-spacing: 0.08em;
   color: var(--rx-ink);
   min-width: 0;
 }
 .rx-sb-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.rx-readout { flex-wrap: wrap; row-gap: 2px; gap: 4px 10px; font-size: 9px; letter-spacing: 0.12em; }
+.rx-readout {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  gap: 4px 10px;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--rx-dim);
+  text-transform: uppercase;
+}
 .rx-readout .rx-model { color: #9ec4dc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; text-transform: none; }
-.rx-sb-row .rx-btn { padding: 4px 6px; font-size: 9px; }
 .rx-level { display: flex; gap: 2px; align-items: flex-end; height: 12px; flex: none; }
 .rx-level i { display: block; width: 3px; height: 4px; background: #5a1520; }
 .rx-level.live i { background: var(--rx-red); animation: rx-bar 0.8s ease-in-out infinite; }
@@ -287,20 +396,19 @@ html, body { background: var(--rx-bg) !important; }
 .rx-level.live i:nth-child(3n + 1) { animation-delay: 0.3s; }
 .rx-level.live i:nth-child(5n) { animation-delay: 0.45s; }
 @keyframes rx-bar { 0%, 100% { height: 3px; } 50% { height: 12px; } }
-.rx-readout { color: var(--rx-dim); text-transform: uppercase; }
-.rx-transcript { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rx-transcript { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: #a9c6da; }
+
 .rx-composer {
-  position: absolute;
-  z-index: 15;
-  left: 8px;
-  right: 8px;
-  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  flex: none;
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  padding: 6px;
-  background: rgba(0, 0, 0, 0.78);
-  border: 1px solid rgba(140, 205, 255, 0.55);
+  margin: 0 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 6px 6px 8px;
+  border: 1px solid rgba(140, 205, 255, 0.2);
+  border-radius: 16px;
+  background: rgba(6, 12, 20, 0.92);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
 }
 .rx-prompt { color: var(--rx-red); font-weight: 700; padding: 6px 0 6px 4px; }
 .rx-composer textarea {
@@ -315,85 +423,282 @@ html, body { background: var(--rx-bg) !important; }
   max-height: 90px;
 }
 .rx-composer textarea::placeholder { color: #4f7088; }
+.rx-composer textarea:focus, .rx-composer textarea:focus-visible { outline: none; }
+.rx-composer .rx-btn { border-radius: 10px; border-color: rgba(140, 205, 255, 0.2); font-size: 9px; padding: 7px 8px; }
 .rx-composer .rx-btn.send { background: var(--rx-red); border-color: var(--rx-red); color: #fff; }
+.rx-composer .rx-btn.send:not(:disabled) { box-shadow: 0 0 14px rgba(255, 36, 66, 0.45); }
 .rx-composer .rx-btn.send:disabled { background: transparent; color: #7a3a44; border-color: #7a3a44; }
 
-/* ---------- history overlay ---------- */
-.rx-history { display: flex; flex-direction: column; gap: 10px; }
-.rx-msg { border-left: 2px solid rgba(140, 205, 255, 0.5); padding: 4px 0 4px 10px; }
-.rx-msg.assistant { border-left-color: var(--rx-red); }
+/* quiet status buttons */
+.rx-statusbar .rx-btn {
+  padding: 4px 8px;
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  border-color: rgba(140, 205, 255, 0.26);
+  background: rgba(0, 0, 0, 0.35);
+  color: #b9d4e6;
+  border-radius: 8px;
+}
+.rx-statusbar .rx-btn.on {
+  background: rgba(255, 36, 66, 0.16);
+  border-color: rgba(255, 36, 66, 0.5);
+  color: #ffb3bd;
+}
+
+/* ---------- history ---------- */
+.rx-history { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.rx-empty { text-align: center; color: var(--rx-dim); font-size: 11px; letter-spacing: 0.16em; padding: 30px 0; }
+.rx-history .rx-msg { margin: 0; border-left: 0; border-radius: 12px; padding: 10px 12px; background: rgba(10, 18, 28, 0.6); min-width: 0; max-width: 100%; overflow: hidden; }
+.rx-history .rx-msg .rx-md { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+.rx-history .rx-msg.user { align-self: flex-end; max-width: 88%; border-bottom-right-radius: 4px; background: rgba(140, 205, 255, 0.06); }
+.rx-history .rx-msg.assistant { align-self: flex-start; max-width: 94%; border-bottom-left-radius: 4px; background: rgba(12, 20, 30, 0.66); }
 .rx-msg-meta { font: 700 9px var(--rx-mono); letter-spacing: 0.18em; color: var(--rx-dim); margin-bottom: 4px; }
 .rx-msg .rx-md { font: 400 13px/1.5 var(--rx-mono); }
-.rx-empty { text-align: center; color: var(--rx-dim); font-size: 11px; letter-spacing: 0.16em; padding: 30px 0; }
 
 /* ---------- tiny mode: just the ring ---------- */
-.rx-tiny .rx-stage, .rx-tiny .rx-statusbar, .rx-tiny .rx-composer, .rx-tiny .rx-tags { display: none; }
-.rx-tiny .rx-topbar > :not(.rx-keep) { display: none; }
+.rx-tiny .rx-stage, .rx-tiny .rx-statusbar, .rx-tiny .rx-composer { display: none; }
+.rx-tiny .rx-header .rx-mode-switch, .rx-tiny .rx-mode-note { display: none; }
 .rx-tiny .rx-ring { left: auto; right: 12px; top: auto; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 84px; transform: none; }
 .rx-tiny .rx-ring-caption { display: none; }
 
-/* ---------- panels kept from the old interface, re-skinned ---------- */
+/* ---------- overlay + panels kept from the old interface ---------- */
 .rx-overlay { position: absolute; z-index: 25; left: 8px; right: 8px; top: calc(48px + env(safe-area-inset-top, 0px)); max-height: 60%; overflow-y: auto; pointer-events: none; }
 .rx-overlay > * { pointer-events: auto; margin-top: 8px; }
-.rx-app .menu-panel, .rx-app .settings-panel, .rx-app .attachment-menu, .rx-app .activity-panel, .rx-app .permission-panel {
+.rx-app .attachment-menu {
+  position: absolute;
+  left: 10px;
+  bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
   background: rgba(2, 9, 16, 0.95);
   border: 1px solid var(--rx-line);
   border-radius: 0;
   color: var(--rx-ink);
   font-family: var(--rx-mono);
 }
-.rx-app .menu-panel { top: calc(46px + env(safe-area-inset-top, 0px)); right: 8px; z-index: 40; }
-.rx-app .menu-panel button, .rx-app .attachment-menu button { color: var(--rx-ink); border-radius: 0; text-transform: uppercase; letter-spacing: 0.1em; font-size: 12px; }
-.rx-app .settings-panel { top: calc(46px + env(safe-area-inset-top, 0px)); right: 8px; z-index: 40; max-height: calc(100% - 60px); overflow-y: auto; }
-.rx-app .attachment-menu { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); left: 10px; z-index: 40; }
+.rx-app .attachment-menu button { color: var(--rx-ink); border-radius: 0; text-transform: uppercase; letter-spacing: 0.1em; font-size: 12px; }
 .rx-app .panel-close { border-radius: 0; background: transparent; border: 1px solid #cfe9ff; color: #cfe9ff; font-size: 18px; }
 .rx-app .image-preview { position: absolute; left: 10px; bottom: calc(112px + env(safe-area-inset-bottom, 0px)); z-index: 20; padding: 4px; background: rgba(0, 0, 0, 0.8); border: 1px solid var(--rx-line); }
 .rx-app .image-preview button { border-radius: 0; background: var(--rx-red); border-color: var(--rx-red); width: 28px; height: 28px; min-width: 28px; font-size: 16px; }
+.rx-app .file-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 6px;
+  padding: 7px 8px 7px 10px;
+  border: 1px solid rgba(140, 205, 255, 0.25);
+  border-radius: 10px;
+  background: rgba(6, 12, 20, 0.92);
+  font-family: var(--rx-mono);
+}
+.rx-app .file-chip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #e8f6ff; }
+.rx-app .file-chip small { flex: none; font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--rx-dim); }
+.rx-app .file-chip button { flex: none; width: 26px; height: 26px; padding: 0; border: 1px solid var(--rx-red); border-radius: 8px; background: var(--rx-red); color: #fff; font-size: 15px; line-height: 1; }
 .rx-app .settings-token input { border-radius: 0; }
 
-@media (min-width: 900px) {
-  .rx-composer { left: 50%; right: auto; width: min(760px, calc(100% - 160px)); transform: translateX(-50%); }
-  .rx-statusbar { left: 16px; right: auto; width: 60%; }
-  .rx-stage { padding: 6px 24px 18px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rx-r-dots, .rx-r-ticks, .rx-r-main, .rx-ring svg, .rx-level.live i, .rx-card, .agent-card { animation: none !important; }
-}
-
-/* ---------- v2 refinements ---------- */
-.rx-response { padding-bottom: 12px; }
-@keyframes rx-in {
-  0% { opacity: 0; transform: translateY(10px) scale(0.98); filter: brightness(2.2); }
-  35% { opacity: 1; filter: brightness(1.7); }
-  45% { opacity: 0.55; filter: brightness(1); }
-  60% { opacity: 1; filter: brightness(1.4); }
-  100% { opacity: 1; transform: none; filter: none; }
-}
-.agent-field { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 !important; word-break: break-word; }
-.agent-field span { font: 700 8px var(--rx-mono); letter-spacing: 0.18em; color: var(--rx-dim); text-transform: uppercase; }
-.agent-body { white-space: pre-wrap; }
-
-/* The live camera fills the screen behind the cards, dimmed, like the video. */
-.rx-grid .camera-panel video {
+/* ---------- menu: bottom sheet ---------- */
+.rx-scrim {
   position: fixed;
   inset: 0;
-  z-index: 0;
-  width: 100vw;
-  height: 100dvh;
-  max-height: none;
-  object-fit: cover;
-  opacity: 0.42;
-  filter: grayscale(0.35) contrast(1.05);
-  border: 0;
-  pointer-events: none;
+  z-index: 55;
+  background: rgba(2, 5, 10, 0.58);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: rx-fade 0.2s ease both;
 }
-.rx-grid .camera-panel { background: rgba(2, 9, 16, 0.55); animation: rx-fade 0.4s ease both; }
-/* The camera card must not use transform, filter or backdrop-filter: they would trap the fixed full-screen video. */
-@keyframes rx-fade { from { opacity: 0; } to { opacity: 1; } }
+.rx-app .menu-panel {
+  position: fixed;
+  top: auto;
+  left: 10px;
+  right: 10px;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  width: auto;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid rgba(140, 205, 255, 0.2);
+  border-radius: 18px;
+  background: #060c14;
+  color: var(--rx-ink);
+  font-family: var(--rx-mono);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  max-height: min(68dvh, 520px);
+  overflow-y: auto;
+  animation: rx-sheet 0.24s cubic-bezier(0.22, 0.9, 0.25, 1) both;
+}
+@keyframes rx-sheet { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
+.rx-app .menu-panel button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 13px 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #e8f6ff;
+  font: 600 10.5px/1.2 var(--rx-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.rx-app .menu-panel button:active { background: rgba(140, 205, 255, 0.14); }
+.rx-menu-sep { display: block; height: 1px; margin: 6px 10px; background: rgba(140, 205, 255, 0.14); }
+.rx-menu-field {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px 4px;
+  font: 600 9px/1 var(--rx-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--rx-dim);
+}
+.rx-menu-field .rx-select { width: 100%; max-width: none; border-radius: 10px; }
 
+/* ---------- full-screen sheets ---------- */
+.rx-app .settings-panel,
+.rx-app .nova-knowledge-shell,
+.rx-app .activity-panel,
+.rx-app .permission-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  height: 100%;
+  margin: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  background: rgba(4, 9, 16, 0.99);
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  animation: rx-sheet-up 0.24s cubic-bezier(0.22, 0.9, 0.25, 1) both;
+}
+@keyframes rx-sheet-up { from { opacity: 0; transform: translateY(22px); } }
+
+/* ---------- sheets speak the same visual language as the app ---------- */
+.rx-app .settings-panel,
+.rx-app .settings-panel *,
+.rx-app .nova-knowledge-shell,
+.rx-app .nova-knowledge-shell *,
+.rx-app .activity-panel,
+.rx-app .activity-panel *,
+.rx-app .permission-panel,
+.rx-app .permission-panel * {
+  font-family: var(--rx-mono);
+}
+.rx-app .settings-panel h2,
+.rx-app .nova-knowledge-shell h3,
+.rx-app .activity-panel h3,
+.rx-app .permission-panel h3 {
+  margin: 0 0 8px;
+  font: 700 13px/1.3 var(--rx-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.rx-app .settings-panel p,
+.rx-app .settings-panel span,
+.rx-app .settings-panel small,
+.rx-app .nova-knowledge-shell p,
+.rx-app .activity-panel p,
+.rx-app .activity-item span {
+  color: #93aec2;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.rx-app .settings-panel label,
+.rx-app .settings-panel .settings-token > label,
+.rx-app .mode-option strong {
+  display: block;
+  margin: 10px 0 6px;
+  font: 700 9px/1.3 var(--rx-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7fa2bd;
+}
+.rx-app .settings-panel input,
+.rx-app .settings-panel textarea,
+.rx-app .settings-panel select,
+.rx-app .activity-panel input,
+.rx-app .activity-panel textarea {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 10px 11px;
+  border: 1px solid rgba(140, 205, 255, 0.22);
+  border-radius: 10px;
+  background: #04090f;
+  color: #e8f6ff;
+  font: 400 12px/1.4 var(--rx-mono);
+}
+.rx-app .settings-panel input:focus,
+.rx-app .settings-panel textarea:focus,
+.rx-app .activity-panel textarea:focus { outline: 1px solid rgba(180, 228, 255, 0.5); }
+.rx-app .settings-panel button,
+.rx-app .activity-panel button,
+.rx-app .permission-panel button {
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 11px 12px;
+  border: 1px solid rgba(140, 205, 255, 0.25);
+  border-radius: 10px;
+  background: rgba(140, 205, 255, 0.09);
+  color: #e8f6ff;
+  font: 600 10px/1.2 var(--rx-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.rx-app .settings-panel button:active,
+.rx-app .activity-panel button:active { background: rgba(140, 205, 255, 0.2); }
+.rx-app .settings-panel .panel-close,
+.rx-app .activity-panel .panel-close,
+.rx-app .permission-panel .panel-close {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 17px;
+  background: transparent;
+}
+.rx-app .settings-heading { margin-bottom: 12px; }
+.rx-app .activity-item {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: rgba(10, 18, 28, 0.7);
+  border: 1px solid rgba(140, 205, 255, 0.12);
+}
+
+/* ---------- scroll feedback: the header settles as the feed moves ---------- */
+.rx-header,
+.rx-mode-note,
+.rx-brand-name {
+  transition: padding 0.22s ease, background 0.22s ease, box-shadow 0.22s ease,
+    opacity 0.18s ease, max-height 0.22s ease, font-size 0.22s ease, letter-spacing 0.22s ease;
+}
+.rx-mode-note { max-height: 22px; overflow: hidden; }
+.rx-app.rx-scrolled .rx-header {
+  padding-bottom: 6px;
+  background: rgba(3, 8, 14, 0.97);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
+}
+.rx-app.rx-scrolled .rx-brand-name { font-size: 13px; letter-spacing: 0.26em; }
+.rx-app.rx-scrolled .rx-mode-note { opacity: 0; max-height: 0; }
+
+/* ---------- narrow phones ---------- */
 @media (max-width: 460px) {
-  .rx-topbar { gap: 4px; left: 6px; right: 6px; }
   .rx-btn { font-size: 9px; padding: 6px 5px; letter-spacing: 0.06em; }
   .rx-select { font-size: 9px; max-width: 96px; padding: 5px 3px; letter-spacing: 0.04em; }
-  .rx-label { display: none; }
+}
+
+/* ---------- wide screens ---------- */
+@media (min-width: 900px) {
+  .rx-composer { width: min(760px, calc(100% - 32px)); margin-left: auto; margin-right: auto; }
+  .rx-stage { padding: 6px 24px 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rx-r-dots, .rx-r-ticks, .rx-r-main, .rx-ring svg, .rx-level.live i, .rx-card, .agent-card { animation: none !important; }
 }

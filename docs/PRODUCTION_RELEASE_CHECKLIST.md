@@ -15,9 +15,9 @@ This checklist separates automated repository checks from evidence that requires
 - [ ] `zipalign -c -v 4` succeeds.
 - [ ] Release artifact SHA-256 is recorded and the artifact is retained.
 
-## GitHub Actions release configuration
+## Release signing configuration
 
-The manually dispatched `NOVA Production Android Release` workflow requires a real public HTTPS backend URL and these repository Actions secrets:
+GitHub Actions workflows were removed from this repository, so a production release is built locally with `tools/release-android.sh`. It needs a real public HTTPS backend URL and these environment secrets:
 
 - `NOVA_KEYSTORE_BASE64`: base64-encoded Java keystore file.
 - `NOVA_KEYSTORE_PASSWORD`: keystore password.
@@ -38,13 +38,19 @@ On Windows PowerShell, encode the keystore with:
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("nova-release.jks")) | Set-Content -NoNewline nova-release.jks.base64
 ```
 
-In GitHub repository Settings → Secrets and variables → Actions, create these secrets:
-- `NOVA_KEYSTORE_BASE64`: contents of `nova-release.jks.base64`.
-- `NOVA_KEYSTORE_PASSWORD`: the keystore password.
-- `NOVA_KEY_ALIAS`: `nova-release` (or the alias you selected).
-- `NOVA_KEY_PASSWORD`: the private-key password.
+Export them in your shell (never commit them) and run the release script:
 
-Keep the original `.jks` and passwords securely backed up. Losing the signing key can prevent future updates from being installed over the existing app. Never commit the keystore, base64 file, passwords, signing properties, or private keys. Do not paste them into chat, issues, workflow logs, or source files. The release workflow intentionally fails if signing material is absent.
+```bash
+export NOVA_KEYSTORE_BASE64="$(cat nova-release.jks.base64)"
+export NOVA_KEYSTORE_PASSWORD='...'
+export NOVA_KEY_ALIAS='nova-release'
+export NOVA_KEY_PASSWORD='...'
+tools/release-android.sh --backend-url https://nova.example.com
+```
+
+The script validates the backend origin, requires `/api/status` to report `online: true`, runs the dependency audits and test suites, builds the pinned arm64-v8a llama.cpp runtime with `tools/build-llama-android.sh`, and then compiles, signs and verifies the release APK.
+
+Keep the original `.jks` and passwords securely backed up. Losing the signing key can prevent future updates from being installed over the existing app. Never commit the keystore, base64 file, passwords, signing properties, or private keys. Do not paste them into chat, issues, build logs, or source files. The release script intentionally fails if signing material is absent.
 
 The backend must be deployed and reachable over HTTPS before release. Configure authentication, TLS, rate limits, monitoring, backups, retention, and server-side approval enforcement independently. The APK build does not deploy or secure the backend.
 
@@ -72,4 +78,4 @@ Run these tests on the intended phone using the signed release APK. Record Andro
 
 A release is production-ready only after every automated gate and applicable device/deployment acceptance item is evidenced. A debug APK or unsigned release APK is not a production deliverable.
 
-This workflow currently builds an arm64-v8a APK. It does not establish Play Store policy compliance, independent security certification, model quality, consciousness, or a separately trained NOVA foundation model.
+This script currently builds an arm64-v8a APK. It does not establish Play Store policy compliance, independent security certification, model quality, consciousness, or a separately trained NOVA foundation model.

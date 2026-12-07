@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nova_background">#02040A</color>
+    <color name="nova_accent">#72E6FF</color>
+    <color name="colorPrimary">#02040A</color>
+    <color name="colorPrimaryDark">#02040A</color>
+    <color name="colorAccent">#72E6FF</color>
+</resources>

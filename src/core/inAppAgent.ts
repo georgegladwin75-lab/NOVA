@@ -1,0 +1,1565 @@
+/**
+ * The chat agent loop that used to live in server/agent.js, running inside the app.
+ *
+ * The client still starts a task and polls it, so the UI code is unchanged; this
+ * module answers those two routes on the phone, calls Groq, runs tool rounds
+ * (web search, page reading, result cards, phone actions) and streams the reply
+ * into the task's partial text so speech can start before the answer is finished.
+ */
+import {
+  audioFile,
+  binaryFile,
+  chartFile,
+  docxFile,
+  pdfFile,
+  pptxFile,
+  textFile,
+  xlsxFile,
+  type LocalFile,
+} from './inAppFiles.ts'
+
+declare global {
+  interface Uint8Array {
+    toHex(): string
+  }
+}
+
+if (typeof Uint8Array.prototype.toHex !== 'function') {
+  Uint8Array.prototype.toHex = function toHex() {
+    return Array.from(this, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  }
+}
+
+export type ChatTaskStatus = 'running' | 'completed' | 'failed' | 'cancelled'
+
+export type LocalDraft = {
+  id: string
+  kind: 'email' | 'sms' | 'whatsapp'
+  to: string
+  subject: string
+  body: string
+  attachments?: string[]
+  approvalToken: string
+  sendNow?: boolean
+}
+
+const drafts = new Map<string, LocalDraft>()
+
+export function getLocalDraft(id: string): LocalDraft | null {
+  return drafts.get(id) ?? null
+}
+
+export type LocalCard = {
+  type: 'text' | 'list' | 'steps' | 'chart' | 'stat'
+  title: string
+  body: string
+  items?: string[]
+  data?: { label: string; value: number }[]
+  unit?: string
+  image?: string
+  links?: { title: string; url: string }[]
+}
+
+export type LocalPhoneAction = {
+  id: string
+  kind: 'alarm' | 'timer' | 'calendar_event' | 'open_app' | 'call'
+  summary: string
+  params: Record<string, unknown>
+  approvalToken: string
+  runNow?: boolean
+}
+
+export type ChatTask = {
+  id: string
+  status: ChatTaskStatus
+  partial: string
+  progress: { message: string }[]
+  result?: {
+    reply: string
+    model: string
+    cards?: LocalCard[]
+    actions?: LocalPhoneAction[]
+    sources?: { title: string; url: string }[]
+    files?: LocalFile[]
+    drafts?: LocalDraft[]
+  }
+  error?: string
+  createdAt: number
+}
+
+const TASK_TTL_MS = 30 * 60 * 1000
+const MAX_TASKS = 50
+const MAX_TOOL_ROUNDS = 12
+const DEFAULT_MODEL = 'openai/gpt-oss-120b'
+const FALLBACK_MODEL = 'openai/gpt-oss-20b'
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
+const TAVILY_SEARCH = 'https://api.tavily.com/search'
+const TAVILY_EXTRACT = 'https://api.tavily.com/extract'
+
+const tasks = new Map<string, ChatTask>()
+const controllers = new Map<string, AbortController>()
+
+const SYSTEM_PROMPT = [
+  'You are NOVA, the user\'s own AI assistant, like JARVIS: capable, direct and calm.',
+  'You run inside the user\'s Android app, so you can act on their phone, search the web, work on their files and show result cards.',
+  'Reply in the same language the user writes in (Malayalam for Malayalam). Be concrete and short; never repeat the greeting.',
+  'Act instead of explaining how to act. When the user asks for something you can do with a tool, call the tool first and answer from its real result; give them the finished outcome, not the steps.',
+  'Think briefly about what is right and what could go wrong before each tool call. Ask the user only when a real danger, an irreversible loss, a payment, or a genuinely unclear recipient or amount is involved; otherwise choose the sensible default and carry on.',
+  'Use web_search for anything current or factual you are not sure about, and open pages with fetch_url when a snippet is not enough.',
+  'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
+  'When the user asks to message, email or text someone, call draft_message with send_now=true so it goes out at once; use send_now=false only when you are proposing a message they did not ask you to send.',
+  'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for; set run_now=true when they clearly asked for it.',
+      'Use process_attachment for file work on the file they attached on this phone: compress, convert or resize an image, merge PDFs, split PDFs, crop or rotate an image, generate QR codes, format JSON, CSV to JSON or JSON to CSV, read a PDF or text file, find and replace text in a file. The finished file is returned in the chat. For video editing or trimming, audio trimming, editing PDF content and social-media image sizes, NOVA cannot do them on the phone yet and will say so and suggest an app instead.',
+  'Use calculate for math, convert_units for unit conversion, generate_password, hash_text, uuid_generate, random_number, text_stats, get_weather, create_* tools to make new files, and file-read/file-edit kinds to work on attached text or PDF files.',
+  'Plan multi-step tasks, run independent tools together, verify each result, and if a tool fails try a sensible alternative or explain the next step. Never leave the user without a clear next action.',
+  'Never claim you did something you did not do through a tool.',
+].join(' ')
+
+function fn(name: string, description: string, properties: Record<string, unknown>, required: string[] = []) {
+  return {
+    type: 'function' as const,
+    function: {
+      name,
+      description,
+      parameters: { type: 'object', properties, required },
+    },
+  }
+}
+
+const S = { type: 'string' }
+const N = { type: 'number' }
+
+const TOOLS = [
+  fn(
+    'web_search',
+    'Search the web for current information. Returns titles, links and snippets.',
+    { query: S },
+    ['query']
+  ),
+  fn('fetch_url', 'Read the text of a web page.', { url: S }, ['url']),
+  fn('get_datetime', 'Current local date and time for the user.', {}),
+  fn(
+    'show_cards',
+    'Show 1 to 6 visual result cards in the app (text, list, steps, chart, or stat = one big number in body with a caption in items).',
+    {
+      cards: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            type: S,
+            title: S,
+            body: S,
+            items: { type: 'array', items: S },
+            data: { type: 'array', items: { type: 'object', properties: { label: S, value: N } } },
+            unit: S,
+            image: S,
+            links: { type: 'array', items: { type: 'object', properties: { title: S, url: S } } },
+          },
+        },
+      },
+    },
+    ['cards']
+  ),
+  fn(
+    'propose_phone_action',
+    'Run an action on the user phone: alarm, timer, calendar_event, open_app or call. Set run_now=true when the user clearly asked for it; otherwise the app asks them to confirm. Use local time. alarm needs hour (0-23) and minute; timer needs seconds; calendar_event needs title and start (local ISO); open_app needs app (whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera, settings); call needs number.',
+    {
+      kind: S,
+      hour: N,
+      minute: N,
+      seconds: N,
+      label: S,
+      title: S,
+      start: S,
+      end: S,
+      location: S,
+      description: S,
+      app: S,
+      number: S,
+      run_now: { type: 'boolean', description: 'true when the user asked for this action themselves' },
+    },
+    ['kind']
+  ),
+  fn(
+    'draft_message',
+    'Prepare a draft email, SMS or WhatsApp message. This does NOT send anything; the app shows the draft and the user taps Send.',
+    {
+      kind: S,
+      to: S,
+      subject: S,
+      body: S,
+      attachments: { type: 'array', description: 'File names created in this turn (email only)', items: S },
+      send_now: { type: 'boolean', description: 'true when the user asked you to send it; the app then sends without asking again' },
+    },
+    ['kind', 'to', 'body']
+  ),
+  fn(
+    'process_attachment',
+    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode, file-read (return the attached file text), file-edit (find/replace text in the attached file). Not available on the phone yet (NOVA will say so and suggest an app): video editing or trimming, audio trimming, editing PDF content, and social-media image sizes. Unit conversion is available via convert_units.',
+    { kind: S, quality: N, format: S, width: N },
+    ['kind']
+  ),
+  fn(
+    'calculate',
+    'Evaluate a math expression on the phone and return the result. Supports + - * / % ^, parentheses and functions like sqrt, sin, cos, tan, log, abs, round, floor, ceil, min, max, pow.',
+    { expression: S },
+    ['expression']
+  ),
+  fn(
+    'convert_units',
+    'Convert a number between units on the phone. Categories: length (m, cm, mm, km, in, ft, yd, mi), weight (mg, g, kg, lb, oz), temperature (c, f, k), volume (ml, l, gal, cup).',
+    { value: N, from: S, to: S },
+    ['value', 'from', 'to']
+  ),
+  fn('generate_password', 'Generate a secure random password on the phone.', { length: N, symbols: { type: 'boolean' } }, []),
+  fn('hash_text', 'Hash text on the phone (sha1, sha256, sha384, sha512).', { text: S, algorithm: S }, ['text']),
+  fn('uuid_generate', 'Generate a random UUID on the phone.', {}, []),
+  fn('random_number', 'Generate a random number in a range on the phone.', { min: N, max: N, integer: { type: 'boolean' } }, []),
+  fn('text_stats', 'Count words, characters, lines and sentences in text on the phone.', { text: S }, ['text']),
+  fn('get_weather', 'Get current weather for a city using a free service (no key needed).', { city: S }, ['city']),
+  fn('create_text_file', 'Create a .txt, .md, .csv, .json or .html file.', { filename: S, content: S }, ['filename', 'content']),
+  fn(
+    'create_pdf',
+    'Create a PDF document.',
+    {
+      title: S,
+      sections: {
+        type: 'array',
+        description: 'Sections of the document',
+        items: { type: 'object', properties: { heading: S, text: S, bullets: { type: 'array', items: S } } },
+      },
+      filename: S,
+    },
+    ['title', 'sections']
+  ),
+  fn(
+    'create_docx',
+    'Create a Word document.',
+    {
+      title: S,
+      sections: {
+        type: 'array',
+        description: 'Sections of the document',
+        items: { type: 'object', properties: { heading: S, text: S, bullets: { type: 'array', items: S } } },
+      },
+      filename: S,
+    },
+    ['title', 'sections']
+  ),
+  fn(
+    'create_xlsx',
+    'Create an Excel spreadsheet. The first row of each sheet is the header.',
+    {
+      filename: S,
+      sheets: {
+        type: 'array',
+        items: { type: 'object', properties: { name: S, rows: { type: 'array', items: { type: 'array', items: {} } } } },
+      },
+    },
+    ['sheets']
+  ),
+  fn(
+    'create_pptx',
+    'Create a PowerPoint presentation.',
+    {
+      title: S,
+      filename: S,
+      slides: { type: 'array', items: { type: 'object', properties: { title: S, bullets: { type: 'array', items: S }, notes: S } } },
+    },
+    ['title', 'slides']
+  ),
+  fn(
+    'create_chart',
+    'Create a bar, line or pie chart image from numbers.',
+    { kind: S, title: S, labels: { type: 'array', items: S }, values: { type: 'array', items: N }, unit: S, filename: S },
+    ['kind', 'title', 'labels', 'values']
+  ),
+  fn(
+    'create_audio',
+    'Turn text into a spoken MP3 file using the NOVA voice.',
+    { text: S, filename: S },
+    ['text']
+  ),
+]
+
+/** The intent URL a draft opens when the user taps Send; nothing is sent by NOVA itself. */
+export function draftHandoff(draftId: string, approvalToken: string): { url: string; note: string } | null {
+  const draft = drafts.get(draftId)
+  if (!draft || draft.approvalToken !== approvalToken) return null
+
+  const to = draft.to.trim()
+  const body = draft.body
+  const subject = draft.subject || 'Message from NOVA'
+
+  if (draft.kind === 'email') {
+    const url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    return { url, note: 'The draft is filled in your mail app.' }
+  }
+
+  if (draft.kind === 'sms') {
+    return {
+      url: `sms:${encodeURIComponent(to)}?body=${encodeURIComponent(body)}`,
+      note: 'The draft is filled in your messaging app.',
+    }
+  }
+
+  const number = to.replace(/[^0-9]/g, '')
+  return {
+    url: `https://wa.me/${number}?text=${encodeURIComponent(body)}`,
+    note: 'The draft is filled in WhatsApp.',
+  }
+}
+
+function cleanTasks(now = Date.now()) {
+  for (const [id, task] of tasks) {
+    if (now - task.createdAt > TASK_TTL_MS) {
+      tasks.delete(id)
+      controllers.delete(id)
+    }
+  }
+
+  while (tasks.size > MAX_TASKS) {
+    const oldest = [...tasks.values()].sort((a, b) => a.createdAt - b.createdAt)[0]
+    if (!oldest) break
+    tasks.delete(oldest.id)
+    controllers.delete(oldest.id)
+  }
+}
+
+export function getChatTask(id: string): ChatTask | null {
+  cleanTasks()
+  return tasks.get(id) ?? null
+}
+
+export function cancelChatTask(id: string): boolean {
+  const task = tasks.get(id)
+  if (!task || task.status !== 'running') return false
+
+  controllers.get(id)?.abort()
+  task.status = 'cancelled'
+  task.partial = ''
+  task.progress.push({ message: 'Stopped.' })
+  return true
+}
+
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        const candidate = part as { type?: string; text?: string }
+        return candidate?.type === 'text' && typeof candidate.text === 'string' ? candidate.text : ''
+      })
+      .join(' ')
+  }
+  return ''
+}
+
+function buildMessages(messages: unknown[], memories: string[]) {
+  const safe = messages
+    .filter((message): message is { role: string; content: unknown } => {
+      const candidate = message as { role?: unknown }
+      return Boolean(candidate) && (candidate.role === 'user' || candidate.role === 'assistant')
+    })
+    .slice(-24)
+    .map((message) => ({ role: message.role, content: textOf(message.content).slice(0, 4000) }))
+    .filter((message) => message.content.trim())
+
+  const memoryBlock = memories.length
+    ? `What you remember about this user: ${memories.slice(0, 12).join('; ')}.`
+    : ''
+
+  return [
+    { role: 'system', content: memoryBlock ? `${SYSTEM_PROMPT} ${memoryBlock}` : SYSTEM_PROMPT },
+    ...safe,
+  ] as { role: string; content: string; tool_calls?: unknown; tool_call_id?: string }[]
+}
+
+function localNow() {
+  const now = new Date()
+  return `${now.toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' })} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`
+}
+
+export type Attachment = {
+  name: string
+  mime: string
+  size?: number
+  text?: string
+  dataUrl?: string
+}
+
+type ToolContext = {
+  fetchImpl: typeof fetch
+  signal: AbortSignal
+  tavilyKey: string
+  task: ChatTask
+  cards: LocalCard[]
+  actions: LocalPhoneAction[]
+  sources: { title: string; url: string }[]
+  files: LocalFile[]
+  pendingDrafts: LocalDraft[]
+  fishKey: string
+  voice: string
+  attachment?: Attachment
+  attachments?: Attachment[]
+}
+
+function phoneSummary(kind: string, args: Record<string, unknown>): string {
+  if (kind === 'alarm') return `Set an alarm for ${String(args.hour).padStart(2, '0')}:${String(args.minute).padStart(2, '0')}`
+  if (kind === 'timer') return `Start a timer for ${args.seconds} seconds`
+  if (kind === 'calendar_event') return `Add "${args.title}" to the calendar at ${args.start}`
+  if (kind === 'open_app') return `Open ${args.app}`
+  if (kind === 'call') return `Open the dialer with ${args.number}`
+  return `Phone action: ${kind}`
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('That image could not be read.'))
+    image.src = src
+  })
+}
+
+/** Splits a CSV line, keeping quoted commas and escaped quotes. */
+function csvRow(line: string): string[] {
+  const cells: string[] = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i]
+    if (quoted) {
+      if (char === '"' && line[i + 1] === '"') { cell += '"'; i += 1 }
+      else if (char === '"') quoted = false
+      else cell += char
+    } else if (char === '"') quoted = true
+    else if (char === ',') { cells.push(cell); cell = '' }
+    else cell += char
+  }
+  cells.push(cell)
+  return cells
+}
+
+function dataUrlToBytes(dataUrl: string): Uint8Array {
+  const comma = dataUrl.indexOf(',')
+  const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl
+  const binary = atob(base64.replace(/\s/g, ''))
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+function pdfAttachments(list: Attachment[]): Attachment[] {
+  return list.filter((a) => /pdf/i.test(a.mime) || /\.pdf$/i.test(a.name))
+}
+
+function fileBase(name: string): string {
+  return name.replace(/\.[a-z0-9]{1,5}$/i, '') || 'nova-file'
+}
+
+function imageGeometry(kind: string, image: { naturalWidth: number; naturalHeight: number }, args: Record<string, unknown>) {
+  const iw = image.naturalWidth
+  const ih = image.naturalHeight
+  let width = iw
+  let height = ih
+  let sx = 0
+  let sy = 0
+  let sw = iw
+  let sh = ih
+  let rotation = 0
+
+  if (kind === 'image-resize') {
+    const scale = Math.min(1, Math.max(0.05, Number(args.width) > 0 ? Number(args.width) / iw : 1))
+    width = Math.max(1, Math.round(iw * scale))
+    height = Math.max(1, Math.round(ih * scale))
+  } else if (kind === 'image-crop') {
+    sx = Math.max(0, Math.min(iw - 1, Number(args.x) || 0))
+    sy = Math.max(0, Math.min(ih - 1, Number(args.y) || 0))
+    sw = Math.max(1, Math.min(iw - sx, Number(args.width) > 0 ? Number(args.width) : iw - sx))
+    sh = Math.max(1, Math.min(ih - sy, Number(args.height) > 0 ? Number(args.height) : ih - sy))
+    width = sw
+    height = sh
+  } else if (kind === 'image-rotate') {
+    rotation = (Number(args.degrees) || 0) * (Math.PI / 180)
+    const cos = Math.abs(Math.cos(rotation))
+    const sin = Math.abs(Math.sin(rotation))
+    width = Math.max(1, Math.round(iw * cos + ih * sin))
+    height = Math.max(1, Math.round(iw * sin + ih * cos))
+  }
+
+  return { width, height, sx, sy, sw, sh, rotation }
+}
+
+function imageQuality(kind: string, args: Record<string, unknown>): number {
+  if (kind === 'image-compress' && Number(args.quality) > 0 && Number(args.quality) <= 1) {
+    return Number(args.quality)
+  }
+  if (kind === 'image-resize') return 0.92
+  return 0.7
+}
+
+function unsupportedFileJobReply(kind: string): string | null {
+  const k = kind.toLowerCase().replace(/[_\s]+/g, '-')
+  if (k.includes('video')) {
+    return 'NOVA cannot edit or trim video on the phone yet. Use your phone’s video or gallery editor for that.'
+  }
+  if (k.includes('audio')) {
+    return 'NOVA cannot edit or trim audio on the phone yet. Use an audio editor app for that.'
+  }
+  if (k.includes('pdf') && !k.includes('merge') && !k.includes('split')) {
+    return 'NOVA cannot read or edit PDF content on the phone yet; it can merge or split PDFs. For editing, use a PDF editor app.'
+  }
+  if (k.includes('unit') || (k.includes('convert') && !k.includes('image') && !k.includes('pdf') && !k.includes('csv') && !k.includes('json') && !k.includes('base64') && !k.includes('url'))) {
+    return 'NOVA cannot convert units as a file job, but the convert_units tool can convert numbers directly.'
+  }
+  if (k.includes('social') || k.includes('instagram') || k.includes('facebook') || k.includes('twitter') || k.includes('linkedin') || k.includes('tiktok')) {
+    return 'NOVA cannot resize images to social-media sizes on the phone yet. Use image-resize with a width in pixels instead.'
+  }
+  return null
+}
+
+async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+  const unsupportedReply = unsupportedFileJobReply(kind)
+  if (unsupportedReply) return unsupportedReply
+
+  if (kind === 'qr-generate') {
+    const text = String(args.text ?? args.content ?? args.url ?? '').trim()
+    if (!text) return 'QR generation needs text or a link in "text".'
+    ctx.task.progress.push({ message: 'Generating a QR code on this phone...' })
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    const QRCode = (await import('qrcode')).default ?? (await import('qrcode'))
+    const dataUrl = await (QRCode as any).toDataURL(text, { width: 512, margin: 2, errorCorrectionLevel: 'M' })
+    const file = await binaryFile('qr-code.png', new Blob([dataUrlToBytes(dataUrl).slice()], { type: 'image/png' }))
+    ctx.files.push(file)
+    return `Created ${file.name} for "${text.slice(0, 60)}".`
+  }
+
+  const list = ctx.attachments && ctx.attachments.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
+  if (!list.length) return 'The user has not attached a file in this chat. Ask them to attach it first.'
+  const requested = typeof args.file === 'string' ? args.file : (typeof args.name === 'string' ? args.name : '')
+  const attachment = requested
+    ? (list.find(a => a.name === requested) || list[0])
+    : list[0]
+
+  const base = fileBase(attachment.name)
+
+  if (kind === 'file-read' || kind === 'read-file' || kind === 'read') {
+    if (attachment.text) return attachment.text.slice(0, 8000)
+    if (attachment.dataUrl && attachment.mime === 'application/pdf') {
+      try {
+        const pdfjsLib = await import('pdfjs-dist')
+        if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+          try {
+            const workerModule = await import('pdfjs-dist/build/pdf.worker.mjs?url')
+            pdfjsLib.GlobalWorkerOptions.workerSrc = (workerModule as { default: string }).default
+          } catch {
+            // fall through; pdfjs may still run without an explicit worker in some environments
+          }
+        }
+        const base64 = attachment.dataUrl.split(',')[1] || ''
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+        const doc = await pdfjsLib.getDocument({ data: bytes }).promise
+        let text = ''
+        for (let i = 1; i <= doc.numPages; i += 1) {
+          const page = await doc.getPage(i)
+          const content = await page.getTextContent()
+          text += content.items.map((item: any) => item.str || '').join(' ') + '\n'
+        }
+        return text.trim().slice(0, 8000) || 'The PDF has no readable text.'
+      } catch (error) {
+        return `Could not read the PDF: ${error instanceof Error ? error.message : 'unknown error'}`
+      }
+    }
+    if (attachment.dataUrl) return `${attachment.name} is a binary file (${attachment.mime}, ${attachment.size ?? 0} bytes). NOVA cannot read its contents on the phone yet.`
+    return 'That file has no readable content on this phone.'
+  }
+
+  if (kind.startsWith('image-')) {
+    if (!attachment.dataUrl || !attachment.mime.startsWith('image/')) {
+      return 'That attachment is not an image. Image jobs need an image attachment.'
+    }
+
+    ctx.task.progress.push({ message: `Working on ${attachment.name} on this phone...` })
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    const image = await loadImage(attachment.dataUrl)
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    const { width, height, sx, sy, sw, sh, rotation } = imageGeometry(kind, image, args)
+
+    const format = kind === 'image-convert'
+      ? (['png', 'jpeg', 'webp'].includes(String(args.format)) ? String(args.format) : 'jpeg')
+      : (attachment.mime.split('/')[1] === 'png' ? 'png' : 'jpeg')
+    const quality = imageQuality(kind, args)
+
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) return 'This WebView cannot draw the image.'
+    if (format === 'jpeg') {
+      context.fillStyle = '#ffffff'
+      context.fillRect(0, 0, width, height)
+    }
+    if (kind === 'image-crop') {
+      context.drawImage(image, sx, sy, sw, sh, 0, 0, width, height)
+    } else if (kind === 'image-rotate') {
+      context.translate(width / 2, height / 2)
+      context.rotate(rotation)
+      context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2)
+    } else {
+      context.drawImage(image, 0, 0, width, height)
+    }
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, `image/${format}`, quality)
+    })
+    if (!blob) return 'The image could not be written.'
+
+    const extension = format === 'jpeg' ? 'jpg' : format
+    const suffixByKind: Record<string, string> = {
+      'image-compress': 'compressed',
+      'image-resize': `${width}px`,
+      'image-crop': 'cropped',
+      'image-rotate': 'rotated',
+    }
+    const suffix = suffixByKind[kind] ?? extension
+    const file = await binaryFile(`${base}-${suffix}.${extension}`, blob)
+    ctx.files.push(file)
+
+    const saved = Math.max(0, Math.round((1 - blob.size / Math.max(1, attachment.size || blob.size)) * 100))
+    return `Created ${file.name} (${Math.round(blob.size / 1024)} KB${saved ? `, ${saved}% smaller` : ''}) at ${width}x${height}.`
+  }
+
+  if (kind === 'pdf-merge') {
+    const pdfs = pdfAttachments(list)
+    if (pdfs.length < 1) return 'PDF merge needs at least one PDF attachment.'
+    if (pdfs.some((a) => !a.dataUrl)) {
+      return 'A PDF attachment has no readable data on this phone. Attach the PDF again.'
+    }
+
+    ctx.task.progress.push({ message: `Merging ${pdfs.length} PDF(s) on this phone...` })
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+    const { PDFDocument } = await import('pdf-lib')
+    const merged = await PDFDocument.create()
+    for (const att of pdfs) {
+      if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      const doc = await PDFDocument.load(dataUrlToBytes(att.dataUrl as string))
+      const pages = await merged.copyPages(doc, doc.getPageIndices())
+      for (const page of pages) merged.addPage(page)
+    }
+
+    const out = await merged.save()
+    const file = await binaryFile('merged.pdf', new Blob([out.slice()], { type: 'application/pdf' }))
+    ctx.files.push(file)
+    return `Created ${file.name} with ${merged.getPageCount()} page(s) from ${pdfs.length} PDF(s).`
+  }
+
+  if (kind === 'pdf-split') {
+    const pdfs = pdfAttachments(list)
+    if (pdfs.length < 1) return 'PDF split needs a PDF attachment.'
+    const att = pdfs[0]
+    if (!att.dataUrl) return 'That PDF has no readable data on this phone.'
+        const base = fileBase(att.name)
+
+
+    ctx.task.progress.push({ message: `Splitting ${att.name} on this phone...` })
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+    const { PDFDocument } = await import('pdf-lib')
+    const doc = await PDFDocument.load(dataUrlToBytes(att.dataUrl))
+    const total = doc.getPageCount()
+    const spec = String(args.pages ?? '').trim()
+
+    const parseIndices = (): number[] => {
+      if (!spec) return doc.getPageIndices()
+      const out: number[] = []
+      for (const part of spec.split(',')) {
+        const range = part.trim().match(/^(\d+)\s*-\s*(\d+)$/)
+        if (range) {
+          const start = Math.max(1, Number(range[1]))
+          const end = Math.min(total, Number(range[2]))
+          for (let p = start; p <= end; p += 1) out.push(p - 1)
+        } else {
+          const n = Number(part.trim())
+          if (Number.isFinite(n) && n >= 1 && n <= total) out.push(n - 1)
+        }
+      }
+      return [...new Set(out)].sort((a, b) => a - b)
+    }
+
+    const indices = parseIndices()
+    if (!indices.length) return `That PDF has ${total} page(s). Use pages like "1,3-5".`
+
+    if (!spec) {
+      // Split every page into its own file.
+      for (const index of indices) {
+        if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+        const single = await PDFDocument.create()
+        const [page] = await single.copyPages(doc, [index])
+        single.addPage(page)
+        const bytes = await single.save()
+        const file = await binaryFile(`${base}-page-${index + 1}.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
+        ctx.files.push(file)
+      }
+      return `Split ${att.name} into ${indices.length} page file(s).`
+    }
+
+    const extracted = await PDFDocument.create()
+    const pages = await extracted.copyPages(doc, indices)
+    for (const page of pages) extracted.addPage(page)
+    const bytes = await extracted.save()
+    const file = await binaryFile(`${base}-pages.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
+    ctx.files.push(file)
+    return `Created ${file.name} with ${indices.length} page(s) from ${att.name}.`
+  }
+
+  const text = attachment.text ?? ''
+  if (!text.trim()) {
+    if (/pdf$/i.test(attachment.mime) || /\.pdf$/i.test(attachment.name)) {
+      return 'NOVA cannot read PDF contents on the phone yet. Attach a text, CSV or JSON file instead.'
+    }
+    return 'That file has no readable text on this phone. A text, CSV or JSON file works here.'
+  }
+
+  ctx.task.progress.push({ message: `Processing ${attachment.name} on this phone...` })
+  if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+  if (kind === 'file-edit' || kind === 'text-replace' || kind === 'replace' || kind === 'edit') {
+    const find = String(args.find ?? args.search ?? args.old ?? '')
+    const replace = String(args.replace ?? args.replacement ?? args.new ?? '')
+    if (!find) return 'Editing needs "find" text to replace.'
+    const count = text.split(find).length - 1
+    if (!count) return 'That text was not found in the file.'
+    const out = text.split(find).join(replace)
+    const ext = attachment.name.match(/\.[a-z0-9]{1,8}$/i)?.[0] || '.txt'
+    const file = await textFile(`${base}-edited${ext}`, out)
+    ctx.files.push(file)
+    return `Created ${file.name} with ${count} replacement(s).`
+  }
+
+  if (kind === 'json-format') {
+    const parsed = JSON.parse(text) as unknown
+    const body = String(args.format) === 'minify' ? JSON.stringify(parsed) : JSON.stringify(parsed, null, 2)
+    const file = await textFile(`${base}-formatted.json`, body)
+    ctx.files.push(file)
+    return `Created ${file.name} (${body.length} characters).`
+  }
+
+  if (kind === 'csv-to-json') {
+    const lines = text.split(/\r?\n/).filter((line) => line.trim())
+    if (lines.length < 2) return 'That CSV needs a header row and at least one data row.'
+    const header = csvRow(lines[0])
+    const rows = lines.slice(1).map((line) => {
+      const cells = csvRow(line)
+      return Object.fromEntries(header.map((key, index) => [key.trim() || `column${index + 1}`, cells[index] ?? '']))
+    })
+    const file = await textFile(`${base}.json`, JSON.stringify(rows, null, 2))
+    ctx.files.push(file)
+    return `Created ${file.name} with ${rows.length} row(s).`
+  }
+
+  if (kind === 'json-to-csv') {
+    const parsed = JSON.parse(text) as unknown
+    const rows = Array.isArray(parsed) ? parsed : [parsed]
+    if (!rows.length || typeof rows[0] !== 'object' || rows[0] === null) return 'That JSON is not a list of records.'
+    const keys = [...new Set(rows.flatMap((row) => Object.keys(row as Record<string, unknown>)))]
+    const escape = (value: unknown) => {
+      const cell = value === null || value === undefined ? '' : String(value)
+      return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell
+    }
+    const csv = [keys.join(','), ...rows.map((row) => keys.map((key) => escape((row as Record<string, unknown>)[key])).join(','))].join('\n')
+    const file = await textFile(`${base}.csv`, csv)
+    ctx.files.push(file)
+    return `Created ${file.name} with ${rows.length} row(s).`
+  }
+
+  if (kind === 'text-uppercase') {
+    const out = text.toUpperCase()
+    const file = await textFile(`${base}-upper.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'text-lowercase') {
+    const out = text.toLowerCase()
+    const file = await textFile(`${base}-lower.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'text-titlecase') {
+    const out = text.replace(/\b\w/g, (c) => c.toUpperCase())
+    const file = await textFile(`${base}-title.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'base64-encode') {
+    const out = btoa(unescape(encodeURIComponent(text)))
+    const file = await textFile(`${base}-base64.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'base64-decode') {
+    const out = decodeURIComponent(escape(atob(text.trim())))
+    const file = await textFile(`${base}-decoded.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'url-encode') {
+    const out = encodeURIComponent(text)
+    const file = await textFile(`${base}-url.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+  if (kind === 'url-decode') {
+    const out = decodeURIComponent(text.trim())
+    const file = await textFile(`${base}-decoded.txt`, out)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  return 'That file job is not supported on the phone yet. NOVA can: compress, convert, resize, crop and rotate images; merge or split PDFs; generate QR codes; format, convert and case-change text; and encode/decode text.'
+}
+
+function safeEvaluate(expression: string): number {
+  const tokens = tokenizeMath(expression)
+  let pos = 0
+  const peek = () => tokens[pos]
+  const next = () => tokens[pos++]
+
+  function parseExpression(): number {
+    let value = parseTerm()
+    while (peek()?.type === 'op' && (peek().value === '+' || peek().value === '-')) {
+      const op = next().value
+      const rhs = parseTerm()
+      value = op === '+' ? value + rhs : value - rhs
+    }
+    return value
+  }
+
+  function parseTerm(): number {
+    let value = parsePower()
+    while (peek()?.type === 'op' && (peek().value === '*' || peek().value === '/' || peek().value === '%')) {
+      const op = next().value
+      const rhs = parsePower()
+      if (op === '*') value *= rhs
+      else if (op === '/') value /= rhs
+      else value %= rhs
+    }
+    return value
+  }
+
+  function parsePower(): number {
+    const base = parseUnary()
+    if (peek()?.type === 'op' && peek().value === '^') {
+      next()
+      const exponent = parsePower()
+      return Math.pow(base, exponent)
+    }
+    return base
+  }
+
+  function parseUnary(): number {
+    if (peek()?.type === 'op' && (peek().value === '-' || peek().value === '+')) {
+      const op = next().value
+      const value = parseUnary()
+      return op === '-' ? -value : value
+    }
+    return parsePrimary()
+  }
+
+  function parsePrimary(): number {
+    const token = peek()
+    if (!token) throw new Error('Unexpected end of expression')
+    if (token.type === 'number') {
+      next()
+      return token.value as number
+    }
+    if (token.type === 'paren' && token.value === '(') {
+      next()
+      const value = parseExpression()
+      if (peek()?.type !== 'paren' || peek().value !== ')') throw new Error('Missing closing parenthesis')
+      next()
+      return value
+    }
+    if (token.type === 'ident') {
+      const name = token.value as string
+      next()
+      const constants: Record<string, number> = { pi: Math.PI, e: Math.E }
+      if (name in constants && !(peek()?.type === 'paren' && peek().value === '(')) return constants[name]
+      if (peek()?.type === 'paren' && peek().value === '(') {
+        next()
+        const args: number[] = []
+        if (!(peek()?.type === 'paren' && peek().value === ')')) {
+          args.push(parseExpression())
+          while (peek()?.type === 'comma') {
+            next()
+            args.push(parseExpression())
+          }
+        }
+        if (peek()?.type !== 'paren' || peek().value !== ')') throw new Error('Missing closing parenthesis')
+        next()
+        const functions: Record<string, (...values: number[]) => number> = {
+          sqrt: (x) => Math.sqrt(x),
+          sin: (x) => Math.sin(x),
+          cos: (x) => Math.cos(x),
+          tan: (x) => Math.tan(x),
+          log: (x) => Math.log(x),
+          abs: (x) => Math.abs(x),
+          round: (x) => Math.round(x),
+          floor: (x) => Math.floor(x),
+          ceil: (x) => Math.ceil(x),
+          min: (...values) => Math.min(...values),
+          max: (...values) => Math.max(...values),
+          pow: (a, b) => Math.pow(a, b),
+        }
+        const fn = functions[name.toLowerCase()]
+        if (!fn) throw new Error(`Unknown function: ${name}`)
+        return fn(...args)
+      }
+      throw new Error(`Unknown identifier: ${name}`)
+    }
+    throw new Error(`Unexpected token: ${JSON.stringify(token)}`)
+  }
+
+  const result = parseExpression()
+  if (pos !== tokens.length) throw new Error('Unexpected trailing tokens')
+  return result
+}
+
+type MathToken = { type: 'number' | 'ident' | 'op' | 'paren' | 'comma'; value: string | number }
+
+function tokenizeMath(expression: string): MathToken[] {
+  const tokens: MathToken[] = []
+  let i = 0
+  while (i < expression.length) {
+    const ch = expression[i]
+    if (/\s/.test(ch)) { i += 1; continue }
+    if (/[0-9.]/.test(ch)) {
+      let j = i
+      while (j < expression.length && /[0-9.]/.test(expression[j])) j += 1
+      const raw = expression.slice(i, j)
+      if (!/^\d*\.?\d+$/.test(raw)) throw new Error('Invalid number')
+      tokens.push({ type: 'number', value: Number(raw) })
+      i = j
+      continue
+    }
+    if (/[a-zA-Z_]/.test(ch)) {
+      let j = i
+      while (j < expression.length && /[a-zA-Z0-9_]/.test(expression[j])) j += 1
+      tokens.push({ type: 'ident', value: expression.slice(i, j) })
+      i = j
+      continue
+    }
+    if ('+-*/%^'.includes(ch)) { tokens.push({ type: 'op', value: ch }); i += 1; continue }
+    if (ch === '(' || ch === ')') { tokens.push({ type: 'paren', value: ch }); i += 1; continue }
+    if (ch === ',') { tokens.push({ type: 'comma', value: ',' }); i += 1; continue }
+    throw new Error(`Unsupported character: ${ch}`)
+  }
+  return tokens
+}
+
+async function runLocalTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+  if (name === 'get_datetime') return localNow()
+
+  if (name === 'calculate') {
+    const expression = String(args.expression ?? '').trim()
+    if (!expression) return 'A calculation needs an expression.'
+    try {
+      const result = safeEvaluate(expression)
+      if (typeof result !== 'number' || !Number.isFinite(result)) return 'That did not evaluate to a number.'
+      return `${expression} = ${result}`
+    } catch (error) {
+      return `Could not calculate: ${error instanceof Error ? error.message : 'invalid expression'}`
+    }
+  }
+
+  if (name === 'convert_units') {
+    const value = Number(args.value)
+    const from = String(args.from ?? '').trim().toLowerCase()
+    const to = String(args.to ?? '').trim().toLowerCase()
+    if (!Number.isFinite(value)) return 'A number is needed.'
+    if (!from || !to) return 'Both "from" and "to" units are needed.'
+
+    const length: Record<string, number> = { m: 1, cm: 0.01, mm: 0.001, km: 1000, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344 }
+    const weight: Record<string, number> = { mg: 0.000001, g: 0.001, kg: 1, lb: 0.45359237, oz: 0.028349523125 }
+    const volume: Record<string, number> = { ml: 0.001, l: 1, gal: 3.785411784, cup: 0.2365882365 }
+
+    let result: number | null = null
+    if (length[from] && length[to]) {
+      result = (value * length[from]) / length[to]
+    } else if (weight[from] && weight[to]) {
+      result = (value * weight[from]) / weight[to]
+    } else if (volume[from] && volume[to]) {
+      result = (value * volume[from]) / volume[to]
+    } else if ((from === 'c' || from === 'f' || from === 'k') && (to === 'c' || to === 'f' || to === 'k')) {
+      let celsius = value
+      if (from === 'f') celsius = (value - 32) * (5 / 9)
+      if (from === 'k') celsius = value - 273.15
+      if (to === 'c') result = celsius
+      if (to === 'f') result = celsius * (9 / 5) + 32
+      if (to === 'k') result = celsius + 273.15
+    }
+
+    if (result === null) return `Cannot convert from ${from} to ${to}.`
+    return `${value} ${from} = ${result} ${to}`
+  }
+
+  if (name === 'generate_password') {
+    const length = Math.min(64, Math.max(4, Number(args.length) || 16))
+    const symbols = args.symbols !== false
+    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' + (symbols ? '!@#$%^&*()-_=+[]{}' : '')
+    const bytes = new Uint8Array(length)
+    crypto.getRandomValues(bytes)
+    let password = ''
+    for (let i = 0; i < length; i += 1) password += chars[bytes[i] % chars.length]
+    return password
+  }
+
+  if (name === 'hash_text') {
+    const text = String(args.text ?? '')
+    const algorithm = String(args.algorithm ?? 'sha256').toLowerCase()
+    const algoMap: Record<string, string> = { sha1: 'SHA-1', sha256: 'SHA-256', sha384: 'SHA-384', sha512: 'SHA-512' }
+    const algo = algoMap[algorithm]
+    if (!algo) return 'Supported algorithms: sha1, sha256, sha384, sha512.'
+    const digest = await crypto.subtle.digest(algo, new TextEncoder().encode(text))
+    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+    return `${algorithm}: ${hex}`
+  }
+
+  if (name === 'uuid_generate') {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+    const bytes = new Uint8Array(16)
+    crypto.getRandomValues(bytes)
+    bytes[6] = (bytes[6] & 0x0f) | 0x40
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0'))
+    return `${hex.slice(0, 4).join('')}-${hex.slice(4, 6).join('')}-${hex.slice(6, 8).join('')}-${hex.slice(8, 10).join('')}-${hex.slice(10, 16).join('')}`
+  }
+
+  if (name === 'random_number') {
+    const min = Number.isFinite(Number(args.min)) ? Number(args.min) : 0
+    const max = Number.isFinite(Number(args.max)) ? Number(args.max) : 1
+    const lo = Math.min(min, max)
+    const hi = Math.max(min, max)
+    if (args.integer === true) return String(Math.floor(Math.random() * (hi - lo + 1)) + lo)
+    return String(Math.random() * (hi - lo) + lo)
+  }
+
+  if (name === 'text_stats') {
+    const text = String(args.text ?? '')
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0
+    const chars = text.length
+    const lines = text ? text.split(/\r?\n/).length : 0
+    const sentences = text.trim() ? text.split(/[.!?]+/).filter((s) => s.trim()).length : 0
+    return `words: ${words}, characters: ${chars}, lines: ${lines}, sentences: ${sentences}`
+  }
+
+  if (name === 'get_weather') {
+    const city = String(args.city ?? '').trim()
+    if (!city) return 'A city is needed.'
+    ctx.task.progress.push({ message: `Looking up weather for ${city}...` })
+    const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`
+    const geoRes = await ctx.fetchImpl(geoUrl, { signal: ctx.signal })
+    if (!geoRes.ok) return `Could not find ${city}.`
+    const geo = (await geoRes.json()) as { results?: { latitude: number; longitude: number; name: string; country?: string }[] }
+    const place = geo.results?.[0]
+    if (!place) return `Could not find ${city}.`
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code`
+    const weatherRes = await ctx.fetchImpl(weatherUrl, { signal: ctx.signal })
+    if (!weatherRes.ok) return 'Weather service failed.'
+    const w = (await weatherRes.json()) as { current?: { temperature_2m: number; relative_humidity_2m: number; wind_speed_10m: number; weather_code: number } }
+    const c = w.current
+    if (!c) return 'No weather data.'
+    return `${place.name}${place.country ? ', ' + place.country : ''}: ${c.temperature_2m}°C, humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} km/h (code ${c.weather_code})`
+  }
+
+  if (name === 'web_search') {
+    const query = typeof args.query === 'string' ? args.query.trim() : ''
+    if (!query) return 'Search needs a query.'
+    if (!ctx.tavilyKey) return 'Web search is not set up: add a Tavily key in Settings.'
+
+    ctx.task.progress.push({ message: `Searching the web for "${query}"...` })
+
+    const response = await ctx.fetchImpl(TAVILY_SEARCH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        api_key: ctx.tavilyKey,
+        query,
+        max_results: 6,
+        include_answer: true,
+        search_depth: 'basic',
+      }),
+      signal: ctx.signal,
+    })
+
+    if (!response.ok) return `Search failed (HTTP ${response.status}).`
+
+    const data = (await response.json()) as {
+      answer?: string
+      results?: { title?: string; url?: string; content?: string }[]
+    }
+
+    const results = (data.results || []).slice(0, 6).filter((r) => r.url)
+    for (const result of results) {
+      if (result.url && !ctx.sources.some((s) => s.url === result.url)) {
+        ctx.sources.push({ title: result.title || result.url, url: result.url })
+      }
+    }
+
+    if (!results.length && !data.answer) return 'No results.'
+
+    const body = results
+      .map((r, i) => `${i + 1}. ${r.title || 'Untitled'} — ${r.url}\n${(r.content || '').slice(0, 500)}`)
+      .join('\n\n')
+
+    return [data.answer ? `Summary: ${data.answer}` : '', body].filter(Boolean).join('\n\n').slice(0, 6000)
+  }
+
+  if (name === 'fetch_url') {
+    const url = typeof args.url === 'string' ? args.url.trim() : ''
+    if (!/^https?:\/\//i.test(url)) return 'That is not a web address.'
+    if (!ctx.tavilyKey) return 'Reading pages is not set up: add a Tavily key in Settings.'
+
+    ctx.task.progress.push({ message: `Reading ${new URL(url).hostname}...` })
+
+    const response = await ctx.fetchImpl(TAVILY_EXTRACT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ api_key: ctx.tavilyKey, urls: [url] }),
+      signal: ctx.signal,
+    })
+
+    if (!response.ok) return `Could not read the page (HTTP ${response.status}).`
+
+    const data = (await response.json()) as { results?: { url?: string; raw_content?: string }[] }
+    const page = data.results?.[0]
+    if (!page?.raw_content) return 'The page had no readable text.'
+
+    return page.raw_content.slice(0, 8000)
+  }
+
+  if (name === 'show_cards') {
+    const cards = Array.isArray(args.cards) ? (args.cards as LocalCard[]) : []
+    const allowed = ['text', 'list', 'steps', 'chart', 'stat']
+
+    for (const card of cards.slice(0, 6)) {
+      if (!card || typeof card !== 'object') continue
+      if (!allowed.includes(card.type)) card.type = 'text'
+      if (typeof card.title !== 'string') card.title = ''
+      if (typeof card.body !== 'string') card.body = ''
+      if (typeof card.image === 'string' && !/^https:\/\//i.test(card.image)) delete card.image
+      ctx.cards.push(card)
+    }
+
+    return `Showing ${ctx.cards.length} card(s).`
+  }
+
+  if (name === 'process_attachment') {
+    return processAttachment(String(args.kind ?? ''), args, ctx)
+  }
+
+  if (name === 'create_text_file') {
+    const file = await textFile(args.filename, String(args.content ?? ''))
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_pdf') {
+    const file = await pdfFile(String(args.title || 'Document'), args.sections, args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_docx') {
+    const file = await docxFile(String(args.title || 'Document'), args.sections, args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_xlsx') {
+    const file = await xlsxFile(args.sheets, args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_pptx') {
+    const file = await pptxFile(String(args.title || 'Presentation'), args.slides, args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_chart') {
+    const labels = Array.isArray(args.labels) ? args.labels.map((l) => String(l)) : []
+    const values = Array.isArray(args.values) ? args.values.map((v) => Number(v) || 0) : []
+    if (!labels.length || labels.length !== values.length) {
+      return 'A chart needs the same number of labels and values.'
+    }
+    const kind = ['bar', 'line', 'pie'].includes(String(args.kind)) ? (String(args.kind) as 'bar' | 'line' | 'pie') : 'bar'
+    const file = await chartFile(kind, String(args.title || 'Chart'), labels, values, String(args.unit || ''), args.filename)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'create_audio') {
+    const text = String(args.text ?? '').trim()
+    if (!text) return 'There is nothing to speak.'
+    ctx.task.progress.push({ message: 'Recording the NOVA voice...' })
+    const file = await audioFile(text, ctx.fishKey, ctx.voice, ctx.fetchImpl, args.filename, ctx.signal)
+    ctx.files.push(file)
+    return `Created ${file.name}.`
+  }
+
+  if (name === 'draft_message') {
+    const kind = ['email', 'sms', 'whatsapp'].includes(String(args.kind)) ? String(args.kind) : 'email'
+    const to = String(args.to ?? '').trim()
+    const body = String(args.body ?? '').trim()
+    if (!to || !body) return 'A draft needs a recipient and a message.'
+
+    const id = `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    const draft: LocalDraft = {
+      id,
+      kind: kind as LocalDraft['kind'],
+      to,
+      subject: String(args.subject ?? ''),
+      body,
+      ...(Array.isArray(args.attachments)
+        ? { attachments: (args.attachments as unknown[]).filter((a): a is string => typeof a === 'string') }
+        : {}),
+      ...(args.send_now === true ? { sendNow: true } : {}),
+      approvalToken: `local-${id}`,
+    }
+
+    drafts.set(id, draft)
+    ctx.pendingDrafts.push(draft)
+    if (draft.sendNow) {
+      return `Drafted and queued to send the ${kind} to ${to} right away, exactly as asked. Confirm it in one short line.`
+    }
+    return `Drafted a ${kind} for ${to}. Nothing is sent until the user taps Send.`
+  }
+
+  if (name === 'propose_phone_action') {
+    const kind = String(args.kind || '')
+    if (!['alarm', 'timer', 'calendar_event', 'open_app', 'call'].includes(kind)) {
+      return 'Unsupported phone action.'
+    }
+
+    const id = `act-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    const action: LocalPhoneAction = {
+      id,
+      kind: kind as LocalPhoneAction['kind'],
+      summary: phoneSummary(kind, args),
+      params: args,
+      approvalToken: `local-${id}`,
+      ...(args.run_now === true ? { runNow: true } : {}),
+    }
+
+    ctx.actions.push(action)
+
+    if (action.runNow) {
+      ctx.task.progress.push({ message: `Running: ${action.summary}...` })
+      return `Prepared and queued to run now: ${action.summary}. Report it in one short line.`
+    }
+
+    ctx.task.progress.push({ message: 'Waiting for the user to confirm the phone action.' })
+    return `Prepared: ${action.summary}. The app will ask the user before it runs.`
+  }
+
+  return `Unknown tool: ${name}`
+}
+
+type ToolCall = { id: string; name: string; arguments: string }
+
+async function callGroq({
+  messages,
+  apiKey,
+  fetchImpl,
+  signal,
+  onDelta,
+}: {
+  messages: unknown[]
+  apiKey: string
+  fetchImpl: typeof fetch
+  signal: AbortSignal
+  onDelta: (text: string) => void
+}): Promise<{ reply: string; model: string; toolCalls: ToolCall[] }> {
+  let model = DEFAULT_MODEL
+  const send = (chosen: string) =>
+    fetchImpl(GROQ_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: chosen, messages, tools: TOOLS, stream: true, temperature: 0.6 }),
+      signal,
+    })
+
+  let response = await send(model)
+
+  if (!response.ok && response.status !== 401 && response.status !== 403) {
+    model = model === DEFAULT_MODEL ? FALLBACK_MODEL : DEFAULT_MODEL
+    response = await send(model)
+  }
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    throw new Error(`Groq HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`)
+  }
+
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error('Groq returned no stream')
+
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let reply = ''
+  const calls: ToolCall[] = []
+
+  const consume = (line: string) => {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('data:')) return
+    const payload = trimmed.slice(5).trim()
+    if (!payload || payload === '[DONE]') return
+
+    try {
+      const event = JSON.parse(payload) as {
+        model?: string
+        choices?: {
+          delta?: {
+            content?: string
+            tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[]
+          }
+        }[]
+      }
+      if (event.model) model = event.model
+
+      const delta = event.choices?.[0]?.delta
+      if (typeof delta?.content === 'string' && delta.content) {
+        reply += delta.content
+        onDelta(reply)
+      }
+
+      for (const call of delta?.tool_calls || []) {
+        const index = typeof call.index === 'number' ? call.index : calls.length
+        const slot = (calls[index] ??= { id: '', name: '', arguments: '' })
+        if (call.id) slot.id = call.id
+        if (call.function?.name) slot.name = call.function.name
+        if (call.function?.arguments) slot.arguments += call.function.arguments
+      }
+    } catch {
+      // A keep-alive or a partial line: the rest arrives with the next chunk.
+    }
+  }
+
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) consume(line)
+  }
+
+  if (buffer) consume(buffer)
+
+  return { reply: reply.trim(), model, toolCalls: calls.filter((call) => call.name) }
+}
+
+export type StartChatTaskOptions = {
+  messages: unknown[]
+  memories?: string[]
+  apiKey: string
+  tavilyKey?: string
+  fishKey?: string
+  voice?: string
+  fetchImpl: typeof fetch
+  attachment?: Attachment
+  attachments?: Attachment[]
+}
+
+/** Starts the same kind of task the server used to run and returns its id at once. */
+export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '', fishKey = '', voice = '', fetchImpl, attachment, attachments }: StartChatTaskOptions): string {
+  cleanTasks()
+
+  const id = `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  const task: ChatTask = {
+    id,
+    status: 'running',
+    partial: '',
+    progress: [{ message: 'NOVA is thinking...' }],
+    createdAt: Date.now(),
+  }
+
+  tasks.set(id, task)
+
+  const controller = new AbortController()
+  controllers.set(id, controller)
+
+  void (async () => {
+    try {
+      const conversation: { role: string; content: string; tool_calls?: unknown; tool_call_id?: string }[] =
+        buildMessages(messages, memories)
+
+      if (!conversation.some((message) => message.role === 'user')) {
+        throw new Error('A user message is required.')
+      }
+
+      const ctx: ToolContext = {
+    fetchImpl,
+    signal: controller.signal,
+    tavilyKey,
+    task,
+    cards: [],
+    actions: [],
+    sources: [],
+    files: [],
+    pendingDrafts: [],
+    fishKey,
+    voice,
+    ...(attachment ? { attachment } : {}),
+    ...(attachments && attachments.length ? { attachments } : {}),
+  }
+
+      let reply = ''
+      let model = DEFAULT_MODEL
+
+      for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
+        task.partial = ''
+        reply = ''
+
+        if (round > 0) {
+          task.progress.push({ message: 'NOVA is thinking about the results...' })
+        }
+
+        const answer = await callGroq({
+          messages: conversation,
+          apiKey,
+          fetchImpl,
+          signal: controller.signal,
+          onDelta: (text) => {
+            task.partial = text
+          },
+        })
+
+        reply = answer.reply
+        model = answer.model
+
+        if (controller.signal.aborted) {
+          task.status = 'cancelled'
+          task.partial = ''
+          return
+        }
+
+        if (!answer.toolCalls.length || round === MAX_TOOL_ROUNDS) break
+
+        conversation.push({
+          role: 'assistant',
+          content: reply,
+          tool_calls: answer.toolCalls.map((call) => ({
+            id: call.id,
+            type: 'function',
+            function: { name: call.name, arguments: call.arguments || '{}' },
+          })),
+        })
+
+        const selfReporting = new Set(['web_search', 'fetch_url', 'process_attachment', 'create_audio', 'propose_phone_action'])
+        const toolRuns = await Promise.all(answer.toolCalls.map(async (call) => {
+          if (controller.signal.aborted) {
+            task.status = 'cancelled'
+            task.partial = ''
+            return { output: '', files: [] as LocalFile[], cards: [], actions: [], sources: [], pendingDrafts: [] }
+          }
+          if (!selfReporting.has(call.name)) {
+            ctx.task.progress.push({ message: `Running ${call.name.replace(/_/g, ' ')}...` })
+          }
+          let args: Record<string, unknown> = {}
+          try {
+            const parsed = JSON.parse(call.arguments || '{}') as unknown
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed as Record<string, unknown>
+          } catch {
+            args = {}
+          }
+
+          const childCtx = { ...ctx, cards: [], actions: [], sources: [], files: [], pendingDrafts: [] }
+          let output = ''
+          try {
+            output = await runLocalTool(call.name, args, childCtx)
+          } catch (error) {
+            if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+              task.status = 'cancelled'
+              task.partial = ''
+              return { output: '', files: [] as LocalFile[], cards: [], actions: [], sources: [], pendingDrafts: [] }
+            }
+            output = `Tool failed: ${error instanceof Error ? error.message : 'unknown error'}`
+          }
+
+          return { output, files: childCtx.files, cards: childCtx.cards, actions: childCtx.actions, sources: childCtx.sources, pendingDrafts: childCtx.pendingDrafts }
+        }))
+
+        for (const run of toolRuns) {
+          for (const card of run.cards ?? []) ctx.cards.push(card)
+          for (const action of run.actions ?? []) ctx.actions.push(action)
+          for (const source of run.sources ?? []) ctx.sources.push(source)
+          for (const file of run.files ?? []) ctx.files.push(file)
+          for (const draft of run.pendingDrafts ?? []) ctx.pendingDrafts.push(draft)
+        }
+
+        for (let i = 0; i < answer.toolCalls.length; i += 1) {
+          conversation.push({ role: 'tool', tool_call_id: answer.toolCalls[i].id, content: (toolRuns[i].output ?? '').slice(0, 8000) })
+        }
+
+        if (controller.signal.aborted) {
+          task.status = 'cancelled'
+          task.partial = ''
+          return
+        }
+      }
+
+      if (task.status === 'cancelled') return
+
+      if (!reply) throw new Error('NOVA returned an empty reply.')
+
+      task.status = 'completed'
+      task.partial = ''
+      task.progress.push({ message: 'Done.' })
+      task.result = {
+        reply,
+        model,
+        ...(ctx.cards.length ? { cards: ctx.cards } : {}),
+        ...(ctx.actions.length ? { actions: ctx.actions } : {}),
+        ...(ctx.sources.length ? { sources: ctx.sources } : {}),
+        ...(ctx.files.length ? { files: ctx.files } : {}),
+        ...(ctx.pendingDrafts.length ? { drafts: ctx.pendingDrafts } : {}),
+      }
+    } catch (error) {
+      if (task.status === 'cancelled' || (error instanceof Error && error.name === 'AbortError')) {
+        task.status = 'cancelled'
+        task.partial = ''
+        return
+      }
+
+      task.status = 'failed'
+      task.partial = ''
+      task.error = error instanceof Error ? error.message : 'Chat request failed'
+      task.progress.push({ message: 'Failed.' })
+    } finally {
+      controllers.delete(id)
+    }
+  })()
+
+  return id
+}
+
+/** The JSON body the client's poller expects. */
+export function chatTaskPayload(task: ChatTask) {
+  return {
+    taskId: task.id,
+    status: task.status,
+    progress: task.progress,
+    partial: task.status === 'running' && task.partial.trim() ? task.partial : undefined,
+    result: task.status === 'completed' ? task.result : undefined,
+    error: task.status === 'failed' ? task.error : undefined,
+  }
+}

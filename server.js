@@ -38,6 +38,7 @@ import { createNOVAPhoneActionSession, advanceNOVAPhoneActionSession, listNOVAPh
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
 import { loadNOVAAgentTasks, persistNOVAAgentTasks } from './server/nova-agent-task-store.js'
 import { appendNOVAAgentTaskProgress } from './server/nova-task-progress.js'
+import { synthesizeSpeech } from './server/fish-audio-tts.js'
 import { createNOVAAgentTaskScheduler } from './server/nova-task-scheduler.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
@@ -956,8 +957,10 @@ If nothing qualifies, return {"actions": []}.`
 
 
 app.post('/api/tts', async (req, res) => {
+  const ttsStartedAt = Date.now()
+
   try {
-    const { text } = req.body
+    const { text, language } = req.body
 
     if (typeof text !== 'string' || !text.trim() || text.length > 1500) {
       return res.status(400).json({ error: 'Invalid speech text' })
@@ -967,46 +970,35 @@ app.post('/api/tts', async (req, res) => {
       return res.status(503).json({ error: 'Fish Audio key not configured' })
     }
 
-    const body = {
-      text: text.trim(),
-      format: 'mp3',
-      pronunciation_dictionary: [
-        {
-          items: [
-            { key: 'യോജിക്കുന്നു', value: 'Yojikunnu', type: 'alias' },
-            { key: 'ശ്രദ്ധയിൽ', value: 'shradhayill', type: 'alias' },
-            { key: 'മനസ്സിലാവും', value: 'manassilavum', type: 'alias' }
-          ]
-        }
-      ]
-    }
-
-    if (process.env.FISH_AUDIO_VOICE_ID) {
-      body.reference_id = process.env.FISH_AUDIO_VOICE_ID
-    }
-
-    const response = await fetch('https://api.fish.audio/v1/tts', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.FISH_AUDIO_API_KEY}`,
-        'Content-Type': 'application/json',
-        model: 's2.1-pro-free'
-      },
-      body: JSON.stringify(body)
+    const mlVoice = process.env.FISH_AUDIO_VOICE_ID_ML
+    const voiceId =
+      typeof language === 'string' && language.toLowerCase().startsWith('ml') && mlVoice
+        ? mlVoice
+        : process.env.FISH_AUDIO_VOICE_ID
+    const audio = await synthesizeSpeech({
+      text,
+      apiKey: process.env.FISH_AUDIO_API_KEY,
+      voiceId
     })
 
-    if (!response.ok) {
-      console.error('Fish Audio request failed:', response.status)
-      return res.status(502).json({ error: 'Speech generation failed' })
-    }
-
-    const audio = Buffer.from(await response.arrayBuffer())
+    const synthesisMs = Date.now() - ttsStartedAt
+    console.log(
+      `[NOVA TTS] synthesized ${synthesisMs}ms · chars=${text.length} · bytes=${audio.length}`
+    )
 
     res.setHeader('Content-Type', 'audio/mpeg')
     res.setHeader('Content-Length', audio.length)
+    res.setHeader('X-NOVA-TTS-Ms', String(synthesisMs))
     res.send(audio)
   } catch (error) {
-    console.error('TTS error:', error.message)
+    console.error(
+      `[NOVA TTS] failed ${Date.now() - ttsStartedAt}ms: ${error.message}`
+    )
+
+    if (error.status) {
+      return res.status(502).json({ error: 'Speech generation failed' })
+    }
+
     res.status(500).json({ error: 'Speech request failed' })
   }
 })
@@ -1345,6 +1337,8 @@ app.post('/api/agent', async (req, res) => {
       }],
       result: null,
       error: null,
+      // In-memory only: live streaming text is never persisted to disk.
+      partial: '',
       controller: new AbortController(),
       createdAt,
       updatedAt: createdAt
@@ -1389,6 +1383,15 @@ app.post('/api/agent', async (req, res) => {
               message: update.message
             });
             void persistAgentTaskState();
+          },
+          onStream: update => {
+            if (!update || typeof update !== 'object') return;
+            if (update.reset) {
+              task.partial = '';
+              return;
+            }
+            if (typeof update.delta !== 'string' || !update.delta) return;
+            task.partial = (String(task.partial || '') + update.delta).slice(-6000);
           }
         });
 
@@ -1400,6 +1403,7 @@ app.post('/api/agent', async (req, res) => {
           });
         } else {
           task.result = result;
+          task.partial = '';
           task.status = 'completed';
           appendNOVAAgentTaskProgress(task, {
             stage: 'completed',
@@ -1487,6 +1491,9 @@ app.get('/api/agent/tasks/:id', (req, res) => {
     taskId: task.id,
     status: task.status,
     progress: task.progress,
+    partial: task.status === 'running' && typeof task.partial === 'string' && task.partial.trim()
+      ? task.partial.slice(-6000)
+      : undefined,
     result: task.status === 'completed' ? task.result : undefined,
     error: task.status === 'failed' ? task.error : undefined
   });

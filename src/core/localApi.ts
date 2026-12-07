@@ -1,0 +1,337 @@
+import { getDeviceKey } from './deviceKeys.ts'
+import { cancelChatTask, chatTaskPayload, draftHandoff, getChatTask, startChatTask } from './inAppAgent.ts'
+import { logTtsTiming } from '../services/ttsTiming.ts'
+
+/**
+ * The part of the NOVA server that now runs inside the app.
+ *
+ * The providers NOVA talks to (Fish Audio, Tavily) send
+ * `access-control-allow-origin: *`, so the WebView can call them directly with
+ * a key the user typed on this phone. Anything this module does not answer
+ * falls through to the configured NOVA server, which keeps the port gradual.
+ */
+export type LocalReply = {
+  status: number
+  json?: unknown
+  bytes?: Uint8Array<ArrayBuffer>
+  contentType?: string
+}
+
+export type LocalDeps = {
+  fetchImpl: typeof fetch
+  keys: { fish: string; tavily: string; voice: string; groq: string }
+  now: () => number
+}
+
+const FISH_TTS_URL = 'https://api.fish.audio/v1/tts'
+const FISH_TTS_MODEL = 's2.1-pro-free'
+const TAVILY_SEARCH_URL = 'https://api.tavily.com/search'
+const MAX_SPEECH_CHARS = 1500
+
+// NOVA speaks Malayalam, so the words Fish Audio mispronounces are corrected the
+// same way the server did.
+const PRONUNCIATIONS = [
+  { key: 'യോജിക്കുന്നു', value: 'Yojikunnu', type: 'alias' },
+  { key: 'ശ്രദ്ധയിൽ', value: 'shradhayill', type: 'alias' },
+  { key: 'മനസ്സിലാവും', value: 'manassilavum', type: 'alias' },
+]
+
+function json(status: number, body: unknown): LocalReply {
+  return { status, json: body }
+}
+
+async function synthesize({
+  text,
+  key,
+  voice,
+  fetchImpl,
+  now,
+}: {
+  text: string
+  key: string
+  voice: string
+  fetchImpl: typeof fetch
+  now: () => number
+}): Promise<LocalReply> {
+  const startedAt = now()
+  const body: Record<string, unknown> = {
+    text: text.trim(),
+    format: 'mp3',
+    pronunciation_dictionary: [{ items: PRONUNCIATIONS }],
+  }
+  if (voice) body.reference_id = voice
+
+  try {
+    const response = await fetchImpl(FISH_TTS_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        model: FISH_TTS_MODEL,
+      },
+      body: JSON.stringify(body),
+    })
+
+    if (!response.ok) {
+      logTtsTiming({
+        stage: 'failed',
+        ms: now() - startedAt,
+        chars: text.length,
+        detail: `Fish Audio HTTP ${response.status}`,
+      })
+      return json(response.status === 401 || response.status === 403 ? 503 : 502, {
+        error: 'Speech generation failed',
+      })
+    }
+
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    const synthesisMs = now() - startedAt
+    logTtsTiming({
+      stage: 'synthesized',
+      ms: synthesisMs,
+      chars: text.length,
+      bytes: bytes.length,
+    })
+
+    return { status: 200, bytes, contentType: 'audio/mpeg' }
+  } catch (error) {
+    logTtsTiming({
+      stage: 'failed',
+      ms: now() - startedAt,
+      chars: text.length,
+      detail: error instanceof Error ? error.message : 'unknown error',
+    })
+    return json(502, { error: 'Speech request failed' })
+  }
+}
+
+async function search({
+  query,
+  key,
+  fetchImpl,
+}: {
+  query: string
+  key: string
+  fetchImpl: typeof fetch
+}): Promise<LocalReply> {
+  try {
+    const response = await fetchImpl(TAVILY_SEARCH_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ query, max_results: 5, search_depth: 'basic' }),
+    })
+
+    if (!response.ok) {
+      return json(response.status === 401 || response.status === 403 ? 503 : 502, {
+        error: 'Web search failed',
+      })
+    }
+
+    const data = (await response.json()) as { results?: unknown }
+    const results = Array.isArray(data.results)
+      ? data.results
+          .filter((item): item is { title: string; url: string; content: string } => {
+            const candidate = item as { title?: unknown; url?: unknown; content?: unknown }
+            return (
+              typeof candidate.title === 'string' &&
+              typeof candidate.url === 'string' &&
+              typeof candidate.content === 'string'
+            )
+          })
+          .map((item) => ({
+            title: item.title.slice(0, 200),
+            url: item.url,
+            content: item.content.slice(0, 4000),
+          }))
+      : []
+
+    return json(200, { results })
+  } catch {
+    return json(502, { error: 'Web search failed' })
+  }
+}
+
+/** Answers the routes the app can serve on its own. Returns null for the rest. */
+export async function localRoute(
+  path: string,
+  body: Record<string, unknown>,
+  deps: LocalDeps,
+  method = 'POST'
+): Promise<LocalReply | null> {
+  const route = path.replace(/^\/+/, '/').split('?')[0]
+
+  if (route === '/api/status') {
+    return json(200, { online: true, core: 'in-app' })
+  }
+
+  if (route === '/api/tts') {
+    const text = typeof body.text === 'string' ? body.text : ''
+    if (!text.trim() || text.length > MAX_SPEECH_CHARS) {
+      return json(400, { error: 'Invalid speech text' })
+    }
+    if (!deps.keys.fish) {
+      return json(503, { error: 'Fish Audio key not configured' })
+    }
+    return synthesize({ text, key: deps.keys.fish, voice: deps.keys.voice, fetchImpl: deps.fetchImpl, now: deps.now })
+  }
+
+  if (route === '/api/search') {
+    const query = typeof body.query === 'string' ? body.query.trim() : ''
+    if (query.length < 3 || query.length > 500) {
+      return json(400, { error: 'Invalid search query' })
+    }
+    if (!deps.keys.tavily) {
+      return json(503, { error: 'Search key not configured' })
+    }
+    return search({ query, key: deps.keys.tavily, fetchImpl: deps.fetchImpl })
+  }
+
+  if (route === '/api/agent' && method !== 'GET') {
+    const messages = Array.isArray(body.messages) ? body.messages : []
+    if (!messages.length) return json(400, { error: 'Invalid messages' })
+    if (!deps.keys.groq) return json(503, { error: 'Groq key not configured' })
+
+    const memories = Array.isArray(body.memories)
+      ? body.memories.filter((memory): memory is string => typeof memory === 'string').slice(0, 20)
+      : []
+
+    const raw = body.attachment
+    const attachment = raw && typeof raw === 'object'
+      ? (() => {
+          const value = raw as Record<string, unknown>
+          if (typeof value.name !== 'string' || typeof value.mime !== 'string') return undefined
+          return {
+            name: value.name.slice(0, 200),
+            mime: value.mime.slice(0, 120),
+            ...(typeof value.size === 'number' ? { size: value.size } : {}),
+            ...(typeof value.text === 'string' ? { text: value.text.slice(0, 40000) } : {}),
+            ...(typeof value.dataUrl === 'string' ? { dataUrl: value.dataUrl } : {}),
+          }
+        })()
+      : undefined
+
+    const rawList = body.attachments
+    const attachments = Array.isArray(rawList)
+      ? rawList
+          .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+          .map((value) => {
+            if (typeof value.name !== 'string' || typeof value.mime !== 'string') return undefined
+            return {
+              name: value.name.slice(0, 200),
+              mime: value.mime.slice(0, 120),
+              ...(typeof value.size === 'number' ? { size: value.size } : {}),
+              ...(typeof value.text === 'string' ? { text: value.text.slice(0, 40000) } : {}),
+              ...(typeof value.dataUrl === 'string' ? { dataUrl: value.dataUrl } : {}),
+            }
+          })
+          .filter((item): item is NonNullable<typeof item> => !!item)
+      : undefined
+
+    const taskId = startChatTask({
+      messages,
+      memories,
+      apiKey: deps.keys.groq,
+      tavilyKey: deps.keys.tavily,
+      fishKey: deps.keys.fish,
+      voice: deps.keys.voice,
+      fetchImpl: deps.fetchImpl,
+      ...(attachment ? { attachment } : {}),
+      ...(attachments && attachments.length ? { attachments } : {}),
+    })
+
+    return json(200, { taskId })
+  }
+
+  const taskMatch = route.match(/^\/api\/agent\/tasks\/([^/]+)$/)
+  if (taskMatch) {
+    const task = getChatTask(decodeURIComponent(taskMatch[1]))
+    if (!task) return json(404, { error: 'Task not found or expired.' })
+    return json(200, chatTaskPayload(task))
+  }
+
+  const cancelMatch = route.match(/^\/api\/agent\/tasks\/([^/]+)\/cancel$/)
+  if (cancelMatch) {
+    const taskId = decodeURIComponent(cancelMatch[1])
+    return cancelChatTask(taskId)
+      ? json(200, { taskId, status: 'cancelled' })
+      : json(404, { error: 'Task not found or expired.' })
+  }
+
+  if (/^\/api\/agent\/tasks\/[^/]+\/claims\/\d+\/review$/.test(route)) {
+    return json(503, { error: 'Claim review needs the NOVA server.' })
+  }
+
+  // The user tapped Send on a draft: NOVA only fills the message in the phone's own app.
+  if (route === '/api/approve' && method !== 'GET') {
+    const handoff = draftHandoff(String(body.id ?? ''), String(body.approvalToken ?? ''))
+    if (!handoff) return json(404, { error: 'Draft not found or expired.' })
+    return json(200, { mode: 'handoff', url: handoff.url, note: handoff.note })
+  }
+
+  // Phone actions are approved on the device itself; nothing is sent to a server.
+  if (route === '/api/phone-action/authorize' && method !== 'GET') {
+    const kind = String(body.kind ?? '')
+    if (!['alarm', 'timer', 'calendar_event', 'open_app', 'call'].includes(kind)) {
+      return json(400, { error: 'Unsupported phone action.' })
+    }
+    return json(200, { authorized: true, sessionToken: `local-${body.id ?? 'action'}` })
+  }
+
+  if (route === '/api/phone-action/progress' && method !== 'GET') {
+    return json(200, { ok: true })
+  }
+
+  return null
+}
+
+function toResponse(reply: LocalReply): Response {
+  if (reply.bytes) {
+    return new Response(reply.bytes, {
+      status: reply.status,
+      headers: { 'Content-Type': reply.contentType || 'application/octet-stream' },
+    })
+  }
+
+  return new Response(JSON.stringify(reply.json ?? {}), {
+    status: reply.status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+/** Entry point used by apiFetch(): a Response when this device can answer, else null. */
+export async function handleLocalRequest(
+  path: string,
+  options: RequestInit
+): Promise<Response | null> {
+  const method = (options.method || 'GET').toUpperCase()
+
+  let body: Record<string, unknown> = {}
+  if (typeof options.body === 'string') {
+    try {
+      body = JSON.parse(options.body) as Record<string, unknown>
+    } catch {
+      return null
+    }
+  }
+
+  const reply = await localRoute(
+    path,
+    body,
+    {
+      fetchImpl: (...args) => fetch(...args),
+      keys: {
+        fish: getDeviceKey('fish'),
+        tavily: getDeviceKey('tavily'),
+        voice: getDeviceKey('voice'),
+        groq: getDeviceKey('groq'),
+      },
+      now: () => Date.now(),
+    },
+    method
+  )
+
+  return reply ? toResponse(reply) : null
+}
