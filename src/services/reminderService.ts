@@ -81,7 +81,8 @@ export function armReminder(reminder: Reminder): void {
   if (timers.has(reminder.id)) return
   const timer = setTimeout(() => {
     timers.delete(reminder.id)
-    fire(reminder)
+    if (reminder.when - Date.now() > 0) armReminder(reminder)
+    else fire(reminder)
   }, Math.min(delay, 2147483647))
   timers.set(reminder.id, timer)
 }
