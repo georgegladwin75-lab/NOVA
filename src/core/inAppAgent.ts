@@ -1469,7 +1469,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           if (controller.signal.aborted) {
             task.status = 'cancelled'
             task.partial = ''
-            return { output: '', files: [] as LocalFile[] }
+            return { output: '', files: [] as LocalFile[], cards: [], actions: [], sources: [], pendingDrafts: [] }
           }
           if (!selfReporting.has(call.name)) {
             ctx.task.progress.push({ message: `Running ${call.name.replace(/_/g, ' ')}...` })
@@ -1482,7 +1482,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
             args = {}
           }
 
-          const childCtx = { ...ctx, files: [] as LocalFile[] }
+          const childCtx = { ...ctx, cards: [], actions: [], sources: [], files: [], pendingDrafts: [] }
           let output = ''
           try {
             output = await runLocalTool(call.name, args, childCtx)
@@ -1490,16 +1490,20 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
             if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
               task.status = 'cancelled'
               task.partial = ''
-              return { output: '', files: [] as LocalFile[] }
+              return { output: '', files: [] as LocalFile[], cards: [], actions: [], sources: [], pendingDrafts: [] }
             }
             output = `Tool failed: ${error instanceof Error ? error.message : 'unknown error'}`
           }
 
-          return { output, files: childCtx.files }
+          return { output, files: childCtx.files, cards: childCtx.cards, actions: childCtx.actions, sources: childCtx.sources, pendingDrafts: childCtx.pendingDrafts }
         }))
 
         for (const run of toolRuns) {
-          for (const file of run.files) ctx.files.push(file)
+          for (const card of run.cards ?? []) ctx.cards.push(card)
+          for (const action of run.actions ?? []) ctx.actions.push(action)
+          for (const source of run.sources ?? []) ctx.sources.push(source)
+          for (const file of run.files ?? []) ctx.files.push(file)
+          for (const draft of run.pendingDrafts ?? []) ctx.pendingDrafts.push(draft)
         }
 
         for (let i = 0; i < answer.toolCalls.length; i += 1) {
