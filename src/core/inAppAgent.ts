@@ -77,7 +77,7 @@ export type ChatTask = {
 
 const TASK_TTL_MS = 30 * 60 * 1000
 const MAX_TASKS = 50
-const MAX_TOOL_ROUNDS = 4
+const MAX_TOOL_ROUNDS = 12
 const DEFAULT_MODEL = 'openai/gpt-oss-120b'
 const FALLBACK_MODEL = 'openai/gpt-oss-20b'
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
@@ -934,6 +934,10 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         task.partial = ''
         reply = ''
 
+        if (round > 0) {
+          task.progress.push({ message: 'NOVA is thinking about the results...' })
+        }
+
         const answer = await callGroq({
           messages: conversation,
           apiKey,
@@ -959,7 +963,11 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           })),
         })
 
+        const selfReporting = new Set(['web_search', 'fetch_url', 'process_attachment', 'create_audio', 'propose_phone_action'])
         for (const call of answer.toolCalls) {
+          if (!selfReporting.has(call.name)) {
+            ctx.task.progress.push({ message: `Running ${call.name.replace(/_/g, ' ')}...` })
+          }
           let args: Record<string, unknown> = {}
           try {
             const parsed = JSON.parse(call.arguments || '{}') as unknown

@@ -155,6 +155,7 @@ export default function App() {
   const [chatMode, setChatMode] = useState<'server' | 'local'>(() => localStorage.getItem('nova-chat-mode') === 'local' ? 'local' : 'server')
   const [busy, setBusy] = useState(false)
   const [agentProgress, setAgentProgress] = useState('')
+  const [agentProgressSteps, setAgentProgressSteps] = useState<string[]>([])
   const [liveReply, setLiveReply] = useState('')
   const [listening, setListening] = useState(false)
   const [liveTranscript, setLiveTranscript] = useState('')
@@ -702,6 +703,7 @@ window.speechSynthesis?.cancel?.()
     setSelectedImage(null)
     setSelectedFile(null)
     setLiveReply('')
+    setAgentProgressSteps([])
     setBusy(true)
     logActivity('Message sent', content.slice(0, 80))
     refreshActivity()
@@ -843,7 +845,7 @@ window.speechSynthesis?.cancel?.()
       controller.signal.addEventListener('abort', requestCancellation, { once: true })
       if (controller.signal.aborted) requestCancellation()
 
-      const deadline = Date.now() + 25 * 60 * 1000
+      const deadline = Date.now() + 60 * 60 * 1000
       let data: any = null
       // Start fast to catch the first tokens, then follow what the task reports.
       let pollDelay = STREAMING_POLL_MS
@@ -911,6 +913,12 @@ window.speechSynthesis?.cancel?.()
         if (typeof latestProgress?.message === 'string') {
           setAgentProgress(latestProgress.message)
         }
+
+        const stepMessages = progress
+          .map((entry: any) => (typeof entry?.message === 'string' ? entry.message : ''))
+          .filter(Boolean)
+        const deduped = stepMessages.filter((message: string, index: number) => index === 0 || message !== stepMessages[index - 1])
+        setAgentProgressSteps(deduped)
 
         const partialText = typeof statusPayload.partial === 'string' ? statusPayload.partial : ''
         pollDelay = partialText.trim() ? STREAMING_POLL_MS : TASK_POLL_MS
@@ -2036,6 +2044,20 @@ window.speechSynthesis?.cancel?.()
                 ) : (
                   <p>{agentProgress || 'Working on your request...'}</p>
                 )}
+                {agentProgressSteps.length > 0 && (
+                  <ol className="rx-progress-steps">
+                    {agentProgressSteps.map((step, index) => (
+                      <li key={`${index}-${step}`}>{step}</li>
+                    ))}
+                  </ol>
+                )}
+                <button
+                  type="button"
+                  className="rx-stop-button"
+                  onClick={() => requestController.current?.abort()}
+                >
+                  Stop
+                </button>
               </article>
             )}
           </div>

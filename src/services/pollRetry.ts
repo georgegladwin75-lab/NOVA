@@ -2,7 +2,7 @@
 // ending the request, because the agent task keeps running on the server.
 
 /** Extra attempts allowed after a transient poll failure. */
-export const MAX_POLL_RETRIES = 5
+export const MAX_POLL_RETRIES = 10
 
 /** 1s, 2s, 4s, 8s, then capped at 15s between attempts. */
 export function pollRetryDelay(failure: number): number {
