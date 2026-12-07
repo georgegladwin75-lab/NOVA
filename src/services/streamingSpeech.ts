@@ -20,8 +20,9 @@ export type StreamingSpeaker = {
 export function createStreamingSpeaker(options: {
   clean: (text: string) => string
   isMuted: () => boolean
+  language?: string
 }): StreamingSpeaker {
-  const { clean, isMuted } = options
+  const { clean, isMuted, language } = options
 
   let lastFull = ''
   let consumed = 0
@@ -53,7 +54,7 @@ export function createStreamingSpeaker(options: {
 
     cancelPrefetch()
     const abort = new AbortController()
-    const blob = fetchFishAudio(next, abort.signal)
+    const blob = fetchFishAudio(next, abort.signal, language)
     // A failed download surfaces when its sentence is awaited.
     blob.catch(() => undefined)
     prefetch = { text: next, blob, abort }
@@ -107,7 +108,7 @@ export function createStreamingSpeaker(options: {
 
         if (fishAvailable) {
           try {
-            await playFishAudio(await (ready ?? fetchFishAudio(chunk)))
+            await playFishAudio(await (ready ?? fetchFishAudio(chunk, undefined, language)))
             continue
           } catch (error) {
             if (stopped) return

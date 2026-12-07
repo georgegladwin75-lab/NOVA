@@ -131,7 +131,8 @@ function waitForAudio(
 /** Downloads the audio for one sentence without playing it. */
 export async function fetchFishAudio(
   text: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  language?: string
 ): Promise<Blob> {
   const { controller, release } = beginRequest(signal)
   const startedAt = Date.now()
@@ -142,7 +143,7 @@ export async function fetchFishAudio(
     const response = await apiFetch('/api/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, language }),
       signal: controller.signal,
     })
 

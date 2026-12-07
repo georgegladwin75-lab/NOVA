@@ -349,7 +349,14 @@ export default function App() {
     let errorHandle: { remove: () => Promise<void> } | null = null
 
     void addWakeWordListener(() => {
-      if (active) startListeningRef.current()
+      if (active) {
+        // Barge-in: cut NOVA's speech the moment the wake word fires.
+        streamSpeakerRef.current?.stop()
+        stopFishAudio()
+        window.speechSynthesis?.cancel?.()
+        setSpeaking(false)
+        startListeningRef.current()
+      }
     }).then(handle => {
       detectedHandle = handle
       if (!active) void handle?.remove()
@@ -700,6 +707,7 @@ window.speechSynthesis?.cancel?.()
     const streamSpeaker = createStreamingSpeaker({
       clean: cleanSpeechText,
       isMuted: () => mutedRef.current,
+      language: voiceLanguage,
     })
     streamSpeakerRef.current = streamSpeaker
 
@@ -1505,6 +1513,11 @@ window.speechSynthesis?.cancel?.()
 
   async function startListening() {
     if (listening || busy || confirmingRef.current) return
+    // Barge-in: stop any ongoing speech when the user starts talking.
+    streamSpeakerRef.current?.stop()
+    stopFishAudio()
+    window.speechSynthesis?.cancel?.()
+    setSpeaking(false)
     await stopWakeWord().catch(() => {})
     setWakeWordActive(false)
     setListening(true)

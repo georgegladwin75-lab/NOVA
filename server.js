@@ -960,7 +960,7 @@ app.post('/api/tts', async (req, res) => {
   const ttsStartedAt = Date.now()
 
   try {
-    const { text } = req.body
+    const { text, language } = req.body
 
     if (typeof text !== 'string' || !text.trim() || text.length > 1500) {
       return res.status(400).json({ error: 'Invalid speech text' })
@@ -970,10 +970,15 @@ app.post('/api/tts', async (req, res) => {
       return res.status(503).json({ error: 'Fish Audio key not configured' })
     }
 
+    const mlVoice = process.env.FISH_AUDIO_VOICE_ID_ML
+    const voiceId =
+      typeof language === 'string' && language.toLowerCase().startsWith('ml') && mlVoice
+        ? mlVoice
+        : process.env.FISH_AUDIO_VOICE_ID
     const audio = await synthesizeSpeech({
       text,
       apiKey: process.env.FISH_AUDIO_API_KEY,
-      voiceId: process.env.FISH_AUDIO_VOICE_ID
+      voiceId
     })
 
     const synthesisMs = Date.now() - ttsStartedAt
