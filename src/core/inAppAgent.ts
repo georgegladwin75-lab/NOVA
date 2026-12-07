@@ -17,8 +17,6 @@ import {
   xlsxFile,
   type LocalFile,
 } from './inAppFiles.ts'
-import { PDFDocument } from 'pdf-lib'
-import * as QRCode from 'qrcode'
 
 declare global {
   interface Uint8Array {
@@ -533,6 +531,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     if (!text) return 'QR generation needs text or a link in "text".'
     ctx.task.progress.push({ message: 'Generating a QR code on this phone...' })
     if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    const QRCode = (await import('qrcode')).default ?? (await import('qrcode'))
     const dataUrl = await (QRCode as any).toDataURL(text, { width: 512, margin: 2, errorCorrectionLevel: 'M' })
     const file = await binaryFile('qr-code.png', new Blob([dataUrlToBytes(dataUrl).slice()], { type: 'image/png' }))
     ctx.files.push(file)
@@ -644,6 +643,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     ctx.task.progress.push({ message: `Merging ${pdfs.length} PDF(s) on this phone...` })
     if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
+    const { PDFDocument } = await import('pdf-lib')
     const merged = await PDFDocument.create()
     for (const att of pdfs) {
       if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
@@ -669,6 +669,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     ctx.task.progress.push({ message: `Splitting ${att.name} on this phone...` })
     if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
+    const { PDFDocument } = await import('pdf-lib')
     const doc = await PDFDocument.load(dataUrlToBytes(att.dataUrl))
     const total = doc.getPageCount()
     const spec = String(args.pages ?? '').trim()
