@@ -188,6 +188,18 @@ const TOOLS = [
     { kind: S, quality: N, format: S, width: N },
     ['kind']
   ),
+  fn(
+    'calculate',
+    'Evaluate a math expression on the phone and return the result. Supports + - * / % ^, parentheses and functions like sqrt, sin, cos, tan, log, abs, round, floor, ceil, min, max, pow.',
+    { expression: S },
+    ['expression']
+  ),
+  fn(
+    'convert_units',
+    'Convert a number between units on the phone. Categories: length (m, cm, mm, km, in, ft, yd, mi), weight (mg, g, kg, lb, oz), temperature (c, f, k), volume (ml, l, gal, cup).',
+    { value: N, from: S, to: S },
+    ['value', 'from', 'to']
+  ),
   fn('create_text_file', 'Create a .txt, .md, .csv, .json or .html file.', { filename: S, content: S }, ['filename', 'content']),
   fn(
     'create_pdf',
@@ -482,7 +494,7 @@ function unsupportedFileJobReply(kind: string): string | null {
     return 'NOVA cannot read or edit PDF content on the phone yet; it can merge or split PDFs. For editing, use a PDF editor app.'
   }
   if (k.includes('unit') || (k.includes('convert') && !k.includes('image') && !k.includes('pdf') && !k.includes('csv') && !k.includes('json') && !k.includes('base64') && !k.includes('url'))) {
-    return 'NOVA cannot convert units on the phone yet. Use a calculator or converter app.'
+    return 'NOVA cannot convert units as a file job, but the convert_units tool can convert numbers directly.'
   }
   if (k.includes('social') || k.includes('instagram') || k.includes('facebook') || k.includes('twitter') || k.includes('linkedin') || k.includes('tiktok')) {
     return 'NOVA cannot resize images to social-media sizes on the phone yet. Use image-resize with a width in pixels instead.'
@@ -768,6 +780,51 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 async function runLocalTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   if (name === 'get_datetime') return localNow()
+
+  if (name === 'calculate') {
+    const expression = String(args.expression ?? '').trim()
+    if (!expression) return 'A calculation needs an expression.'
+    if (!/^[\d\s+\-*/().,%^a-zA-Z_]+$/.test(expression)) return 'That expression contains unsupported characters.'
+    try {
+      const fn = new Function(`return (${expression})`)
+      const result = fn()
+      if (typeof result !== 'number' || !Number.isFinite(result)) return 'That did not evaluate to a number.'
+      return `${expression} = ${result}`
+    } catch (error) {
+      return `Could not calculate: ${error instanceof Error ? error.message : 'invalid expression'}`
+    }
+  }
+
+  if (name === 'convert_units') {
+    const value = Number(args.value)
+    const from = String(args.from ?? '').trim().toLowerCase()
+    const to = String(args.to ?? '').trim().toLowerCase()
+    if (!Number.isFinite(value)) return 'A number is needed.'
+    if (!from || !to) return 'Both "from" and "to" units are needed.'
+
+    const length: Record<string, number> = { m: 1, cm: 0.01, mm: 0.001, km: 1000, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344 }
+    const weight: Record<string, number> = { mg: 0.000001, g: 0.001, kg: 1, lb: 0.45359237, oz: 0.028349523125 }
+    const volume: Record<string, number> = { ml: 0.001, l: 1, gal: 3.785411784, cup: 0.2365882365 }
+
+    let result: number | null = null
+    if (length[from] && length[to]) {
+      result = (value * length[from]) / length[to]
+    } else if (weight[from] && weight[to]) {
+      result = (value * weight[from]) / weight[to]
+    } else if (volume[from] && volume[to]) {
+      result = (value * volume[from]) / volume[to]
+    } else if ((from === 'c' || from === 'f' || from === 'k') && (to === 'c' || to === 'f' || to === 'k')) {
+      let celsius = value
+      if (from === 'f') celsius = (value - 32) * (5 / 9)
+      if (from === 'k') celsius = value - 273.15
+      if (to === 'c') result = celsius
+      if (to === 'f') result = celsius * (9 / 5) + 32
+      if (to === 'k') result = celsius + 273.15
+    }
+
+    if (result === null) return `Cannot convert from ${from} to ${to}.`
+    return `${value} ${from} = ${result} ${to}`
+  }
 
   if (name === 'web_search') {
     const query = typeof args.query === 'string' ? args.query.trim() : ''
