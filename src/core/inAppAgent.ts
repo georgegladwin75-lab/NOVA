@@ -184,7 +184,7 @@ const TOOLS = [
   ),
   fn(
     'process_attachment',
-    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode. Not available on the phone yet (NOVA will say so and suggest an app): video editing or trimming, audio trimming, editing PDF content, unit conversion, and social-media image sizes.',
+    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode, file-read (return the attached file text), file-edit (find/replace text in the attached file). Not available on the phone yet (NOVA will say so and suggest an app): video editing or trimming, audio trimming, editing PDF content, unit conversion, and social-media image sizes.',
     { kind: S, quality: N, format: S, width: N },
     ['kind']
   ),
@@ -516,6 +516,12 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 
   const base = fileBase(attachment.name)
 
+  if (kind === 'file-read' || kind === 'read-file' || kind === 'read') {
+    if (attachment.text) return attachment.text.slice(0, 8000)
+    if (attachment.dataUrl) return `${attachment.name} is a binary file (${attachment.mime}, ${attachment.size ?? 0} bytes). NOVA cannot read its contents on the phone yet.`
+    return 'That file has no readable content on this phone.'
+  }
+
   if (kind.startsWith('image-')) {
     if (!attachment.dataUrl || !attachment.mime.startsWith('image/')) {
       return 'That attachment is not an image. Image jobs need an image attachment.'
@@ -663,6 +669,19 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 
   ctx.task.progress.push({ message: `Processing ${attachment.name} on this phone...` })
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+  if (kind === 'file-edit' || kind === 'text-replace' || kind === 'replace' || kind === 'edit') {
+    const find = String(args.find ?? args.search ?? args.old ?? '')
+    const replace = String(args.replace ?? args.replacement ?? args.new ?? '')
+    if (!find) return 'Editing needs "find" text to replace.'
+    const count = text.split(find).length - 1
+    if (!count) return 'That text was not found in the file.'
+    const out = text.split(find).join(replace)
+    const ext = attachment.name.match(/\.[a-z0-9]{1,8}$/i)?.[0] || '.txt'
+    const file = await textFile(`${base}-edited${ext}`, out)
+    ctx.files.push(file)
+    return `Created ${file.name} with ${count} replacement(s).`
+  }
 
   if (kind === 'json-format') {
     const parsed = JSON.parse(text) as unknown
@@ -1138,11 +1157,11 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         })
 
         const selfReporting = new Set(['web_search', 'fetch_url', 'process_attachment', 'create_audio', 'propose_phone_action'])
-        for (const call of answer.toolCalls) {
+        const toolRuns = await Promise.all(answer.toolCalls.map(async (call) => {
           if (controller.signal.aborted) {
             task.status = 'cancelled'
             task.partial = ''
-            return
+            return { output: '', files: [] as LocalFile[] }
           }
           if (!selfReporting.has(call.name)) {
             ctx.task.progress.push({ message: `Running ${call.name.replace(/_/g, ' ')}...` })
@@ -1155,19 +1174,28 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
             args = {}
           }
 
+          const childCtx = { ...ctx, files: [] as LocalFile[] }
           let output = ''
           try {
-            output = await runLocalTool(call.name, args, ctx)
+            output = await runLocalTool(call.name, args, childCtx)
           } catch (error) {
             if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
               task.status = 'cancelled'
               task.partial = ''
-              return
+              return { output: '', files: [] as LocalFile[] }
             }
             output = `Tool failed: ${error instanceof Error ? error.message : 'unknown error'}`
           }
 
-          conversation.push({ role: 'tool', tool_call_id: call.id, content: output.slice(0, 8000) })
+          return { output, files: childCtx.files }
+        }))
+
+        for (const run of toolRuns) {
+          for (const file of run.files) ctx.files.push(file)
+        }
+
+        for (let i = 0; i < answer.toolCalls.length; i += 1) {
+          conversation.push({ role: 'tool', tool_call_id: answer.toolCalls[i].id, content: (toolRuns[i].output ?? '').slice(0, 8000) })
         }
 
         if (controller.signal.aborted) {
