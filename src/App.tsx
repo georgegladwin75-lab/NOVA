@@ -1654,14 +1654,11 @@ window.speechSynthesis?.cancel?.()
       <ClaimReviewPanel taskId={message.taskId} claims={message.claimReviews} />
     ) : null}
     {message.toolTrace?.length ? (
-      <details className="rx-tool-trace">
-        <summary>Tools used ({message.toolTrace.length})</summary>
-        <ul>
-          {message.toolTrace.map((trace, index) => (
-            <li key={index}><code>{trace.name}</code>: {trace.output.slice(0, 120)}</li>
-          ))}
-        </ul>
-      </details>
+      <div className="rx-tool-trace">
+        {message.toolTrace.map((trace, index) => (
+          <span key={index} className="rx-tool-chip">{trace.name.replace(/_/g, ' ')}</span>
+        ))}
+      </div>
     ) : null}
     <MessageExtras
       cards={message.cards}
