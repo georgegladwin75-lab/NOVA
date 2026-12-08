@@ -4,8 +4,6 @@
  * handed to the chat as a local file link.
  */
 import { jsPDF } from 'jspdf'
-import { Document, Packer, Paragraph, HeadingLevel } from 'docx'
-import * as XLSX from 'xlsx'
 
 export type LocalFile = { name: string; url: string }
 export type DocSection = { heading?: string; text?: string; bullets?: string[] }
@@ -138,7 +136,8 @@ export async function pdfFile(title: string, sections: unknown, filename?: unkno
 }
 
 export async function docxFile(title: string, sections: unknown, filename?: unknown): Promise<LocalFile> {
-  const children: Paragraph[] = [
+  const { Document, Packer, Paragraph, HeadingLevel } = await import('docx')
+  const children: any[] = [
     new Paragraph({ text: title || 'Document', heading: HeadingLevel.TITLE }),
   ]
 
@@ -157,10 +156,11 @@ export async function docxFile(title: string, sections: unknown, filename?: unkn
 }
 
 export async function xlsxFile(sheets: unknown, filename?: unknown): Promise<LocalFile> {
+  const XLSX = await import('xlsx')
   const list = Array.isArray(sheets) ? (sheets as SheetSpec[]) : []
   if (!list.length) throw new Error('A spreadsheet needs at least one sheet')
 
-  const book = XLSX.utils.book_new()
+  const book = (XLSX as any).utils.book_new()
 
   list.slice(0, 8).forEach((sheet, index) => {
     const rows = Array.isArray(sheet?.rows) ? sheet.rows : []
