@@ -718,6 +718,13 @@ export default function App() {
     const currentRequest = ++requestId.current
     const controller = new AbortController()
     requestController.current = controller
+    // The Stop button aborts the request controller. In This Phone mode that
+    // must also reach the native llama.cpp generation loop; otherwise the UI
+    // stops waiting while the phone continues consuming CPU and battery.
+    const cancelLocalGeneration = () => {
+      if (chatMode === 'local') void cancelNativeGeneration().catch(() => {})
+    }
+    controller.signal.addEventListener('abort', cancelLocalGeneration, { once: true })
     stopFishAudio()
 window.speechSynthesis?.cancel?.()
 
@@ -1153,6 +1160,7 @@ window.speechSynthesis?.cancel?.()
       scheduleReplyExpiry()
     } finally {
   streamSpeaker.stop()
+  controller.signal.removeEventListener('abort', cancelLocalGeneration)
   if (currentRequest === requestId.current) {
     setBusy(false)
     setAgentProgress('')
