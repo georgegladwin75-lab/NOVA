@@ -31,6 +31,8 @@ assert.ok(plugin.includes('getCanonicalFile()'), 'model path is canonicalized')
 assert.ok(plugin.includes("magic[0] != 'G'"), 'GGUF magic is checked before loading')
 assert.ok(plugin.includes('maxTokens > MAX_OUTPUT_TOKENS'), 'output token limit is enforced')
 assert.ok(plugin.includes('NativeLlamaRuntime.nativeResetCancel(handle)'), 'cancellation is reset before each generation')
+assert.ok(plugin.includes('operationActive.compareAndSet(false, true)'), 'load, generate and unload reserve a single native lifecycle operation')
+assert.ok(plugin.includes('operationActive.set(false)'), 'native lifecycle operation reservations are released');
 assert.ok(jni.includes('llama_memory_clear(llama_get_memory(session->context), true)'), 'KV memory is cleared between prompts')
 assert.ok(jni.includes('llama_chat_apply_template'), 'model chat template is applied')
 assert.ok(!jni.includes('&message'), 'chat-template retry does not reference an undefined message')
