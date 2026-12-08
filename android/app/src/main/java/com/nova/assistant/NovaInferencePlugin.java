@@ -24,6 +24,9 @@ public class NovaInferencePlugin extends Plugin {
     private volatile String activeModelId = "";
     private volatile boolean destroyed = false;
     private final AtomicBoolean generationActive = new AtomicBoolean(false);
+    // Serializes load, generate and unload reservations before they enter the
+    // executor, preventing overlapping JS calls from queuing conflicting work.
+    private final AtomicBoolean operationActive = new AtomicBoolean(false);
 
     @PluginMethod
     public void getRuntimeStatus(PluginCall call) {
@@ -50,10 +53,6 @@ public class NovaInferencePlugin extends Plugin {
             call.reject("On-device inference is not included in this APK. Install a native-runtime-enabled build.");
             return;
         }
-        if (generationActive.get()) {
-            call.reject("Wait for the current generation to finish before changing models.");
-            return;
-        }
         String id = call.getString("id", "");
         if (id == null || !id.matches("^nova-[0-9a-fA-F-]{36}\\.gguf$")) {
             call.reject("Choose a valid model from NOVA's model library.");
@@ -67,6 +66,7 @@ public class NovaInferencePlugin extends Plugin {
         }
 
         File directory = new File(getContext().getFilesDir(), "models");
+        boolean operationReserved = false;
         try {
             File canonicalDirectory = directory.getCanonicalFile();
             File model = new File(canonicalDirectory, id).getCanonicalFile();
@@ -86,6 +86,11 @@ public class NovaInferencePlugin extends Plugin {
                     return;
                 }
             }
+            if (!operationActive.compareAndSet(false, true)) {
+                call.reject("Another local model operation is already running.");
+                return;
+            }
+            operationReserved = true;
             call.setKeepAlive(true);
             EXECUTOR.execute(() -> {
                 long newHandle = 0L;
@@ -112,9 +117,12 @@ public class NovaInferencePlugin extends Plugin {
                 } catch (Exception error) {
                     if (newHandle != 0L) NativeLlamaRuntime.nativeUnload(newHandle);
                     call.reject("Could not load the on-device model: " + safeMessage(error));
+                } finally {
+                    operationActive.set(false);
                 }
             });
         } catch (Exception error) {
+            if (operationReserved) operationActive.set(false);
             call.reject("Could not access the selected model.");
         }
     }
@@ -144,7 +152,12 @@ public class NovaInferencePlugin extends Plugin {
         if (thermalStatus >= 3 && maxTokens > 96) maxTokens = 96;
         else if (thermalStatus >= 2 && maxTokens > 160) maxTokens = 160;
         final int safeMaxTokens = maxTokens;
+        if (!operationActive.compareAndSet(false, true)) {
+            call.reject("Another local model operation is already running.");
+            return;
+        }
         if (!generationActive.compareAndSet(false, true)) {
+            operationActive.set(false);
             call.reject("A local generation is already running.");
             return;
         }
@@ -163,6 +176,7 @@ public class NovaInferencePlugin extends Plugin {
                 call.reject("Local generation failed: " + safeMessage(error));
             } finally {
                 generationActive.set(false);
+                operationActive.set(false);
             }
         });
     }
@@ -178,15 +192,23 @@ public class NovaInferencePlugin extends Plugin {
 
     @PluginMethod
     public void unloadModel(PluginCall call) {
-        if (generationActive.get()) {
-            call.reject("Cancel and wait for generation to finish before unloading the model.");
+        if (!operationActive.compareAndSet(false, true)) {
+            call.reject("Wait for the current local model operation to finish before unloading.");
             return;
         }
         long handle = activeHandle;
         activeHandle = 0L;
         activeModelId = "";
         if (handle != 0L && NativeLlamaRuntime.isAvailable()) {
-            EXECUTOR.execute(() -> NativeLlamaRuntime.nativeUnload(handle));
+            EXECUTOR.execute(() -> {
+                try {
+                    NativeLlamaRuntime.nativeUnload(handle);
+                } finally {
+                    operationActive.set(false);
+                }
+            });
+        } else {
+            operationActive.set(false);
         }
         JSObject result = new JSObject();
         result.put("unloaded", true);
