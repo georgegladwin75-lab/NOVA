@@ -45,6 +45,9 @@ assert.ok(nativeBuild.includes('1579b02545274244eb159d204218d8dfab37baf0'), 'And
 assert.ok(nativeBuild.includes('LLAMA_CPP_LICENSE'), 'APK includes llama.cpp license notice')
 assert.ok(service.includes('generateNativeResponse'), 'TypeScript service exposes local generation')
 assert.ok(service.includes('bytesPerSecond'), 'download progress exposes transfer speed');
+assert.ok(ui.includes("controller.signal.addEventListener('abort', cancelLocalGeneration"), 'chat cancellation is wired to native local inference')
+assert.ok(ui.includes('void cancelNativeGeneration().catch'), 'stopping a local chat requests native cancellation')
+assert.ok(ui.includes('controller.signal.removeEventListener(\'abort\', cancelLocalGeneration)'), 'local cancellation listener is cleaned up after the request');
 assert.ok(modelStore.includes('nova-qwen-download.partial'), 'model download retains a partial file for resuming');
 assert.ok(modelStore.includes('setRequestProperty("Range"'), 'model downloader requests the remaining byte range');
 assert.ok(modelStore.includes('setRequestProperty("If-Range"'), 'model downloader validates resumed content with ETag');
