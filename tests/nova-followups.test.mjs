@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+
+class MemoryStorage {
+  constructor() { this.data = new Map() }
+  getItem(key) { return this.data.has(key) ? this.data.get(key) : null }
+  setItem(key, value) { this.data.set(key, String(value)) }
+  removeItem(key) { this.data.delete(key) }
+  clear() { this.data.clear() }
+}
+
+globalThis.localStorage = new MemoryStorage()
+globalThis.sessionStorage = new MemoryStorage()
+globalThis.window = globalThis
+globalThis.location = { search: '?shared=hello%20world' }
+
+const kb = await import('../src/services/knowledgeBase.ts')
+const vault = await import('../src/services/privacyVault.ts')
+const audit = await import('../src/services/auditLog.ts')
+const plugins = await import('../src/services/pluginPacks.ts')
+const sandbox = await import('../src/services/codeSandbox.ts')
+const shared = await import('../src/services/sharedContext.ts')
+
+const entry = kb.addEntry('Server notes', 'The staging server uses port 8080.')
+assert.equal(kb.loadEntries().length, 1)
+const hits = kb.searchKB('staging port')
+assert.equal(hits.length, 1)
+assert.equal(hits[0].id, entry.id)
+assert.ok(hits[0].snippet.length > 0)
+kb.deleteEntry(entry.id)
+assert.equal(kb.loadEntries().length, 0)
+
+assert.equal(vault.redact('mail me at a@b.com or +1 555 123 4567'), 'mail me at [email] or [phone]')
+await vault.saveSecret('token', 'super-secret', 'pw')
+assert.equal(await vault.getSecret('token', 'pw'), 'super-secret')
+assert.equal(await vault.getSecret('token', 'wrong'), null)
+
+audit.logEvent('tool', 'run_code()')
+assert.equal(audit.recentEvents(5).length, 1)
+audit.clearAudit()
+assert.equal(audit.recentEvents(5).length, 0)
+
+const pack = plugins.installPack(JSON.stringify({ name: 'Test pack', prompts: ['hi'], tools: ['run_code'] }))
+assert.equal(pack.name, 'Test pack')
+assert.equal(plugins.listPacks().length, 1)
+plugins.removePack(pack.id)
+assert.equal(plugins.listPacks().length, 0)
+
+assert.equal(sandbox.runExpression('2 + 3 * 4'), 14)
+assert.equal(sandbox.runExpression('sqrt(16) + max(1, 2)'), 6)
+assert.throws(() => sandbox.runExpression('alert(1)'), /Unknown function/)
+
+assert.equal(shared.captureSharedContext(), 'hello world')
+assert.equal(shared.consumeSharedContext(), 'hello world')
+assert.equal(shared.consumeSharedContext(), '')
+
+console.log('NOVA follow-up feature tests passed.')

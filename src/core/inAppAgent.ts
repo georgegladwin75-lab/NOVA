@@ -146,6 +146,16 @@ const TOOLS = [
     ['title', 'when']
   ),
   fn('list_reminders', 'List scheduled reminders.', {}),
+  fn('kb_add', 'Save a note or document to the on-device knowledge base.', { title: S, text: S }, ['title', 'text']),
+  fn('kb_search', 'Search the on-device knowledge base and cite matches.', { query: S }, ['query']),
+  fn('redact_text', 'Redact emails, phone numbers, cards and keys from text.', { text: S }, ['text']),
+  fn('vault_save', 'Encrypt and store a secret locally.', { name: S, value: S, passphrase: S }, ['name', 'value', 'passphrase']),
+  fn('vault_get', 'Decrypt a locally stored secret.', { name: S, passphrase: S }, ['name', 'passphrase']),
+  fn('audit_log', 'Show recent NOVA actions for explainability.', {}, []),
+  fn('install_plugin', 'Install a plugin pack from JSON.', { json: S }, ['json']),
+  fn('list_plugins', 'List installed plugin packs.', {}, []),
+  fn('run_code', 'Evaluate a safe arithmetic expression on the device.', { code: S }, ['code']),
+  fn('shared_context', 'Read text shared into NOVA from another app.', {}, []),
   fn(
     'plan_task',
     'Create a numbered multi-step plan for a task. Use before executing complex work.',
@@ -1031,6 +1041,12 @@ function tokenizeMath(expression: string): MathToken[] {
 }
 
 async function runLocalTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  try {
+    const { logEvent } = await import('../services/auditLog')
+    logEvent('tool', `${name}(${Object.keys(args).join(', ')})`)
+  } catch {
+    // audit logging is best-effort
+  }
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   if (name === 'get_datetime') return localNow()
 
@@ -1271,6 +1287,68 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const reminders = loadReminders()
     if (!reminders.length) return 'No reminders scheduled.'
     return reminders.map((r) => `${r.fired ? '[x]' : '[ ]'} ${r.title} — ${new Date(r.when).toLocaleString()}`).join('\n')
+  }
+
+  if (name === 'kb_add') {
+    const { addEntry } = await import('../services/knowledgeBase')
+    const entry = addEntry(String(args.title ?? 'Untitled'), String(args.text ?? ''))
+    return `Saved "${entry.title}" to the knowledge base.`
+  }
+
+  if (name === 'kb_search') {
+    const { searchKB } = await import('../services/knowledgeBase')
+    const results = searchKB(String(args.query ?? ''))
+    if (!results.length) return 'No matching knowledge base entries.'
+    return results
+      .map((r) => `**${r.title}** (score ${r.score})\n${r.snippet}`)
+      .join('\n\n')
+  }
+
+  if (name === 'redact_text') {
+    const { redact } = await import('../services/privacyVault')
+    return redact(String(args.text ?? ''))
+  }
+
+  if (name === 'vault_save') {
+    const { saveSecret } = await import('../services/privacyVault')
+    await saveSecret(String(args.name ?? ''), String(args.value ?? ''), String(args.passphrase ?? ''))
+    return `Encrypted and stored "${args.name}".`
+  }
+
+  if (name === 'vault_get') {
+    const { getSecret } = await import('../services/privacyVault')
+    const value = await getSecret(String(args.name ?? ''), String(args.passphrase ?? ''))
+    return value === null ? 'Not found or wrong passphrase.' : value
+  }
+
+  if (name === 'audit_log') {
+    const { recentEvents } = await import('../services/auditLog')
+    const events = recentEvents(20)
+    if (!events.length) return 'No recent actions.'
+    return events.map((e) => `${new Date(e.at).toLocaleString()} — ${e.kind}: ${e.summary}`).join('\n')
+  }
+
+  if (name === 'install_plugin') {
+    const { installPack } = await import('../services/pluginPacks')
+    const pack = installPack(String(args.json ?? ''))
+    return `Installed plugin pack "${pack.name}" (${pack.prompts.length} prompts, ${pack.tools.length} tools).`
+  }
+
+  if (name === 'list_plugins') {
+    const { listPacks } = await import('../services/pluginPacks')
+    const packs = listPacks()
+    return packs.length ? packs.map((p) => `${p.name}: ${p.description}`).join('\n') : 'No plugins installed.'
+  }
+
+  if (name === 'run_code') {
+    const { runExpression } = await import('../services/codeSandbox')
+    return String(runExpression(String(args.code ?? '')))
+  }
+
+  if (name === 'shared_context') {
+    const { consumeSharedContext } = await import('../services/sharedContext')
+    const shared = consumeSharedContext()
+    return shared || 'No shared text available.'
   }
 
   if (name === 'process_attachment') {
