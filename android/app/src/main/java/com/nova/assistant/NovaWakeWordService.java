@@ -42,12 +42,21 @@ public class NovaWakeWordService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (running) return START_STICKY;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, buildNotification("Listening for \\"Hey NOVA\\"..."), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-        } else {
-            startForeground(NOTIF_ID, buildNotification("Listening for \\"Hey NOVA\\"..."));
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, buildNotification("Listening for \\"Hey NOVA\\"..."), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            } else {
+                startForeground(NOTIF_ID, buildNotification("Listening for \\"Hey NOVA\\"..."));
+            }
+            startEngine();
+        } catch (Exception e) {
+            Intent error = new Intent(ACTION_ERROR);
+            error.putExtra(EXTRA_ERROR, e.getMessage() == null
+                ? "Android could not start the wake-word foreground service."
+                : e.getMessage());
+            sendBroadcast(error);
+            stopSelf();
         }
-        startEngine();
         return START_STICKY;
     }
 
