@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import androidx.core.content.ContextCompat;
 import android.os.Build;
 import android.Manifest;
 
@@ -51,13 +52,22 @@ public class NovaWakeWordPlugin extends Plugin {
             receiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
+                    if (NovaWakeWordService.ACTION_ERROR.equals(intent.getAction())) {
+                        JSObject error = new JSObject();
+                        error.put("message", intent.getStringExtra(NovaWakeWordService.EXTRA_ERROR));
+                        notifyListeners("wakeWordError", error);
+                        return;
+                    }
                     JSObject event = new JSObject();
                     event.put("keyword", intent.getStringExtra(NovaWakeWordService.EXTRA_KEYWORD));
                     event.put("timestamp", System.currentTimeMillis());
                     notifyListeners("wakeWordDetected", event);
                 }
             };
-            getContext().registerReceiver(receiver, new IntentFilter(NovaWakeWordService.ACTION_DETECTED));
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(NovaWakeWordService.ACTION_DETECTED);
+            filter.addAction(NovaWakeWordService.ACTION_ERROR);
+            ContextCompat.registerReceiver(getContext(), receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         }
         Intent i = new Intent(getContext(), NovaWakeWordService.class);
         if (Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
