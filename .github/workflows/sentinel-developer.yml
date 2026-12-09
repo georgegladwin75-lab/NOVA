@@ -47,12 +47,11 @@ jobs:
                   `### ${job.name}`,
                   `Job log: ${job.url}`,
                   job.steps.length ? `Failed step(s): ${job.steps.join(', ')}` : 'No failed step was identified.'
-                ].join('\\n')).join('\\n\\n')
+                ].join('\n')).join('\n\n')
               : 'GitHub reported a failed run but did not return a failed job.';
             await github.rest.issues.create({
               owner, repo,
               title,
-              labels: ['bug'],
               body: [
                 '## Sentinel automated CI report',
                 '',
@@ -71,5 +70,5 @@ jobs:
                 '- Run the full NOVA test suite and Android build before merging.',
                 '',
                 'Sentinel reports failures; it does not autonomously merge or deploy fixes.'
-              ].join('\\n')
+              ].join('\n')
             });
