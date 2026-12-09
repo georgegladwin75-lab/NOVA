@@ -1,6 +1,8 @@
-// Minimal on-device reminder scheduler backed by localStorage + the
-// Notification API. Reminders are best-effort: they fire while the app is
-// running (or shortly after, when the OS allows).
+// Persistent reminder records with native Android alarm scheduling when available.
+// Browser timers remain a best-effort fallback and are not described as reliable background delivery.
+
+import { Capacitor } from '@capacitor/core'
+import { scheduleReminder as scheduleNativeAlarm, cancelReminder as cancelNativeAlarm } from './schedulerService'
 
 export type Reminder = {
   id: string
@@ -46,10 +48,15 @@ export function scheduleReminder(title: string, when: number): Reminder {
   reminders.push(reminder)
   saveReminders(reminders)
   armReminder(reminder)
+  if (Capacitor.isNativePlatform()) {
+    void scheduleNativeAlarm(nativeAlarmId(reminder.id), reminder.when, 'NOVA reminder', reminder.title)
+      .catch(() => {})
+  }
   return reminder
 }
 
 export function cancelReminder(id: string): void {
+  if (Capacitor.isNativePlatform()) void cancelNativeAlarm(nativeAlarmId(id)).catch(() => {})
   const timer = timers.get(id)
   if (timer) {
     clearTimeout(timer)
@@ -59,6 +66,15 @@ export function cancelReminder(id: string): void {
 }
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function nativeAlarmId(id: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < id.length; i += 1) {
+    hash ^= id.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash & 0x7fffffff
+}
 
 function fire(reminder: Reminder): void {
   const reminders = loadReminders()
@@ -93,5 +109,10 @@ export function armReminder(reminder: Reminder): void {
 }
 
 export function startReminderScheduler(): void {
-  for (const reminder of loadReminders()) armReminder(reminder)
+  for (const reminder of loadReminders()) {
+    armReminder(reminder)
+    if (!reminder.fired && reminder.when > Date.now() && Capacitor.isNativePlatform()) {
+      void scheduleNativeAlarm(nativeAlarmId(reminder.id), reminder.when, 'NOVA reminder', reminder.title).catch(() => {})
+    }
+  }
 }
