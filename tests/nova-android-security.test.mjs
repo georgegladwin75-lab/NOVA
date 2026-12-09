@@ -6,9 +6,22 @@ const network = await readFile(new URL('../android/app/src/main/res/xml/network_
 const gradle = await readFile(new URL('../android/app/build.gradle', import.meta.url), 'utf8');
 const modelPlugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaModelStorePlugin.java', import.meta.url), 'utf8');
 const modelTypes = await readFile(new URL('../src/services/onDeviceModels.ts', import.meta.url), 'utf8');
+const scheduler = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaSchedulerPlugin.java', import.meta.url), 'utf8');
+const bootReceiver = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaBootReceiver.java', import.meta.url), 'utf8');
+const wakeWordService = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaWakeWordService.java', import.meta.url), 'utf8');
+const wakeWordPlugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaWakeWordPlugin.java', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const releaseScript = await readFile(new URL('../tools/release-android.sh', import.meta.url), 'utf8');
 
+assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
+assert.ok(manifest.includes('android.intent.action.BOOT_COMPLETED'));
+assert.ok(scheduler.includes('canScheduleExactAlarms()'));
+assert.ok(scheduler.includes('setAndAllowWhileIdle'));
+assert.ok(scheduler.includes('requestPermissionForAlias("notifications"'));
+assert.ok(bootReceiver.includes('scheduleStored(context, id, time, title, body)'));
+assert.ok(wakeWordService.includes('FOREGROUND_SERVICE_TYPE_MICROPHONE'));
+assert.ok(wakeWordService.includes('ACTION_ERROR'));
+assert.ok(wakeWordPlugin.includes('RECEIVER_NOT_EXPORTED'));
 assert.match(manifest, /android:allowBackup="false"/);
 assert.match(manifest, /android:usesCleartextTraffic="false"/);
 assert.match(manifest, /android:networkSecurityConfig="@xml\/network_security_config"/);
