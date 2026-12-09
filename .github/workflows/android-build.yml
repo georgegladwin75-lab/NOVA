@@ -10,6 +10,8 @@ on:
       - 'tools/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'server/package.json'
+      - 'server/package-lock.json'
       - 'capacitor.config.*'
       - '.github/workflows/android-build.yml'
 
@@ -70,7 +72,9 @@ jobs:
           tools/build-llama-android.sh
 
       - name: Install JavaScript dependencies
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm ci --no-audit --no-fund
+          npm --prefix server ci --no-audit --no-fund
 
       - name: Run NOVA tests
         run: |
