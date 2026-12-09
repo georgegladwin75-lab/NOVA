@@ -164,7 +164,7 @@ export async function localRoute(
   const route = path.replace(/^\/+/, '/').split('?')[0]
 
   if (route === '/api/status') {
-    return json(200, { online: true, core: 'in-app' })
+    return json(200, { online: false, core: 'in-app', serverConfigured: false })
   }
 
   if (route === '/api/tts') {
