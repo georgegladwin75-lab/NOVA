@@ -63,6 +63,7 @@ import {
   type MemoryItem,
 } from './core/memoryManager'
 import { rankMemoriesRelated } from './core/memorySearch'
+import { getSentinelEvents, clearSentinelEvents, type SentinelEvent } from './core/sentinel'
 import {
   getActivityLog,
   logActivity,
@@ -203,6 +204,7 @@ export default function App() {
   const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
   const [showMenu, setShowMenu] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [sentinelEvents, setSentinelEvents] = useState<SentinelEvent[]>(getSentinelEvents)
   const [showCamera, setShowCamera] = useState(false)
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
   const [tokenInput, setTokenInput] = useState<string>(getApiToken)
@@ -2061,6 +2063,40 @@ window.speechSynthesis?.cancel?.()
               )}
               {modelStoreMessage && <p>{modelStoreMessage}</p>}
             </div>
+          </div>
+
+          <div className="settings-token">
+            <label>Sentinel · on-device diagnostics</label>
+            <p>Sentinel records app runtime errors on this phone only. It does not record chat messages, attachments, API keys, passwords or full stack traces.</p>
+            <p>{sentinelEvents.length} diagnostic event(s) stored · maximum 100</p>
+            <div className="settings-actions">
+              <button type="button" onClick={() => setSentinelEvents(getSentinelEvents())}>Refresh diagnostics</button>
+              <button type="button" onClick={() => {
+                const report = {
+                  product: 'NOVA Sentinel',
+                  generatedAt: new Date().toISOString(),
+                  events: getSentinelEvents(),
+                }
+                const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
+                const url = URL.createObjectURL(blob)
+                const link = document.createElement('a')
+                link.href = url
+                link.download = 'nova-sentinel-report.json'
+                link.click()
+                URL.revokeObjectURL(url)
+              }}>Export report</button>
+              <button type="button" onClick={() => {
+                clearSentinelEvents()
+                setSentinelEvents([])
+              }}>Clear diagnostics</button>
+            </div>
+            {sentinelEvents.slice(-8).reverse().map(event => (
+              <div key={event.id} className="mode-option">
+                <strong>{event.kind.replace(/-/g, ' ')}</strong>
+                <span>{new Date(event.time).toLocaleString()}</span>
+                <p>{event.message}</p>
+              </div>
+            ))}
           </div>
 
         </section>
