@@ -45,5 +45,9 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
             .setContentIntent(pi);
 
         manager.notify(id, builder.build());
+
+        // Current NOVA reminders are one-shot. Remove persisted metadata after delivery.
+        context.getSharedPreferences(NovaSchedulerPlugin.PREFS, Context.MODE_PRIVATE).edit()
+            .remove(id + ".time").remove(id + ".title").remove(id + ".body").apply();
     }
 }
