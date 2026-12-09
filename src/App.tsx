@@ -236,7 +236,7 @@ export default function App() {
   const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string; dataUrl?: string }>>([])
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
-  const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline' | 'local'>('checking')
   const [localModelStatus, setLocalModelStatus] = useState<{
     provider?: string; local?: boolean; reachable?: boolean; configuredModel?: string;
     modelAvailable?: boolean | null; availableModels?: string[]; message?: string; error?: string;
@@ -329,6 +329,10 @@ export default function App() {
         if (!response.ok) throw new Error('Backend unavailable')
 
         const data = await response.json()
+        if (data.core === 'in-app' && data.serverConfigured === false) {
+          if (active) setBackendStatus('local')
+          return
+        }
         if (!data.online) throw new Error('Backend offline')
 
         if (active) setBackendStatus('online')
@@ -2206,7 +2210,7 @@ window.speechSynthesis?.cancel?.()
         }}
       >
         <div className="rx-sb-row rx-readout">
-          <span>SERVER {backendStatus === 'online' ? 'CONNECTED' : backendStatus === 'offline' ? 'OFFLINE' : 'CHECKING'}</span>
+          <span>SERVER {backendStatus === 'online' ? 'CONNECTED' : backendStatus === 'local' ? 'LOCAL CORE' : backendStatus === 'offline' ? 'OFFLINE' : 'CHECKING'}</span>
           <span>MODE {chatMode === 'local' ? 'PHONE' : 'SERVER'}</span>
           <span>WAKE {wakeWordActive ? 'READY' : 'OFF'}</span>
           {lastModel && <span className="rx-model">MODEL {lastModel}</span>}
