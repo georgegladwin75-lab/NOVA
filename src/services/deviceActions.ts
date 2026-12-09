@@ -21,6 +21,24 @@ const device = registerPlugin<NovaDevicePlugin>('NovaDevice')
 const text = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback)
 const num = (value: unknown) => (typeof value === 'number' ? value : Number(value))
 
+function parseAlarmTime(params: Record<string, unknown>): { hour: number; minutes: number } {
+  const rawHour = params.hour ?? params.time
+  let hour: number
+  let minutes: number
+  if (typeof rawHour === 'string' && /^\\d{1,2}:\\d{1,2}$/.test(rawHour.trim())) {
+    const [h, m] = rawHour.trim().split(':').map(Number)
+    hour = h
+    minutes = params.minutes == null && params.minute == null ? m : num(params.minutes ?? params.minute)
+  } else {
+    hour = num(rawHour)
+    minutes = num(params.minutes ?? params.minute ?? 0)
+  }
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minutes) || minutes < 0 || minutes > 59) {
+    throw new Error('The alarm time must be a valid hour and minute (for example, 08:00).')
+  }
+  return { hour, minutes }
+}
+
 // Runs only after the user said yes (or tapped Do it). Alarms and timers are set quietly;
 // calendar events open the calendar form so you press Save; calls only open the dialer.
 export async function runPhoneAction(action: AgentAction): Promise<{ spoken: string; text: string }> {
@@ -66,10 +84,12 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
 
     await report('started'); started = true
     switch (action.kind) {
-      case 'alarm':
-        await device.setAlarm({ hour: num(p.hour), minutes: num(p.minutes), message: text(p.message, 'NOVA') })
+      case 'alarm': {
+        const alarmTime = parseAlarmTime(p)
+        await device.setAlarm({ ...alarmTime, message: text(p.message, 'NOVA') })
         const auditRecordedAlarm = await finish('completed')
         return { spoken: auditRecordedAlarm ? 'The alarm is set.' : 'The alarm is set, but action history could not be updated.', text: auditRecordedAlarm ? 'Alarm set.' : 'Alarm set; history update unavailable.' }
+      }
       case 'timer':
         await device.setTimer({ seconds: num(p.seconds), message: text(p.message, 'NOVA') })
         const auditRecordedTimer = await finish('completed')
