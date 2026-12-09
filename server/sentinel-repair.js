@@ -354,6 +354,10 @@ export async function rollbackRepair(id) {
   });
 
   try {
+    const latest = await fs.readFile(target, 'utf8');
+    if (latest !== item.proposed) {
+      throw new Error('File changed while rollback was being prepared. No change was applied.');
+    }
     await fs.rename(temporary, target);
     item.status = 'rolled_back';
     return { id, filePath: item.filePath, status: item.status };
