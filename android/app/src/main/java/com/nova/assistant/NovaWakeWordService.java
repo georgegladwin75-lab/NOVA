@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
@@ -19,6 +20,8 @@ import com.k2fsa.sherpa.onnx.*;
 
 public class NovaWakeWordService extends Service {
     public static final String ACTION_DETECTED = "com.nova.assistant.WAKE_WORD_DETECTED";
+    public static final String ACTION_ERROR = "com.nova.assistant.WAKE_WORD_ERROR";
+    public static final String EXTRA_ERROR = "error";
     public static final String EXTRA_KEYWORD = "keyword";
     private static final int NOTIF_ID = 4201;
     private static final String CHANNEL_ID = "nova_wakeword";
@@ -117,6 +120,9 @@ public class NovaWakeWordService extends Service {
             worker.start();
         } catch (Exception e) {
             running = false;
+            Intent error = new Intent(ACTION_ERROR);
+            error.putExtra(EXTRA_ERROR, e.getMessage() == null ? "Wake-word engine could not start." : e.getMessage());
+            sendBroadcast(error);
             stopSelf();
         }
     }
