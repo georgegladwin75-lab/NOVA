@@ -42,7 +42,11 @@ public class NovaWakeWordService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (running) return START_STICKY;
-        startForeground(NOTIF_ID, buildNotification("Listening for \"Hey NOVA\"..."));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, buildNotification("Listening for \\"Hey NOVA\\"..."), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+        } else {
+            startForeground(NOTIF_ID, buildNotification("Listening for \\"Hey NOVA\\"..."));
+        }
         startEngine();
         return START_STICKY;
     }
