@@ -163,10 +163,16 @@ public class NovaWakeWordService extends Service {
                 }
             }
         } catch (Exception e) {
-            // ignore
+            Intent error = new Intent(ACTION_ERROR);
+            error.putExtra(EXTRA_ERROR, e.getMessage() == null
+                ? "Wake-word audio processing stopped unexpectedly."
+                : e.getMessage());
+            sendBroadcast(error);
         } finally {
             running = false;
             releaseResources();
+            stopForeground(true);
+            stopSelf();
         }
     }
 
