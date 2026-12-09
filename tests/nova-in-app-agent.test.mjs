@@ -570,6 +570,7 @@ function toolRound(calls) {
     {
       messages: [{ role: 'user', content: 'Convert this attached image to PDF.' }],
       attachment: { name: 'photo.png', mime: 'image/png', dataUrl: imageDataUrl, size: 100 },
+      attachments: [{ name: 'notes.txt', mime: 'text/plain', text: 'keep this second attachment', size: 28 }],
     },
     {
       fetchImpl: async (_url, init) => {
