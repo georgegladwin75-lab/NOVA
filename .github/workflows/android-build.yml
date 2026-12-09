@@ -6,6 +6,7 @@ on:
     branches: [nova-unified]
     paths:
       - 'src/**'
+      - 'tests/**'
       - 'android/**'
       - 'tools/**'
       - 'package.json'
