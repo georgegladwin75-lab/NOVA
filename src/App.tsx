@@ -1712,7 +1712,7 @@ window.speechSynthesis?.cancel?.()
           </button>
         </div>
         <p className="rx-mode-note">
-          {chatMode === 'local' ? 'Local · stays on this phone' : 'Server · online tools · internet required'}
+          {chatMode === 'local' ? 'Phone mode · processing stays on this device' : 'Server mode · internet connection required'}
         </p>
       </header>
 
@@ -2206,10 +2206,10 @@ window.speechSynthesis?.cancel?.()
         }}
       >
         <div className="rx-sb-row rx-readout">
-          <span>SYS {backendStatus === 'online' ? 'ONLINE' : backendStatus === 'offline' ? 'OFFLINE' : 'LINKING'}</span>
-          <span>CLOUD</span>
+          <span>SERVER {backendStatus === 'online' ? 'CONNECTED' : backendStatus === 'offline' ? 'OFFLINE' : 'CHECKING'}</span>
+          <span>MODE {chatMode === 'local' ? 'PHONE' : 'SERVER'}</span>
           <span>WAKE {wakeWordActive ? 'READY' : 'OFF'}</span>
-          {lastModel && <span className="rx-model">{lastModel}</span>}
+          {lastModel && <span className="rx-model">MODEL {lastModel}</span>}
         </div>
         <div className="rx-sb-row">
           <div className={`rx-level ${listening || speaking || busy ? 'live' : ''}`} aria-hidden="true">
