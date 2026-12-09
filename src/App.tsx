@@ -882,7 +882,6 @@ window.speechSynthesis?.cancel?.()
           webSearchStatus,
           ...(attachmentForAgent ? { attachment: attachmentForAgent } : {}),
           ...(attachmentsForAgent && attachmentsForAgent.length > 1 ? { attachments: attachmentsForAgent } : {}),
-          ...(attachmentsForAgent && attachmentsForAgent.length > 1 ? { attachments: attachmentsForAgent } : {}),
           messages: nextMessages.map(({ role, content: messageContent }, index) => ({
             role,
             content: imageToSend && index === nextMessages.length - 1
