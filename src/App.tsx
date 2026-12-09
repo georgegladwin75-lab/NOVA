@@ -183,6 +183,7 @@ export default function App() {
   const [biometricEnabledState, setBiometricEnabledState] = useState(false)
   const [reminderText, setReminderText] = useState('')
   const [reminderTime, setReminderTime] = useState('')
+  const [reminderNotice, setReminderNotice] = useState('')
   const [reminders, setReminders] = useState<Array<{ id: number; text: string; when: number }>>(() => {
     try { return JSON.parse(localStorage.getItem('nova-reminders') || '[]') } catch { return [] }
   })
@@ -2492,16 +2493,22 @@ window.speechSynthesis?.cancel?.()
               const when = new Date(reminderTime).getTime()
               if (!Number.isFinite(when) || when <= Date.now()) return
               const id = Date.now()
-              const next = [...reminders, { id, text: reminderText.trim(), when }]
-              setReminders(next)
-              await scheduleReminder(id, when, 'NOVA reminder', reminderText.trim()).catch(() => undefined)
-              setReminderText('')
-              setReminderTime('')
+              try {
+                await scheduleReminder(id, when, 'NOVA reminder', reminderText.trim())
+                const next = [...reminders, { id, text: reminderText.trim(), when }]
+                setReminders(next)
+                setReminderNotice('Reminder scheduled. Android will deliver it in the background.')
+                setReminderText('')
+                setReminderTime('')
+              } catch (error) {
+                setReminderNotice(error instanceof Error ? error.message : 'Could not schedule the reminder. Check notification permission.')
+              }
             }}
           >
             Schedule
           </button>
         </div>
+        {reminderNotice && <p role="status">{reminderNotice}</p>}
         {reminders.length === 0 ? (
           <p>No reminders yet.</p>
         ) : (
@@ -2510,8 +2517,13 @@ window.speechSynthesis?.cancel?.()
               <span>{reminder.text}</span>
               <small>{new Date(reminder.when).toLocaleString()}</small>
               <button className="clear-chat" onClick={async () => {
-                setReminders(current => current.filter(item => item.id !== reminder.id))
-                await cancelReminder(reminder.id).catch(() => undefined)
+                try {
+                  await cancelReminder(reminder.id)
+                  setReminders(current => current.filter(item => item.id !== reminder.id))
+                  setReminderNotice('Reminder cancelled.')
+                } catch (error) {
+                  setReminderNotice(error instanceof Error ? error.message : 'Could not cancel the reminder.')
+                }
               }}>Delete</button>
             </div>
           ))
