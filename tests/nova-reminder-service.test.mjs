@@ -5,8 +5,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 
-const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'nova-reminder-service-'))
 const sourceRoot = path.resolve('src/services')
+const directory = await fs.mkdtemp(path.join(sourceRoot, '.nova-reminder-service-'))
 
 class MemoryStorage {
   constructor() { this.data = new Map() }
