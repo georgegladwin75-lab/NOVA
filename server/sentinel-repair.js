@@ -13,14 +13,8 @@ const MAX_CONTENT = 1024 * 1024;
 const EXPIRY = 30 * 60 * 1000;
 
 function allowed(relative) {
-  const p = relative.replace(/\\/g, '/');
-
-  return p === 'server.js' ||
-    p === 'server/agent.js' ||
-    p === 'server/tools.js' ||
-    p === 'src/App.tsx' ||
-    /^src\/services\/[a-zA-Z0-9_.-]+\.ts$/.test(p) ||
-    /^src\/core\/[a-zA-Z0-9_.-]+\.ts$/.test(p);
+  const p = relative.replace(/\\\\/g, '/');
+  return REPAIRABLE_FILES.includes(p);
 }
 
 function safeId(id) {
