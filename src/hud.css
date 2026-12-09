@@ -702,3 +702,82 @@ html, body { background: var(--rx-bg) !important; }
 @media (prefers-reduced-motion: reduce) {
   .rx-r-dots, .rx-r-ticks, .rx-r-main, .rx-ring svg, .rx-level.live i, .rx-card, .agent-card { animation: none !important; }
 }
+
+
+/* ---------- NOVA visual refinement: safe header, balanced feed, compact controls ---------- */
+.rx-header {
+  padding-top: max(30px, calc(10px + env(safe-area-inset-top, 0px)));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  gap: 8px;
+}
+.rx-header-main { gap: 8px; }
+.rx-brand-name { font-size: 13px; letter-spacing: .18em; }
+.rx-mode-switch { gap: 2px; padding: 3px; }
+.rx-mode-switch button { padding: 9px 10px; font-size: 9px; letter-spacing: .11em; }
+.rx-icon { width: 40px; height: 40px; border-radius: 13px; }
+.rx-mode-note { font-size: 9px; letter-spacing: .09em; }
+.rx-stage { padding: 12px 16px 20px; }
+.rx-response { max-width: 100%; }
+.rx-response .rx-md { font-size: 14px; line-height: 1.6; }
+.rx-ring { width: min(56vw, 250px); }
+.rx-has-stage .rx-ring, .rx-ring.rx-ring-small {
+  right: 16px;
+  bottom: calc(146px + env(safe-area-inset-bottom, 0px));
+  width: 76px;
+}
+.rx-ring svg { filter: drop-shadow(0 0 8px rgba(135, 56, 77, .28)); }
+.rx-ring-listening svg { filter: drop-shadow(0 0 16px rgba(135, 56, 77, .55)); }
+.rx-ring-speaking svg { filter: drop-shadow(0 0 13px rgba(135, 56, 77, .48)); }
+.rx-r-dots circle { stroke: rgba(190, 125, 145, .38); }
+.rx-r-ticks line { stroke: rgba(169, 91, 116, .6); }
+.rx-r-main .rx-r-thin { stroke: #c18a9c; }
+.rx-r-cross { stroke: rgba(169, 91, 116, .72); }
+.rx-r-name { stroke: rgba(135, 56, 77, .5); }
+.rx-statusbar { padding-left: 16px; padding-right: 16px; gap: 6px; }
+.rx-readout { gap: 4px 12px; align-items: center; }
+.rx-readout span { white-space: nowrap; }
+.rx-readout .rx-model { max-width: min(42vw, 190px); }
+.rx-composer {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) repeat(4, auto);
+  align-items: center;
+  gap: 7px;
+  margin-left: 12px;
+  margin-right: 12px;
+  padding: 9px 9px 8px;
+  border-color: rgba(135, 56, 77, .35);
+}
+.rx-prompt { grid-column: 1; grid-row: 1; align-self: center; }
+.rx-composer textarea {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  width: 100%;
+  min-height: 36px;
+  max-height: 76px;
+  padding: 8px 3px;
+  font-size: 14px;
+}
+.rx-composer .rx-btn {
+  grid-row: 2;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 9px;
+}
+.rx-composer .rx-btn:first-of-type { grid-column: 2; }
+.rx-composer .rx-btn.send { min-width: 58px; }
+.rx-composer .rx-btn.send:not(:disabled) { box-shadow: 0 0 10px rgba(135, 56, 77, .22); }
+.rx-statusbar .rx-btn.on { background: rgba(135, 56, 77, .14); border-color: rgba(135, 56, 77, .48); color: #d7a5b3; }
+.rx-btn.alert, .rx-stop-button { border-color: var(--rx-red); }
+.rx-stop-button { background: rgba(135, 56, 77, .12); }
+.rx-card-head i, .rx-card > header i, .agent-card h4::before { background: var(--rx-red); box-shadow: 0 0 6px rgba(135,56,77,.55); }
+
+@media (max-width: 380px) {
+  .rx-header-main { gap: 6px; }
+  .rx-brand-name { font-size: 11px; letter-spacing: .13em; }
+  .rx-mode-switch button { padding: 8px 7px; font-size: 8px; }
+  .rx-icon { width: 36px; height: 36px; }
+  .rx-composer { grid-template-columns: 14px minmax(0, 1fr) repeat(4, auto); gap: 5px; }
+  .rx-composer .rx-btn { padding: 8px 7px; font-size: 8px; }
+}
