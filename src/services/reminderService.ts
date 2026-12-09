@@ -47,10 +47,11 @@ export function scheduleReminder(title: string, when: number): Reminder {
   const reminders = loadReminders()
   reminders.push(reminder)
   saveReminders(reminders)
-  armReminder(reminder)
   if (Capacitor.isNativePlatform()) {
     void scheduleNativeAlarm(nativeAlarmId(reminder.id), reminder.when, 'NOVA reminder', reminder.title)
       .catch(() => {})
+  } else {
+    armReminder(reminder)
   }
   return reminder
 }
@@ -109,10 +110,23 @@ export function armReminder(reminder: Reminder): void {
 }
 
 export function startReminderScheduler(): void {
-  for (const reminder of loadReminders()) {
-    armReminder(reminder)
-    if (!reminder.fired && reminder.when > Date.now() && Capacitor.isNativePlatform()) {
-      void scheduleNativeAlarm(nativeAlarmId(reminder.id), reminder.when, 'NOVA reminder', reminder.title).catch(() => {})
+  const native = Capacitor.isNativePlatform()
+  const reminders = loadReminders()
+  let changed = false
+
+  for (const reminder of reminders) {
+    if (native) {
+      // Android owns delivery in the background; avoid a second WebView notification.
+      if (!reminder.fired && reminder.when <= Date.now()) {
+        reminder.fired = true
+        changed = true
+      } else if (!reminder.fired) {
+        void scheduleNativeAlarm(nativeAlarmId(reminder.id), reminder.when, 'NOVA reminder', reminder.title).catch(() => {})
+      }
+    } else {
+      armReminder(reminder)
     }
   }
+
+  if (changed) saveReminders(reminders)
 }
