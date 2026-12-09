@@ -82,8 +82,6 @@ jobs:
           npm run test:security
 
       - name: Build web application
-        env:
-          VITE_API_BASE_URL: https://ci.invalid
         run: npm run build
 
       - name: Sync Capacitor Android project
