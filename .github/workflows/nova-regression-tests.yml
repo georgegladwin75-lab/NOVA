@@ -1,0 +1,38 @@
+name: NOVA Regression Tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-regression-tests
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    name: Source tests and web build (no APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run NOVA regression suite
+        run: npm run test:nova
+
+      - name: Run security tests
+        run: npm run test:security
+
+      - name: Build web application
+        run: npm run build
