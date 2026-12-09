@@ -569,7 +569,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     return `Created ${file.name} for "${text.slice(0, 60)}".`
   }
 
-  const list = ctx.attachments && ctx.attachments.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
+  const list = [...(ctx.attachment ? [ctx.attachment] : []), ...(ctx.attachments ?? [])]
   if (!list.length) return 'The user has not attached a file in this chat. Ask them to attach it first.'
   const requested = typeof args.file === 'string' ? args.file : (typeof args.name === 'string' ? args.name : '')
   const attachment = requested
