@@ -16,18 +16,38 @@ function listenInBrowser(language: string): Promise<string> {
     recognition.lang = language
     recognition.continuous = false
     recognition.interimResults = false
+    let settled = false
+    const finish = (error?: Error, transcript?: string) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      recognition.onresult = null
+      recognition.onerror = null
+      recognition.onend = null
+      try { recognition.stop() } catch {}
+      if (error) reject(error)
+      else if (transcript) resolve(transcript)
+      else reject(new Error('No speech was recognised.'))
+    }
+    const timer = setTimeout(() => finish(new Error('Voice recognition timed out. Please try again.')), 20000)
 
     recognition.onresult = (event: any) => {
-      const result = event.results?.[0]?.[0]?.transcript
-      if (result) resolve(result)
-      else reject(new Error('No speech was recognised.'))
+      const result = event.results?.[0]?.[0]?.transcript?.trim()
+      finish(undefined, result)
     }
 
     recognition.onerror = (event: any) => {
-      reject(new Error(event.error || 'Voice recognition failed.'))
+      finish(new Error(event.error || 'Voice recognition failed.'))
+    }
+    recognition.onend = () => {
+      if (!settled) finish()
     }
 
-    recognition.start()
+    try {
+      recognition.start()
+    } catch (error) {
+      finish(error instanceof Error ? error : new Error('Voice recognition could not start.'))
+    }
   })
 }
 
