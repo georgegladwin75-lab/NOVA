@@ -75,7 +75,7 @@ export function cancelReminder(id: string): void {
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
 function nativeAlarmId(id: string): number {
-  if (/^\\d+$/.test(id)) return Number(id) & 0x7fffffff
+  if (/^\d+$/.test(id)) return Number(id) & 0x7fffffff
   let hash = 2166136261
   for (let i = 0; i < id.length; i += 1) {
     hash ^= id.charCodeAt(i)
