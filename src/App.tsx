@@ -881,7 +881,7 @@ window.speechSynthesis?.cancel?.()
           webResults,
           webSearchStatus,
           ...(attachmentForAgent ? { attachment: attachmentForAgent } : {}),
-          ...(attachmentsForAgent && attachmentsForAgent.length > 1 ? { attachments: attachmentsForAgent } : {}),
+          ...(attachmentsForAgent && attachmentsForAgent.length ? { attachments: attachmentsForAgent } : {}),
           messages: nextMessages.map(({ role, content: messageContent }, index) => ({
             role,
             content: imageToSend && index === nextMessages.length - 1
