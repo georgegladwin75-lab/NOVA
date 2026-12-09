@@ -3,6 +3,7 @@ package com.nova.assistant;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
@@ -10,9 +11,14 @@ import android.os.Build;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-@CapacitorPlugin(name = "NovaScheduler")
+@CapacitorPlugin(name = "NovaScheduler", permissions = {
+    @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
+})
 public class NovaSchedulerPlugin extends Plugin {
     static final String PREFS = "nova_scheduled_alarms";
 
@@ -38,6 +44,23 @@ public class NovaSchedulerPlugin extends Plugin {
 
     @PluginMethod
     public void schedule(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "notificationPermissionCallback");
+            return;
+        }
+        scheduleAlarm(call);
+    }
+
+    @PermissionCallback
+    private void notificationPermissionCallback(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            call.reject("Allow NOVA notifications to receive reminders.");
+            return;
+        }
+        scheduleAlarm(call);
+    }
+
+    private void scheduleAlarm(PluginCall call) {
         Integer id = call.getInt("id");
         Long triggerAt = call.getLong("triggerAt");
         String title = call.getString("title", "NOVA reminder");
