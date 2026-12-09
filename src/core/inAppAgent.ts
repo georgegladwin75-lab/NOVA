@@ -539,7 +539,7 @@ function unsupportedFileJobReply(kind: string): string | null {
   if (k.includes('audio')) {
     return 'NOVA cannot edit or trim audio on the phone yet. Use an audio editor app for that.'
   }
-  if (k.includes('pdf') && !k.includes('merge') && !k.includes('split')) {
+  if (k.includes('pdf') && !k.includes('merge') && !k.includes('split') && !k.includes('image-to-pdf')) {
     return 'NOVA cannot read or edit PDF content on the phone yet; it can merge or split PDFs. For editing, use a PDF editor app.'
   }
   if (k.includes('unit') || (k.includes('convert') && !k.includes('image') && !k.includes('pdf') && !k.includes('csv') && !k.includes('json') && !k.includes('base64') && !k.includes('url'))) {
