@@ -13,7 +13,7 @@ const MAX_CONTENT = 1024 * 1024;
 const EXPIRY = 30 * 60 * 1000;
 
 function allowed(relative) {
-  const p = relative.replace(/\\\\/g, '/');
+  const p = relative.replace(/\\/g, '/');
   return REPAIRABLE_FILES.includes(p);
 }
 
