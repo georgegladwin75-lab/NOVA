@@ -460,14 +460,21 @@ export async function verifyRepair(id) {
   }
 
   item.status = 'verified';
-  await recordVerifiedRepair(item);
+  let learningWarning = '';
+  try {
+    await recordVerifiedRepair(item);
+  } catch (error) {
+    // A learning-store failure must not turn a successfully verified repair into an apparent failure.
+    learningWarning = cleanText(error instanceof Error ? error.message : 'Learning record could not be saved.');
+  }
   item.verification = {
     passed: true,
     checks: checks.map(check => ({
       name: check.name,
       passed: true,
       output: check.result.output
-    }))
+    })),
+    ...(learningWarning ? { learningWarning } : {})
   };
 
   return {
