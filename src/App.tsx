@@ -2492,7 +2492,10 @@ window.speechSynthesis?.cancel?.()
             onClick={async () => {
               const when = new Date(reminderTime).getTime()
               if (!Number.isFinite(when) || when <= Date.now()) return
-              const id = Date.now()
+              let id = 0
+              do {
+                id = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff
+              } while (!id || reminders.some(reminder => reminder.id === id))
               try {
                 await scheduleReminder(id, when, 'NOVA reminder', reminderText.trim())
                 const next = [...reminders, { id, text: reminderText.trim(), when }]
