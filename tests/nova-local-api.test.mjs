@@ -110,6 +110,8 @@ const audioReply = async () =>
   const reply = await localRoute('/api/status', {}, makeDeps({}))
   assert.equal(reply.status, 200)
   assert.equal(reply.json.core, 'in-app')
+  assert.equal(reply.json.online, false)
+  assert.equal(reply.json.serverConfigured, false)
 }
 
 console.log('NOVA in-app core tests passed.')
