@@ -7,6 +7,7 @@ const gradle = await readFile(new URL('../android/app/build.gradle', import.meta
 const modelPlugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaModelStorePlugin.java', import.meta.url), 'utf8');
 const modelTypes = await readFile(new URL('../src/services/onDeviceModels.ts', import.meta.url), 'utf8');
 const scheduler = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaSchedulerPlugin.java', import.meta.url), 'utf8');
+const schedulerService = await readFile(new URL('../src/services/schedulerService.ts', import.meta.url), 'utf8');
 const bootReceiver = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaBootReceiver.java', import.meta.url), 'utf8');
 const wakeWordService = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaWakeWordService.java', import.meta.url), 'utf8');
 const wakeWordPlugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaWakeWordPlugin.java', import.meta.url), 'utf8');
@@ -16,6 +17,9 @@ const releaseScript = await readFile(new URL('../tools/release-android.sh', impo
 assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
 assert.ok(manifest.includes('android.intent.action.BOOT_COMPLETED'));
 assert.ok(scheduler.includes('canScheduleExactAlarms()'));
+assert.ok(scheduler.includes('call.reject(error.getMessage()'));
+assert.ok(schedulerService.includes('id > 0x7fffffff'));
+assert.ok(schedulerService.includes('triggerAt <= Date.now()'));
 assert.ok(scheduler.includes('setAndAllowWhileIdle'));
 assert.ok(scheduler.includes('requestPermissionForAlias("notifications"'));
 assert.ok(bootReceiver.includes('scheduleStored(context, id, time, title, body)'));
