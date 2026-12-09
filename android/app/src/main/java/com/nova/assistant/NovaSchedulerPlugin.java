@@ -24,7 +24,7 @@ public class NovaSchedulerPlugin extends Plugin {
 
     static void scheduleStored(Context ctx, int id, long triggerAt, String title, String body) {
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
+        if (am == null) throw new IllegalStateException("Android AlarmManager is unavailable.");
         Intent intent = new Intent(ctx, NovaAlarmReceiver.class);
         intent.putExtra(NovaAlarmReceiver.EXTRA_ID, id);
         intent.putExtra(NovaAlarmReceiver.EXTRA_TITLE, title);
@@ -74,8 +74,13 @@ public class NovaSchedulerPlugin extends Plugin {
         prefs.edit().putLong(id + ".time", triggerAt)
             .putString(id + ".title", title)
             .putString(id + ".body", body).apply();
-        scheduleStored(getContext(), id, triggerAt, title, body);
-        call.resolve();
+        try {
+            scheduleStored(getContext(), id, triggerAt, title, body);
+            call.resolve();
+        } catch (Exception error) {
+            prefs.edit().remove(id + ".time").remove(id + ".title").remove(id + ".body").apply();
+            call.reject(error.getMessage() == null ? "Android could not schedule this reminder." : error.getMessage(), error);
+        }
     }
 
     @PluginMethod
