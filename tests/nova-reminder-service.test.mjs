@@ -25,7 +25,15 @@ try {
   const result = ts.transpileModule(text, {
     compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 }
   })
-  await fs.writeFile(path.join(directory, 'reminderService.js'), result.outputText)
+  await fs.writeFile(path.join(directory, 'reminderService.js'), result.outputText.replace(
+    "from './schedulerService'",
+    "from './schedulerService.js'"
+  ))
+  const schedulerText = await fs.readFile(path.join(sourceRoot, 'schedulerService.ts'), 'utf8')
+  const schedulerResult = ts.transpileModule(schedulerText, {
+    compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 }
+  })
+  await fs.writeFile(path.join(directory, 'schedulerService.js'), schedulerResult.outputText)
 
   const { scheduleReminder, loadReminders, cancelReminder, armReminder } = await import(pathToFileURL(path.join(directory, 'reminderService.js')))
 
