@@ -16,7 +16,7 @@ on:
       - '.github/workflows/android-build.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: nova-android-${{ github.ref }}
@@ -102,10 +102,17 @@ jobs:
           sha256sum "$APK"
           ls -lh "$APK"
 
-      - name: Upload NOVA debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: NOVA-debug-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publish latest debug APK release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="nova-debug-latest"
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "NOVA Debug APK (latest)" --notes "Latest automated ARM64 debug build. Not a production-signed release. Commit: $GITHUB_SHA" --target "$GITHUB_SHA" --prerelease
+          else
+            gh release create "$TAG" "$APK" --title "NOVA Debug APK (latest)" --notes "Automated ARM64 debug build. Not a production-signed release. Commit: $GITHUB_SHA" --prerelease
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          fi
