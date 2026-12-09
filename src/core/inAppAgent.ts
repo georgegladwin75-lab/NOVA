@@ -110,7 +110,7 @@ const SYSTEM_PROMPT = [
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'When the user asks to message, email or text someone, call draft_message with send_now=true so it goes out at once; use send_now=false only when you are proposing a message they did not ask you to send.',
   'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for; set run_now=true when they clearly asked for it.',
-      'Use process_attachment for file work on the file they attached on this phone: compress, convert or resize an image, merge PDFs, split PDFs, crop or rotate an image, generate QR codes, format JSON, CSV to JSON or JSON to CSV, read a PDF or text file, find and replace text in a file. The finished file is returned in the chat. For video editing or trimming, audio trimming, editing PDF content and social-media image sizes, NOVA cannot do them on the phone yet and will say so and suggest an app instead.',
+      'Use process_attachment for file work on the file they attached on this phone: convert an attached image to PDF (image-to-pdf), compress, convert or resize an image, merge PDFs, split PDFs, crop or rotate an image, generate QR codes, format JSON, CSV to JSON or JSON to CSV, read a PDF or text file, find and replace text in a file. The finished file is returned in the chat. For video editing or trimming, audio trimming, editing PDF content and social-media image sizes, NOVA cannot do them on the phone yet and will say so and suggest an app instead.',
   'Use calculate for math, convert_units for unit conversion, generate_password, hash_text, uuid_generate, random_number, text_stats, get_weather, create_* tools to make new files, and file-read/file-edit kinds to work on attached text or PDF files.',
   'Plan multi-step tasks, run independent tools together, verify each result, and if a tool fails try a sensible alternative or explain the next step. Never leave the user without a clear next action.',
   'Never claim you did something you did not do through a tool.',
@@ -227,7 +227,7 @@ const TOOLS = [
   ),
   fn(
     'process_attachment',
-    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode, file-read (return the attached file text; works for text, PDF, DOCX, XLSX and PPTX), file-edit (find/replace text in the attached file). Not available on the phone yet (NOVA will say so and suggest an app): video editing or trimming, audio trimming, editing PDF content, and social-media image sizes. Unit conversion is available via convert_units.',
+    'Work on the file the user attached in this chat, here on the phone, and return the finished file. Use it whenever it fits instead of handing the job to a website. Kinds: image-to-pdf (convert the attached image into a PDF), image-compress (quality 0-1, default 0.7), image-convert (format png, jpeg or webp), image-resize (width in pixels), image-crop (x, y, width, height in pixels), image-rotate (degrees), pdf-merge (merges all attached PDFs into one), pdf-split (pages like "1,3-5" or omit to split every page), qr-generate (text/link in "text", no attachment needed), json-format (format pretty or minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode, base64-decode, url-encode, url-decode, file-read (return the attached file text; works for text, PDF, DOCX, XLSX and PPTX), file-edit (find/replace text in the attached file). Not available on the phone yet (NOVA will say so and suggest an app): video editing or trimming, audio trimming, editing PDF content, and social-media image sizes. Unit conversion is available via convert_units.',
     { kind: S, quality: N, format: S, width: N },
     ['kind']
   ),
@@ -654,6 +654,61 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 
     if (attachment.dataUrl) return `${attachment.name} is a binary file (${attachment.mime}, ${attachment.size ?? 0} bytes). NOVA cannot read its contents on the phone yet.`
     return 'That file has no readable content on this phone.'
+  }
+
+  if (kind === 'image-to-pdf' || kind === 'image-pdf' || kind === 'image-to-pdf-convert') {
+    if (!attachment.dataUrl || !attachment.mime.startsWith('image/')) {
+      return 'That attachment is not an image. Image-to-PDF needs an image attachment.'
+    }
+
+    ctx.task.progress.push({ message: `Converting ${attachment.name} to PDF on this phone...` })
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+    const image = await loadImage(attachment.dataUrl)
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+
+    const { PDFDocument } = await import('pdf-lib')
+    const pdf = await PDFDocument.create()
+    let embeddedImage
+    if (attachment.mime === 'image/jpeg' || attachment.mime === 'image/jpg') {
+      embeddedImage = await pdf.embedJpg(dataUrlToBytes(attachment.dataUrl))
+    } else if (attachment.mime === 'image/png') {
+      embeddedImage = await pdf.embedPng(dataUrlToBytes(attachment.dataUrl))
+    } else {
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')
+      if (!context) return 'This WebView cannot prepare the image for PDF.'
+      context.drawImage(image, 0, 0)
+      const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+      if (!png) return 'The image could not be prepared for PDF.'
+      embeddedImage = await pdf.embedPng(new Uint8Array(await png.arrayBuffer()))
+    }
+
+    const landscape = embeddedImage.width >= embeddedImage.height
+    const pageWidth = landscape ? 842 : 595
+    const pageHeight = landscape ? 595 : 842
+    const margin = 28
+    const scale = Math.min(
+      (pageWidth - margin * 2) / embeddedImage.width,
+      (pageHeight - margin * 2) / embeddedImage.height
+    )
+    const drawWidth = embeddedImage.width * scale
+    const drawHeight = embeddedImage.height * scale
+    const page = pdf.addPage([pageWidth, pageHeight])
+    page.drawImage(embeddedImage, {
+      x: (pageWidth - drawWidth) / 2,
+      y: (pageHeight - drawHeight) / 2,
+      width: drawWidth,
+      height: drawHeight,
+    })
+
+    const bytes = await pdf.save()
+    if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    const file = await binaryFile(`${base}.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
+    ctx.files.push(file)
+    return `Created ${file.name} with the attached image on one PDF page.`
   }
 
   if (kind.startsWith('image-')) {
