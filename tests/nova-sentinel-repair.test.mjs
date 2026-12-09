@@ -8,6 +8,7 @@ import {
 
 const target = 'src/services/api.ts'
 const original = await readFile(new URL('../src/services/api.ts', import.meta.url), 'utf8')
+const repairSource = await readFile(new URL('../server/sentinel-repair.js', import.meta.url), 'utf8')
 
 // Exact, unique edits may be proposed, but proposal creation never edits the source.
 {
@@ -78,6 +79,10 @@ const original = await readFile(new URL('../src/services/api.ts', import.meta.ur
     /not permitted/
   )
 }
+
+assert.ok(repairSource.includes('REPAIRABLE_FILES.includes(p)'), 'repairs must stay within the explicit file allowlist')
+assert.ok(repairSource.includes('if (current !== item.proposed)'), 'rollback must refuse to overwrite changed source')
+assert.ok(repairSource.includes('if (latest !== item.proposed)'), 'rollback must recheck source immediately before replacement')
 
 const items = listRepairProposals()
 assert.ok(items.some(item => item.status === 'awaiting_approval'))
