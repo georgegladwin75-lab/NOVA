@@ -559,6 +559,47 @@ function toolRound(calls) {
   }
 }
 
+// An attached image is converted to a real one-page PDF on the phone.
+{
+  const { createCanvas } = await import('canvas')
+  const source = createCanvas(12, 8)
+  source.getContext('2d').fillRect(0, 0, 12, 8)
+  const imageDataUrl = source.toDataURL('image/png')
+  const started = await localRoute(
+    '/api/agent',
+    {
+      messages: [{ role: 'user', content: 'Convert this attached image to PDF.' }],
+      attachment: { name: 'photo.png', mime: 'image/png', dataUrl: imageDataUrl, size: 100 },
+    },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'image-to-pdf' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
+            'data: [DONE]\\n\\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
+        return sseResponse([event(output.includes('photo.pdf') ? 'PDF created.' : `MISSING: ${output.slice(0, 300)}`), 'data: [DONE]\\n\\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'PDF created.')
+  assert.equal(task.result.files.length, 1)
+  assert.equal(task.result.files[0].name, 'photo.pdf')
+  const response = await fetch(task.result.files[0].url)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  assert.equal(bytes.subarray(0, 5).toString(), '%PDF-')
+  const { PDFDocument } = await import('pdf-lib')
+  const pdf = await PDFDocument.load(bytes)
+  assert.equal(pdf.getPageCount(), 1)
+}
+
 // calculate runs on the phone.
 {
   const started = await localRoute(
