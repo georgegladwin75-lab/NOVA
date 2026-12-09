@@ -2,19 +2,6 @@ name: NOVA Android Debug Build
 
 on:
   workflow_dispatch:
-  push:
-    branches: [nova-unified]
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'android/**'
-      - 'tools/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'server/package.json'
-      - 'server/package-lock.json'
-      - 'capacitor.config.*'
-      - '.github/workflows/android-build.yml'
 
 permissions:
   contents: write
