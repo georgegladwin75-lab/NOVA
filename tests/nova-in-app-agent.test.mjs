@@ -577,12 +577,12 @@ function toolRound(calls) {
         if (!body.messages.some((m) => m.role === 'tool')) {
           const call = { index: 0, id: 'c1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'image-to-pdf' }) } }
           return sseResponse([
-            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
-            'data: [DONE]\\n\\n',
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
           ])
         }
-        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
-        return sseResponse([event(output.includes('photo.pdf') ? 'PDF created.' : `MISSING: ${output.slice(0, 300)}`), 'data: [DONE]\\n\\n'])
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('photo.pdf') ? 'PDF created.' : `MISSING: ${output.slice(0, 300)}`), 'data: [DONE]\n\n'])
       },
       keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
       now: () => 1000,
