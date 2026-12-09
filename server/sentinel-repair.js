@@ -346,6 +346,10 @@ export async function rollbackRepair(id) {
   }
 
   const { target } = await targetFor(item.filePath);
+  const current = await fs.readFile(target, 'utf8');
+  if (current !== item.proposed) {
+    throw new Error('File changed after the repair was applied. Refusing to overwrite newer changes; preserve the file and investigate manually.');
+  }
   const backup = await fs.readFile(item.backupPath, 'utf8');
   const temporary = target + '.' + id + '.rollback.tmp';
 
