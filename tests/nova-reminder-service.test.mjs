@@ -50,6 +50,7 @@ try {
   assert.equal(loadReminders()[0].id, '1730000000000');
   assert.equal(loadReminders()[0].title, 'App-created reminder');
 
+  localStorage.removeItem('nova-reminders')
   const past = scheduleReminder('Past', Date.now() - 1000)
   // Past reminder should be marked fired.
   assert.equal(loadReminders()[0].fired, true)
