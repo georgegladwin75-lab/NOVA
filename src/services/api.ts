@@ -55,9 +55,13 @@ export async function apiFetch(
 
   // With no NOVA server configured, this device answers what the in-app core
   // owns and the rest still goes to the network.
-  if (!getApiBaseUrl()) {
+  const configuredBaseUrl = getApiBaseUrl()
+  if (!configuredBaseUrl) {
     const local = await handleLocalRequest(endpoint, options)
     if (local) return local
+    throw new Error(
+      'NOVA online services are not configured. Add your deployed NOVA server URL in Settings, or switch to Local mode for on-phone AI.'
+    )
   }
 
   const controller = new AbortController()
@@ -89,7 +93,7 @@ export async function apiFetch(
     const token = getApiToken()
     if (token) headers.set('x-nova-token', token)
 
-    return await fetch(`${getApiBaseUrl()}${endpoint}`, {
+    return await fetch(`${configuredBaseUrl}${endpoint}`, {
       ...options,
       headers,
       signal: controller.signal,
