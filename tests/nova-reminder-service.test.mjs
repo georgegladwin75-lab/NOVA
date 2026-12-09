@@ -45,6 +45,11 @@ try {
   cancelReminder(reminder.id)
   assert.equal(loadReminders().length, 0)
 
+  // App UI records use numeric IDs and the text field; the startup scheduler must still restore them.
+  localStorage.setItem('nova-reminders', JSON.stringify([{ id: 1730000000000, text: 'App-created reminder', when: Date.now() + 60_000 }]));
+  assert.equal(loadReminders()[0].id, '1730000000000');
+  assert.equal(loadReminders()[0].title, 'App-created reminder');
+
   const past = scheduleReminder('Past', Date.now() - 1000)
   // Past reminder should be marked fired.
   assert.equal(loadReminders()[0].fired, true)
