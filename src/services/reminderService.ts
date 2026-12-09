@@ -18,8 +18,14 @@ export function loadReminders(): Reminder[] {
     const raw = JSON.parse(localStorage.getItem(KEY) || '[]')
     if (!Array.isArray(raw)) return []
     return raw
-      .filter((r) => r && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.when === 'number')
-      .map((r) => ({ id: r.id, title: r.title, when: r.when, fired: r.fired === true }))
+      .filter((r) => r && (typeof r.id === 'string' || typeof r.id === 'number') &&
+        (typeof r.title === 'string' || typeof r.text === 'string') && typeof r.when === 'number')
+      .map((r) => ({
+        id: String(r.id),
+        title: typeof r.title === 'string' ? r.title : r.text,
+        when: r.when,
+        fired: r.fired === true
+      }))
   } catch {
     return []
   }
@@ -69,6 +75,7 @@ export function cancelReminder(id: string): void {
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
 function nativeAlarmId(id: string): number {
+  if (/^\\d+$/.test(id)) return Number(id) & 0x7fffffff
   let hash = 2166136261
   for (let i = 0; i < id.length; i += 1) {
     hash ^= id.charCodeAt(i)
