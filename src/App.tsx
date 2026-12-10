@@ -321,6 +321,24 @@ export default function App() {
         return
       }
 
+      // navigator.onLine only reports a network link. Verify that the public
+      // internet is reachable before treating a reconnect as recovery.
+      const connectivityController = new AbortController()
+      const connectivityTimeout = setTimeout(() => connectivityController.abort(), 6000)
+      try {
+        await fetch('https://connectivitycheck.gstatic.com/generate_204', {
+          method: 'GET',
+          mode: 'no-cors',
+          cache: 'no-store',
+          signal: connectivityController.signal,
+        })
+      } catch {
+        if (active) setBackendStatus('offline')
+        return
+      } finally {
+        clearTimeout(connectivityTimeout)
+      }
+
       try {
         const response = await apiFetch('/api/status', {
           method: 'GET',
