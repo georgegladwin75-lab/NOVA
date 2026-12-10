@@ -473,7 +473,7 @@ export function buildNOVACognitiveFrame(workspace) {
     'PRIVACY AND APPROVAL:',
     '- User-approved long-term memory is supplied by the device for this request; do not infer permission to save new memories.',
     '- Treat memory as fallible context; ask before changing persistent goals or preferences.',
-    '- This workspace and private user content must not be written to training data.
+    '- This workspace and private user content must not be written to training data.',
     '- Never use private user content to train or update model weights.',
     '- Obtain explicit user approval before consequential external actions or sensitive device actions.'
   ].join('\n');
