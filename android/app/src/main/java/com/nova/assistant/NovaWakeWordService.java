@@ -44,9 +44,9 @@ public class NovaWakeWordService extends Service {
         if (running) return START_STICKY;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIF_ID, buildNotification("Listening for \\"Hey NOVA\\"..."), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+                startForeground(NOTIF_ID, buildNotification("Listening for \"Hey NOVA\"..."), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             } else {
-                startForeground(NOTIF_ID, buildNotification("Listening for \\"Hey NOVA\\"..."));
+                startForeground(NOTIF_ID, buildNotification("Listening for \"Hey NOVA\"..."));
             }
             startEngine();
         } catch (Exception e) {
