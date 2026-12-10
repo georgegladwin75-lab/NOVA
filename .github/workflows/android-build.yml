@@ -1,6 +1,8 @@
 name: NOVA Android Debug Build
 
 on:
+  push:
+    branches: [nova-unified]
   workflow_dispatch:
 
 permissions:
