@@ -1170,6 +1170,13 @@ window.speechSynthesis?.cancel?.()
         const ask = assistantMessage.actions.filter(action => !action.runNow)
         for (const action of direct) {
           const spoken = await resolveAction(action, 'run')
+          if (spoken.startsWith('That did not work.')) {
+            const correctedMessage = { ...assistantMessage, content: spoken }
+            setMessages(current => current.map(message =>
+              message.id === assistantMessage.id ? correctedMessage : message
+            ))
+            showReply(correctedMessage)
+          }
           logActivity('Phone action', action.summary)
           refreshActivity()
           await speakNow(spoken)
