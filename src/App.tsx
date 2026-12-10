@@ -781,7 +781,7 @@ window.speechSynthesis?.cancel?.()
 
     try {
       if (chatMode === 'local') {
-        if (imageToSend) throw new Error('Image chat is not enabled in Local mode yet. Switch to Server mode for image analysis.')
+        if (imageToSend) throw new Error('Image chat is not enabled in Local mode yet. Switch to Online mode for image analysis.')
         if (!nativeInferenceStatus?.modelLoaded) throw new Error('No phone model is loaded. Open Settings → Phone model library and load a model first.')
         setAgentProgress('Generating on this phone · no server connection')
         const context = nextMessages.slice(-6).map(message => `${message.role}: ${message.content.slice(0, 1000)}`).join('\n\n')
@@ -1694,7 +1694,7 @@ window.speechSynthesis?.cancel?.()
               onClick={() => { hasSavedChatMode.current = true; setChatMode('server') }}
               disabled={busy}
             >
-              Server
+              Online
             </button>
             <button
               type="button"
@@ -1716,7 +1716,7 @@ window.speechSynthesis?.cancel?.()
           </button>
         </div>
         <p className="rx-mode-note">
-          {chatMode === 'local' ? 'Phone mode · processing stays on this device' : 'Server mode · internet connection required'}
+          {chatMode === 'local' ? 'Phone mode · processing stays on this device' : 'Online mode · internet connection required'}
         </p>
       </header>
 
@@ -2211,7 +2211,7 @@ window.speechSynthesis?.cancel?.()
       >
         <div className="rx-sb-row rx-readout">
           <span>SERVER {backendStatus === 'online' ? 'CONNECTED' : backendStatus === 'local' ? 'LOCAL CORE' : backendStatus === 'offline' ? 'OFFLINE' : 'CHECKING'}</span>
-          <span>MODE {chatMode === 'local' ? 'PHONE' : 'SERVER'}</span>
+          <span>MODE {chatMode === 'local' ? 'PHONE' : 'ONLINE'}</span>
           <span>WAKE {wakeWordActive ? 'READY' : 'OFF'}</span>
           {lastModel && <span className="rx-model">MODEL {lastModel}</span>}
         </div>
