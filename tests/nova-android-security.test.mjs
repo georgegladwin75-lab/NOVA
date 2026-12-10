@@ -56,4 +56,20 @@ assert.match(releaseScript, /--backend-url[\s\S]*?required/);
 assert.match(releaseScript, /\/api\/status/);
 assert.match(releaseScript, /body\?\.online !== true/);
 assert.match(releaseScript, /npm audit --audit-level=low/);
+
+const mainActivity = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/MainActivity.java', import.meta.url), 'utf8');
+const variables = await readFile(new URL('../android/variables.gradle', import.meta.url), 'utf8');
+
+// Native features must be registered and their foreground-service permissions
+// must agree with the service declarations in the merged app manifest.
+assert.ok(mainActivity.includes('registerPlugin(NovaWakeWordPlugin.class)'));
+assert.ok(mainActivity.includes('registerPlugin(NovaSchedulerPlugin.class)'));
+assert.match(manifest, /android\.permission\.FOREGROUND_SERVICE_MICROPHONE/);
+assert.match(manifest, /android:name="\.NovaWakeWordService"[\s\S]*?android:foregroundServiceType="microphone"/);
+assert.match(manifest, /android:name="\.NovaPhoneServerService"[\s\S]*?android:foregroundServiceType="specialUse"/);
+assert.match(manifest, /android\.permission\.FOREGROUND_SERVICE_SPECIAL_USE/);
+assert.match(variables, /targetSdkVersion\s*=\s*36/);
+assert.ok(wakeWordPlugin.includes('startForegroundService(i)'));
+assert.ok(wakeWordService.includes('stopForeground(true)'));
+
 console.log('NOVA Android privacy and production release-gate tests passed.');
