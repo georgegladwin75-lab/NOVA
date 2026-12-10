@@ -493,12 +493,25 @@ export default function App() {
     })
   }, [appLocked])
 
+  const automaticOfflineFallback = useRef(false)
+
   useEffect(() => {
-    // If the server is unavailable but a phone model is loaded, prefer usable offline chat.
-    if (backendStatus === 'offline' && nativeInferenceStatus?.modelLoaded && !hasSavedChatMode.current) {
-      setChatMode('local')
+    // Automatically move to the phone model when the online backend is unreachable.
+    // Only switch back automatically if NOVA itself made this fallback; a user's
+    // deliberate Phone-mode choice remains respected.
+    if (backendStatus === 'offline') {
+      if (nativeInferenceStatus?.modelLoaded && chatMode !== 'local') {
+        automaticOfflineFallback.current = true
+        setChatMode('local')
+      }
+      return
     }
-  }, [backendStatus, nativeInferenceStatus?.modelLoaded])
+
+    if (backendStatus === 'online' && automaticOfflineFallback.current) {
+      automaticOfflineFallback.current = false
+      setChatMode('server')
+    }
+  }, [backendStatus, nativeInferenceStatus?.modelLoaded, chatMode])
 
   useEffect(() => {
     localStorage.setItem(
@@ -788,7 +801,7 @@ window.speechSynthesis?.cancel?.()
         const prompt = [
           'You are NOVA, an independent AI assistant running locally on this phone.',
           'Be honest about uncertainty. You have no web access, external tools, or current information in Local mode.',
-          'Do not claim to have searched, accessed device data, or performed actions. Ask the user to switch to Server mode when online tools are needed.',
+          'Do not claim to have searched, accessed device data, or performed actions. Explain that online tools are unavailable while running on this phone.',
           '', context, '', 'assistant:'
         ].join('\n')
         const reply = await generateNativeResponse(prompt, 160)
@@ -1691,7 +1704,7 @@ window.speechSynthesis?.cancel?.()
             <button
               type="button"
               className={chatMode === 'server' ? 'on' : ''}
-              onClick={() => { hasSavedChatMode.current = true; setChatMode('server') }}
+              onClick={() => { automaticOfflineFallback.current = false; hasSavedChatMode.current = true; setChatMode('server') }}
               disabled={busy}
             >
               Online
@@ -1699,7 +1712,7 @@ window.speechSynthesis?.cancel?.()
             <button
               type="button"
               className={chatMode === 'local' ? 'on' : ''}
-              onClick={() => { hasSavedChatMode.current = true; setChatMode('local') }}
+              onClick={() => { automaticOfflineFallback.current = false; hasSavedChatMode.current = true; setChatMode('local') }}
               disabled={busy || !nativeInferenceStatus?.modelLoaded}
             >
               Phone
