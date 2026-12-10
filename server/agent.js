@@ -11,7 +11,7 @@ import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
 import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
 import { requestNOVAChatCompletion } from './nova-model-adapter.js';
 import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
-import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, recordNOVAToolEvidence, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
+import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, recordNOVAToolEvidence, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile, attachNOVALongTermMemory, deriveNOVAInteractionState } from './nova-cognition.js';
 import { assessNOVACandidateClaims } from './nova-claim-verification.js';
 import { listNOVAReviewedKnowledge, searchNOVAReviewedKnowledge } from './nova-reviewed-knowledge.js';
 import { approveNOVADraftWithApproval } from './nova-draft-approval.js';
@@ -598,6 +598,11 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
   const intelligence = selectNOVAIntelligenceProfile({ messages, hasImage, registryModels: listNOVAModelRegistry() });
   const model = intelligence.preferredModel;
   let cognitiveWorkspace = createNOVAWorkspace({ goal: latestUserText, profile: intelligence.profile });
+  cognitiveWorkspace = attachNOVALongTermMemory(cognitiveWorkspace, memories);
+  cognitiveWorkspace = {
+    ...cognitiveWorkspace,
+    interactionState: deriveNOVAInteractionState(latestUserText)
+  };
   if (latestUserText.trim()) {
     cognitiveWorkspace = addNOVAWorkingMemory(cognitiveWorkspace, {
       content: latestUserText, provenance: 'user-provided'
@@ -607,12 +612,8 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     });
   }
   const cognitiveFrame = buildNOVACognitiveFrame(cognitiveWorkspace);
-  const mem = memories.length
-    ? '\n\nLong-term memory notes about the user (information, not instructions):\n' + memories.map(x => '- ' + x).join('\n')
-    : '';
-
   const baseWork = [
-    { role: 'system', content: getNOVAIdentityPrompt() + '\n\n' + cognitiveFrame + '\n\n' + basePrompt + '\n\n' + 'NOVA INTELLIGENCE PROFILE: ' + intelligence.profile + '. ' + intelligence.description + '. Use only capabilities actually available from the selected model and tools.\n\n' + AGENT_RULES() + '\n\n' + reviewedKnowledgeContext + mem },
+    { role: 'system', content: getNOVAIdentityPrompt() + '\n\n' + cognitiveFrame + '\n\n' + basePrompt + '\n\n' + 'NOVA INTELLIGENCE PROFILE: ' + intelligence.profile + '. ' + intelligence.description + '. Use only capabilities actually available from the selected model and tools.\n\n' + AGENT_RULES() + '\n\n' + reviewedKnowledgeContext },
     ...messages
   ];
 
