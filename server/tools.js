@@ -1072,7 +1072,7 @@ export const TOOLS = [
     + 'This does NOT do it. The app asks the user to confirm first. Use local time. '
     + 'alarm needs hour (0-23) and minute. timer needs seconds. calendar_event needs title and start '
     + '(local ISO like 2026-11-15T17:00:00), optional end, location, description. '
-    + 'open_app needs app: whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera or settings. '
+    + 'open_app needs app: files (opens Android folder picker; user must browse/select), whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera or settings. '
     + 'call needs number (it only opens the dialer).',
     { kind: { type: 'string', enum: ['alarm', 'timer', 'calendar_event', 'open_app', 'call'] }, hour: N, minute: N,
       seconds: N, label: S, title: S, start: S, end: S, location: S, description: S, app: S, number: S }, ['kind']),
