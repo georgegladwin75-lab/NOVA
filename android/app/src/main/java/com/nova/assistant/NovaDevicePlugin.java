@@ -100,6 +100,13 @@ public class NovaDevicePlugin extends Plugin {
     @PluginMethod
     public void openApp(PluginCall call) {
         String key = call.getString("app", "");
+        if ("files".equals(key) || "file manager".equals(key) || "file_manager".equals(key)) {
+            // Use Android's system document picker rather than guessing a vendor file-manager package.
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            launch(call, intent);
+            return;
+        }
         if ("camera".equals(key)) {
             launch(call, new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
             return;
