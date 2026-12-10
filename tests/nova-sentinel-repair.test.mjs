@@ -31,7 +31,7 @@ const repairSource = await readFile(new URL('../server/sentinel-repair.js', impo
   await assert.rejects(
     createRepairProposalFromChanges({
       filePath: target,
-      changes: [{ find: 'const', replace: 'let' }],
+      changes: [{ find: 'export function', replace: 'export const    ' }],
       explanation: 'Ambiguous test'
     }),
     /did not match exactly once/
