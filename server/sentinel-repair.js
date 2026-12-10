@@ -171,7 +171,7 @@ export function getRepairProposal(id) {
 }
 
 function validateProposalSafety(relative, original, proposed) {
-  if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{24,}|Bearer\s+[A-Za-z0-9._~+/=-]{20,}/i.test(proposed)) {
+  if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{24,}|Bearer\\s+[A-Za-z0-9._~+/=-]{20,}|(?:api[_-]?key|access[_-]?token|secret|password)\\s*[:=]\\s*['\"]?[A-Za-z0-9._~+/=-]{8,}/i.test(proposed)) {
     throw new Error('Repair rejected: proposed code appears to contain a credential or private key.');
   }
 
