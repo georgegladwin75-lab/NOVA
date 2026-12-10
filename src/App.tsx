@@ -507,7 +507,7 @@ export default function App() {
       return
     }
 
-    if (backendStatus === 'online' && automaticOfflineFallback.current) {
+    if ((backendStatus === 'online' || (backendStatus === 'local' && navigator.onLine)) && automaticOfflineFallback.current) {
       automaticOfflineFallback.current = false
       setChatMode('server')
     }
