@@ -1,4 +1,4 @@
-import { getDeviceKey } from './deviceKeys.ts'
+import { getDeviceKey, initializeDeviceKeys } from './deviceKeys.ts'
 import { cancelChatTask, chatTaskPayload, draftHandoff, getChatTask, startChatTask } from './inAppAgent.ts'
 import { logTtsTiming } from '../services/ttsTiming.ts'
 
@@ -306,6 +306,7 @@ export async function handleLocalRequest(
   path: string,
   options: RequestInit
 ): Promise<Response | null> {
+  await initializeDeviceKeys()
   const method = (options.method || 'GET').toUpperCase()
 
   let body: Record<string, unknown> = {}
