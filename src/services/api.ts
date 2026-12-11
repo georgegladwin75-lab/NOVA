@@ -40,8 +40,8 @@ export function getApiToken(): string {
   return readSecureValue(TOKEN_KEY) || import.meta.env.VITE_NOVA_TOKEN || ''
 }
 
-export function setApiToken(token: string) {
-  writeSecureValue(TOKEN_KEY, token)
+export async function setApiToken(token: string): Promise<void> {
+  await writeSecureValue(TOKEN_KEY, token.trim())
 }
 
 export function apiUrl(path: string): string {
