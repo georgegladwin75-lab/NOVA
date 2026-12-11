@@ -14,7 +14,7 @@ let initialization: Promise<void> = Promise.resolve()
 export const isNativeSecureStorageAvailable = () => Capacitor.isNativePlatform()
 
 export function initializeSecureStorage(names: string[]): Promise<void> {
-  initialization = initialization.then(async () => {
+  initialization = initialization.catch(() => {}).then(async () => {
     for (const name of names) {
       if (initializedNames.has(name)) continue
       if (!Capacitor.isNativePlatform()) {
@@ -25,8 +25,9 @@ export function initializeSecureStorage(names: string[]): Promise<void> {
         initializedNames.add(name)
         continue
       }
-      const legacy = localStorage.getItem(name)
+      let legacy: string | null = null
       try {
+        legacy = localStorage.getItem(name)
         const result = await NativeSecureStorage.get({ name })
         if (result.value !== null && result.value !== undefined) {
           memory.set(name, result.value)
