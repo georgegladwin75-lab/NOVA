@@ -17,8 +17,8 @@ export function getDeviceKey(name: DeviceKeyName): string {
   return readSecureValue(STORAGE_KEYS[name])
 }
 
-export function setDeviceKey(name: DeviceKeyName, value: string): void {
-  writeSecureValue(STORAGE_KEYS[name], value.trim())
+export async function setDeviceKey(name: DeviceKeyName, value: string): Promise<void> {
+  await writeSecureValue(STORAGE_KEYS[name], value.trim())
 }
 
 export function hasDeviceKey(name: DeviceKeyName): boolean {
