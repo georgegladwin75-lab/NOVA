@@ -1,5 +1,5 @@
 import { createId } from './core/createId'
-import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl } from './services/api'
+import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl, initializeApiTokenStorage } from './services/api'
 import { getDeviceKey, setDeviceKey, initializeDeviceKeys } from './core/deviceKeys'
 import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, downloadRecommendedOnDeviceModel, cancelOnDeviceModelDownload, addModelDownloadProgressListener, getNativeInferenceStatus, loadNativeModel, generateNativeResponse, cancelNativeGeneration, unloadNativeModel, type NovaStoredModel, type ModelDownloadProgress, type NativeInferenceStatus } from './services/onDeviceModels'
 import {
@@ -297,9 +297,10 @@ export default function App() {
 
   useEffect(() => {
     let active = true
-    void initializeDeviceKeys().then(() => {
+    void Promise.all([initializeDeviceKeys(), initializeApiTokenStorage()]).then(() => {
       if (!active) return
       setInAppKeys({ groq: getDeviceKey('groq'), fish: getDeviceKey('fish'), tavily: getDeviceKey('tavily'), voice: getDeviceKey('voice') })
+      setTokenInput(getApiToken())
     }).catch(() => {
       if (active) setInAppKeysMessage('Secure storage could not be opened. Re-enter your provider keys in Settings.')
     })
