@@ -8,17 +8,23 @@ type SecureStoragePlugin = {
 
 const NativeSecureStorage = registerPlugin<SecureStoragePlugin>('NovaSecureStorage')
 const memory = new Map<string, string>()
-let initialized = false
-let initialization: Promise<void> | null = null
+const initializedNames = new Set<string>()
+let initialization: Promise<void> = Promise.resolve()
 
 export const isNativeSecureStorageAvailable = () => Capacitor.isNativePlatform()
 
-export async function initializeSecureStorage(names: string[]): Promise<void> {
-  if (!Capacitor.isNativePlatform()) { initialized = true; return }
-  if (initialized) return
-  if (initialization) return initialization
-  initialization = (async () => {
+export function initializeSecureStorage(names: string[]): Promise<void> {
+  initialization = initialization.then(async () => {
     for (const name of names) {
+      if (initializedNames.has(name)) continue
+      if (!Capacitor.isNativePlatform()) {
+        try {
+          const value = localStorage.getItem(name)
+          if (value !== null) memory.set(name, value)
+        } catch { /* Browser storage may be unavailable. */ }
+        initializedNames.add(name)
+        continue
+      }
       const legacy = localStorage.getItem(name)
       try {
         const result = await NativeSecureStorage.get({ name })
@@ -30,29 +36,25 @@ export async function initializeSecureStorage(names: string[]): Promise<void> {
           memory.set(name, legacy)
           localStorage.removeItem(name)
         }
+        initializedNames.add(name)
       } catch {
-        // Do not silently fall back to plaintext on Android. A failed native
-        // migration leaves the legacy entry untouched for recovery.
         throw new Error('NOVA could not unlock secure storage. Re-enter the affected key in Settings.')
       }
     }
-    initialized = true
-  })().finally(() => { initialization = null })
+  })
   return initialization
 }
 
 export function readSecureValue(name: string): string {
   if (Capacitor.isNativePlatform()) return memory.get(name) || ''
-  try { return localStorage.getItem(name) || '' } catch { return '' }
+  try { return localStorage.getItem(name) || memory.get(name) || '' } catch { return memory.get(name) || '' }
 }
 
 export function writeSecureValue(name: string, value: string): void {
   if (Capacitor.isNativePlatform()) {
     if (value) {
       memory.set(name, value)
-      void NativeSecureStorage.set({ name, value }).catch(() => {
-        memory.delete(name)
-      })
+      void NativeSecureStorage.set({ name, value }).catch(() => { memory.delete(name) })
     } else {
       memory.delete(name)
       void NativeSecureStorage.remove({ name }).catch(() => {})
@@ -63,7 +65,6 @@ export function writeSecureValue(name: string, value: string): void {
     if (value) localStorage.setItem(name, value)
     else localStorage.removeItem(name)
   } catch {
-    // Browser storage may be unavailable; caller still retains the in-memory value.
     if (value) memory.set(name, value)
     else memory.delete(name)
   }
