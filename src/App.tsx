@@ -210,6 +210,7 @@ export default function App() {
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
   const [tokenInput, setTokenInput] = useState<string>(getApiToken)
   const [tokenSaved, setTokenSaved] = useState(false)
+  const [tokenSaveError, setTokenSaveError] = useState('')
   const [apiBaseUrlInput, setApiBaseUrlInput] = useState<string>(getApiBaseUrl)
   const [apiBaseUrlMessage, setApiBaseUrlMessage] = useState('')
   const [inAppKeys, setInAppKeys] = useState({
@@ -1977,6 +1978,7 @@ window.speechSynthesis?.cancel?.()
               onChange={event => {
                 setTokenInput(event.target.value)
                 setTokenSaved(false)
+                setTokenSaveError('')
               }}
             />
             <button
@@ -1985,13 +1987,16 @@ window.speechSynthesis?.cancel?.()
                 try {
                   await setApiToken(tokenInput.trim())
                   setTokenSaved(true)
-                } catch {
+                  setTokenSaveError('')
+                } catch (error) {
                   setTokenSaved(false)
+                  setTokenSaveError(error instanceof Error ? error.message : 'Could not save the access token.')
                 }
               }}
             >
               {tokenSaved ? 'Saved' : 'Save token'}
             </button>
+            {tokenSaveError && <p role="alert">{tokenSaveError}</p>}
           </div>
           <div className="settings-token">
             <label>Google (read-only calendar and Gmail)</label>
