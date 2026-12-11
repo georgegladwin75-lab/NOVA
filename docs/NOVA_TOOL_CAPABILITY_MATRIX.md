@@ -10,13 +10,13 @@
 | Time and weather | `get_datetime`, `get_weather` | Weather needs network; location is city text, not silent GPS access. |
 | Planning | `plan_task`, `complete_step`, `resume_plan` | A plan is not proof that every step executed; verify each tool result. |
 | Reminders | `schedule_reminder`, `list_reminders` | Android notification permission, reboot recovery and exact-alarm restrictions apply. |
-| Local knowledge | `kb_add`, `kb_search`, memory context | User controls, retention and provenance must remain explicit. |
-| Privacy/security | `redact_text`, `vault_save`, `vault_get`, `audit_log` | Secrets must never be copied into prompts/logs; native secure-storage support is Android-specific. |
+| Local knowledge | `kb_add`, `kb_search`, conversation memory context, `shared_context` | Knowledge-base save/search and shared-text intake are local tools; they are not a connected cloud knowledge service or unrestricted self-learning. |
+| Privacy/security | `redact_text`, `vault_save`, `vault_get`, `audit_log` | The secure vault is distinct from provider-key storage. Secrets must never be copied into prompts/logs; Android Keystore-backed provider-key storage is Android-specific. |
 | Phone actions | `propose_phone_action` | Alarm, timer, calendar event, app launch and call handoff; permission and confirmation flows apply. |
-| Messaging | `draft_message` | Draft and user-controlled app handoff only; NOVA must not claim delivery without confirmation. |
-| Attachments | `process_attachment` | Only the formats/operations in the dispatcher are supported; unsupported media editing must be disclosed. |
+| Messaging | `draft_message` | Creates email/SMS/WhatsApp drafts and opens a user-controlled handoff; it does not send or verify delivery. |
+| Attachments | `process_attachment` | Supported kinds include image/PDF conversion, compression, resizing/cropping/rotation, PDF merge/split, QR, JSON/CSV transforms, text transforms, Base64/URL encoding, and file read/edit. It does not currently edit PDF content, trim audio/video, or make social-media image sizes. |
 | File generation | `create_text_file`, `create_pdf`, `create_docx`, `create_xlsx`, `create_pptx`, `create_chart`, `create_audio` | Validate that each file exists, opens, and contains the expected output. |
-| Utilities | `calculate`, `convert_units`, password, hash, UUID, random number, text statistics | Use cryptographic randomness for secrets; do not treat ordinary random values as secure. |
+| Utilities | `calculate`, `convert_units`, `generate_password`, `hash_text`, `uuid_generate`, `random_number`, `text_stats`, `run_code` | `run_code` is a safe arithmetic expression evaluator, not a general-purpose code runtime. |
 | Presentation | `show_cards` | UI and accessibility need physical-device acceptance tests. |
 | Extensibility | local prompt packs | Prompt packs are hints only; they do not install executable tools or connect external services. |
 
