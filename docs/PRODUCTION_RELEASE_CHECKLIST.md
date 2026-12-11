@@ -17,7 +17,7 @@ This checklist separates automated repository checks from evidence that requires
 
 ## Release signing configuration
 
-GitHub Actions workflows were removed from this repository, so a production release is built locally with `tools/release-android.sh`. It needs a real public HTTPS backend URL and these environment secrets:
+`.github/workflows/android-build.yml` currently runs on pushes to `nova-unified` and on manual dispatch. It builds and publishes an **unsigned debug APK only**; it does not produce a production release. A production release must be built with `tools/release-android.sh` in a controlled environment. It needs a real public HTTPS backend URL and these environment secrets:
 
 - `NOVA_KEYSTORE_BASE64`: base64-encoded Java keystore file.
 - `NOVA_KEYSTORE_PASSWORD`: keystore password.
@@ -53,6 +53,12 @@ The script validates the backend origin, requires `/api/status` to report `onlin
 Keep the original `.jks` and passwords securely backed up. Losing the signing key can prevent future updates from being installed over the existing app. Never commit the keystore, base64 file, passwords, signing properties, or private keys. Do not paste them into chat, issues, build logs, or source files. The release script intentionally fails if signing material is absent.
 
 The backend must be deployed and reachable over HTTPS before release. Configure authentication, TLS, rate limits, monitoring, backups, retention, and server-side approval enforcement independently. The APK build does not deploy or secure the backend.
+
+## Known pre-release security work
+
+- Provider credentials managed by `src/core/deviceKeys.ts` and the server access token in `src/services/api.ts` are currently stored in WebView `localStorage`. They are not encrypted by Android Keystore. Do not describe them as hardware-backed or encrypted at rest. A production fix must migrate secrets to a native Android Keystore-backed Capacitor plugin, retain a clearly scoped web fallback, and verify migration and deletion behavior.
+- `src/services/privacyVault.ts` is a separate passphrase-derived AES-GCM vault; it is not currently wired into the provider-key or server-token paths and does not make those values encrypted.
+- Do not mark the release-ready checkbox until the native secret-storage migration, authorization tests, dependency audits, signed APK verification, backend deployment checks, and physical-device acceptance are complete.
 
 ## Physical-device acceptance — Realme GT 6
 
