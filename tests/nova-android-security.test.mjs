@@ -12,6 +12,10 @@ const bootReceiver = await readFile(new URL('../android/app/src/main/java/com/no
 const wakeWordService = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaWakeWordService.java', import.meta.url), 'utf8');
 const wakeWordPlugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaWakeWordPlugin.java', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const secureStorage = await readFile(new URL('../src/services/secureStorage.ts', import.meta.url), 'utf8');
+const deviceKeys = await readFile(new URL('../src/core/deviceKeys.ts', import.meta.url), 'utf8');
+const apiService = await readFile(new URL('../src/services/api.ts', import.meta.url), 'utf8');
+const securityPanel = await readFile(new URL('../src/components/SecurityPanel.tsx', import.meta.url), 'utf8');
 const releaseScript = await readFile(new URL('../tools/release-android.sh', import.meta.url), 'utf8');
 
 assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
@@ -62,6 +66,17 @@ const variables = await readFile(new URL('../android/variables.gradle', import.m
 
 // Native features must be registered and their foreground-service permissions
 // must agree with the service declarations in the merged app manifest.
+// Secret writes must be awaited so the UI never reports success before AndroidKeyStore confirms persistence.
+assert.match(secureStorage, /export async function writeSecureValue[\s\S]*?await NativeSecureStorage\.set/);
+assert.match(secureStorage, /await NativeSecureStorage\.remove/);
+assert.match(secureStorage, /Nothing was reported as saved/);
+assert.match(deviceKeys, /export async function setDeviceKey[\s\S]*?await writeSecureValue/);
+assert.match(apiService, /export async function setApiToken[\s\S]*?await writeSecureValue/);
+assert.match(app, /await Promise\.all\([\s\S]*?setDeviceKey\('groq'/);
+assert.match(app, /await setApiToken\(tokenInput\.trim\(\)\)/);
+assert.match(securityPanel, /await setApiToken\(data\.token\)/);
+assert.match(securityPanel, /await setApiToken\(''\)/);
+
 assert.ok(mainActivity.includes('registerPlugin(NovaWakeWordPlugin.class)'));
 assert.ok(mainActivity.includes('registerPlugin(NovaSchedulerPlugin.class)'));
 assert.match(manifest, /android\.permission\.FOREGROUND_SERVICE_MICROPHONE/);
