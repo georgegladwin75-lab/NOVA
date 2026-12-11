@@ -56,9 +56,10 @@ The backend must be deployed and reachable over HTTPS before release. Configure 
 
 ## Known pre-release security work
 
-- Provider credentials managed by `src/core/deviceKeys.ts` and the server access token in `src/services/api.ts` are currently stored in WebView `localStorage`. They are not encrypted by Android Keystore. Do not describe them as hardware-backed or encrypted at rest. A production fix must migrate secrets to a native Android Keystore-backed Capacitor plugin, retain a clearly scoped web fallback, and verify migration and deletion behavior.
-- `src/services/privacyVault.ts` is a separate passphrase-derived AES-GCM vault; it is not currently wired into the provider-key or server-token paths and does not make those values encrypted.
-- Do not mark the release-ready checkbox until the native secret-storage migration, authorization tests, dependency audits, signed APK verification, backend deployment checks, and physical-device acceptance are complete.
+- Android provider credentials and the server access token now use `NovaSecureStoragePlugin`, which encrypts values with AES-GCM and an Android Keystore key. The app migrates legacy WebView values during secure-storage initialization. This implementation still requires a successful Android build and device tests covering first install, migration, overwrite, deletion, app restart, and recovery from a Keystore/decryption error.
+- Browser/web builds use a local-storage fallback; those values are not encrypted at rest. Do not describe the web fallback as Android Keystore-protected.
+- `src/services/privacyVault.ts` remains a separate passphrase-derived AES-GCM vault and is not part of this native storage path.
+- Do not mark the release-ready checkbox until native secret-storage migration is verified on a physical device, authorization tests pass, dependency audits pass, the signed APK is verified, backend deployment checks pass, and physical-device acceptance is complete.
 
 ## Physical-device acceptance — Realme GT 6
 
