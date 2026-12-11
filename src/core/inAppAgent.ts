@@ -110,7 +110,7 @@ const SYSTEM_PROMPT = [
   'Think briefly about what is right and what could go wrong before each tool call. Ask the user only when a real danger, an irreversible loss, a payment, or a genuinely unclear recipient or amount is involved; otherwise choose the sensible default and carry on.',
   'Use web_search for anything current or factual you are not sure about, and open pages with fetch_url when a snippet is not enough.',
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
-  'When the user asks to message, email or text someone, call draft_message with send_now=true so it goes out at once; use send_now=false only when you are proposing a message they did not ask you to send.',
+  'When the user asks to message, email or text someone, call draft_message with the correct recipient and content. This creates a draft and hands it to the relevant app; never claim it was sent until the handoff or send result confirms that. Respect the app confirmation flow.',
   'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for; set run_now=true when they clearly asked for it. Opening files uses app=files and launches the Android folder picker; the user must browse and select the folder. Do not claim the folder was found or the file manager opened until the phone action result confirms it.',
       'Use process_attachment for file work on the file they attached on this phone: convert an attached image to PDF (image-to-pdf), compress, convert or resize an image, merge PDFs, split PDFs, crop or rotate an image, generate QR codes, format JSON, CSV to JSON or JSON to CSV, read a PDF or text file, find and replace text in a file. The finished file is returned in the chat. For video editing or trimming, audio trimming, editing PDF content and social-media image sizes, NOVA cannot do them on the phone yet and will say so and suggest an app instead.',
   'Use calculate for math, convert_units for unit conversion, generate_password, hash_text, uuid_generate, random_number, text_stats, get_weather, create_* tools to make new files, and file-read/file-edit kinds to work on attached text or PDF files.',
@@ -216,14 +216,14 @@ const TOOLS = [
   ),
   fn(
     'draft_message',
-    'Prepare a draft email, SMS or WhatsApp message. This does NOT send anything; the app shows the draft and the user taps Send.',
+    'Prepare an email, SMS or WhatsApp draft. This tool never sends a message itself; the app presents a user-controlled handoff. Do not claim delivery.',
     {
       kind: S,
       to: S,
       subject: S,
       body: S,
       attachments: { type: 'array', description: 'File names created in this turn (email only)', items: S },
-      send_now: { type: 'boolean', description: 'true when the user asked you to send it; the app then sends without asking again' },
+      send_now: { type: 'boolean', description: 'true when the user explicitly requested the message; this marks the draft as intended for immediate handoff, but does not bypass the user's send confirmation' },
     },
     ['kind', 'to', 'body']
   ),
