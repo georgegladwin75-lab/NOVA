@@ -1,4 +1,5 @@
 import { handleLocalRequest } from '../core/localApi'
+import { initializeSecureStorage, readSecureValue, writeSecureValue } from './secureStorage'
 
 const ENV_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 const API_BASE_URL_KEY = 'nova-api-base-url'
@@ -31,13 +32,16 @@ export function setApiBaseUrl(value: string): void {
 const DEFAULT_TIMEOUT_MS = 60000
 const TOKEN_KEY = 'nova-token'
 
+export async function initializeApiTokenStorage(): Promise<void> {
+  await initializeSecureStorage([TOKEN_KEY])
+}
+
 export function getApiToken(): string {
-  return localStorage.getItem(TOKEN_KEY) || import.meta.env.VITE_NOVA_TOKEN || ''
+  return readSecureValue(TOKEN_KEY) || import.meta.env.VITE_NOVA_TOKEN || ''
 }
 
 export function setApiToken(token: string) {
-  if (token) localStorage.setItem(TOKEN_KEY, token)
-  else localStorage.removeItem(TOKEN_KEY)
+  writeSecureValue(TOKEN_KEY, token)
 }
 
 export function apiUrl(path: string): string {
@@ -49,6 +53,7 @@ export async function apiFetch(
   options: RequestInit = {},
   timeoutMs = DEFAULT_TIMEOUT_MS
 ): Promise<Response> {
+  await initializeApiTokenStorage()
   const endpoint = path.startsWith('/')
     ? path
     : `/${path}`
