@@ -1949,12 +1949,18 @@ window.speechSynthesis?.cancel?.()
             />
             <button
               type="button"
-              onClick={() => {
-                setDeviceKey('groq', inAppKeys.groq)
-                setDeviceKey('fish', inAppKeys.fish)
-                setDeviceKey('voice', inAppKeys.voice)
-                setDeviceKey('tavily', inAppKeys.tavily)
-                setInAppKeysMessage('Keys saved on this phone.')
+              onClick={async () => {
+                try {
+                  await Promise.all([
+                    setDeviceKey('groq', inAppKeys.groq),
+                    setDeviceKey('fish', inAppKeys.fish),
+                    setDeviceKey('voice', inAppKeys.voice),
+                    setDeviceKey('tavily', inAppKeys.tavily),
+                  ])
+                  setInAppKeysMessage('Keys saved securely on this phone.')
+                } catch (error) {
+                  setInAppKeysMessage(error instanceof Error ? error.message : 'Could not save provider keys.')
+                }
               }}
             >
               Save in-app keys
@@ -1975,9 +1981,13 @@ window.speechSynthesis?.cancel?.()
             />
             <button
               type="button"
-              onClick={() => {
-                setApiToken(tokenInput.trim())
-                setTokenSaved(true)
+              onClick={async () => {
+                try {
+                  await setApiToken(tokenInput.trim())
+                  setTokenSaved(true)
+                } catch {
+                  setTokenSaved(false)
+                }
               }}
             >
               {tokenSaved ? 'Saved' : 'Save token'}
