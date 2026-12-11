@@ -1,7 +1,5 @@
-/**
- * Provider keys the user types on the phone. They stay in this device's WebView
- * storage, so the app can call Fish Audio and Tavily without a NOVA server.
- */
+import { initializeSecureStorage, readSecureValue, writeSecureValue } from '../services/secureStorage'
+
 const STORAGE_KEYS = {
   groq: 'nova-groq-key',
   fish: 'nova-fish-key',
@@ -11,23 +9,16 @@ const STORAGE_KEYS = {
 
 export type DeviceKeyName = keyof typeof STORAGE_KEYS
 
+export async function initializeDeviceKeys(): Promise<void> {
+  await initializeSecureStorage(Object.values(STORAGE_KEYS))
+}
+
 export function getDeviceKey(name: DeviceKeyName): string {
-  try {
-    return localStorage.getItem(STORAGE_KEYS[name]) || ''
-  } catch {
-    return ''
-  }
+  return readSecureValue(STORAGE_KEYS[name])
 }
 
 export function setDeviceKey(name: DeviceKeyName, value: string): void {
-  const trimmed = value.trim()
-
-  try {
-    if (trimmed) localStorage.setItem(STORAGE_KEYS[name], trimmed)
-    else localStorage.removeItem(STORAGE_KEYS[name])
-  } catch {
-    // Storage unavailable: the key simply stays unset.
-  }
+  writeSecureValue(STORAGE_KEYS[name], value.trim())
 }
 
 export function hasDeviceKey(name: DeviceKeyName): boolean {
