@@ -26,16 +26,16 @@ export function initializeSecureStorage(names: string[]): Promise<void> {
         continue
       }
       let legacy: string | null = null
+      try { legacy = localStorage.getItem(name) } catch { legacy = null }
       try {
-        legacy = localStorage.getItem(name)
         const result = await NativeSecureStorage.get({ name })
         if (result.value !== null && result.value !== undefined) {
           memory.set(name, result.value)
-          if (legacy !== null) localStorage.removeItem(name)
+          if (legacy !== null) { try { localStorage.removeItem(name) } catch { /* encrypted copy is authoritative */ } }
         } else if (legacy !== null) {
           await NativeSecureStorage.set({ name, value: legacy })
           memory.set(name, legacy)
-          localStorage.removeItem(name)
+          try { localStorage.removeItem(name) } catch { /* encrypted copy is authoritative */ }
         }
         initializedNames.add(name)
       } catch {
