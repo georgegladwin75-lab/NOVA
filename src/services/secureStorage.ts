@@ -51,22 +51,26 @@ export function readSecureValue(name: string): string {
   try { return localStorage.getItem(name) || memory.get(name) || '' } catch { return memory.get(name) || '' }
 }
 
-export function writeSecureValue(name: string, value: string): void {
+export async function writeSecureValue(name: string, value: string): Promise<void> {
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(name)) throw new Error('Invalid secure-storage key.')
+  await initializeSecureStorage([name])
   if (Capacitor.isNativePlatform()) {
-    if (value) {
-      memory.set(name, value)
-      void NativeSecureStorage.set({ name, value }).catch(() => { memory.delete(name) })
-    } else {
-      memory.delete(name)
-      void NativeSecureStorage.remove({ name }).catch(() => {})
+    try {
+      if (value) await NativeSecureStorage.set({ name, value })
+      else await NativeSecureStorage.remove({ name })
+      if (value) memory.set(name, value)
+      else memory.delete(name)
+    } catch {
+      throw new Error('NOVA could not save this value in Android secure storage. Nothing was reported as saved.')
     }
     return
   }
   try {
     if (value) localStorage.setItem(name, value)
     else localStorage.removeItem(name)
-  } catch {
     if (value) memory.set(name, value)
     else memory.delete(name)
+  } catch {
+    throw new Error('Browser storage is unavailable. This value was not saved.')
   }
 }
