@@ -16,6 +16,7 @@ const secureStorage = await readFile(new URL('../src/services/secureStorage.ts',
 const deviceKeys = await readFile(new URL('../src/core/deviceKeys.ts', import.meta.url), 'utf8');
 const apiService = await readFile(new URL('../src/services/api.ts', import.meta.url), 'utf8');
 const securityPanel = await readFile(new URL('../src/components/SecurityPanel.tsx', import.meta.url), 'utf8');
+const secureStoragePlugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaSecureStoragePlugin.java', import.meta.url), 'utf8');
 const releaseScript = await readFile(new URL('../tools/release-android.sh', import.meta.url), 'utf8');
 
 assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
@@ -74,6 +75,10 @@ assert.match(deviceKeys, /export async function setDeviceKey[\s\S]*?await writeS
 assert.match(apiService, /export async function setApiToken[\s\S]*?await writeSecureValue/);
 assert.match(app, /await Promise\.all\([\s\S]*?setDeviceKey\('groq'/);
 assert.match(app, /await setApiToken\(tokenInput\.trim\(\)\)/);
+assert.match(app, /tokenSaveError && <p role="alert">/);
+assert.match(secureStoragePlugin, /KeyStore\.getInstance\("AndroidKeyStore"\)/);
+assert.match(secureStoragePlugin, /Cipher\.getInstance\("AES\/GCM\/NoPadding"\)/);
+assert.match(secureStoragePlugin, /\.commit\(\)/);
 assert.match(securityPanel, /await setApiToken\(data\.token\)/);
 assert.match(securityPanel, /await setApiToken\(''\)/);
 
