@@ -2,7 +2,8 @@ import { getDeviceKey, initializeDeviceKeys } from './deviceKeys.ts'
 import { logTtsTiming } from '../services/ttsTiming.ts'
 
 /**
- * The part of the NOVA server that now runs inside the app.
+ * Small device-local helpers for Fish Audio speech and optional Tavily search.
+ * Agent orchestration and approval routes belong to the authenticated NOVA server.
  *
  * The providers NOVA talks to (Fish Audio, Tavily) send
  * `access-control-allow-origin: *`, so the WebView can call them directly with
@@ -18,7 +19,7 @@ export type LocalReply = {
 
 export type LocalDeps = {
   fetchImpl: typeof fetch
-  keys: { fish: string; tavily: string; voice: string; groq: string }
+  keys: { fish: string; tavily: string; voice: string }
   now: () => number
 }
 
@@ -157,8 +158,7 @@ async function search({
 export async function localRoute(
   path: string,
   body: Record<string, unknown>,
-  deps: LocalDeps,
-  method = 'POST'
+  deps: LocalDeps
 ): Promise<LocalReply | null> {
   const route = path.replace(/^\/+/, '/').split('?')[0]
 
@@ -231,11 +231,9 @@ export async function handleLocalRequest(
         fish: getDeviceKey('fish'),
         tavily: getDeviceKey('tavily'),
         voice: getDeviceKey('voice'),
-        groq: getDeviceKey('groq'),
       },
       now: () => Date.now(),
-    },
-    method
+    }
   )
 
   return reply ? toResponse(reply) : null
