@@ -1162,39 +1162,15 @@ window.speechSynthesis?.cancel?.()
         }
       }
 
-      // A message the user clearly asked to send goes out now; anything NOVA
-      // merely proposed is still read out and waits for a clear yes.
+      // Every outbound message requires a fresh, explicit user confirmation.
+      // Model-provided flags must never bypass the confirmation step.
       if (currentRequest === requestId.current && assistantMessage.drafts?.length) {
-        const direct = assistantMessage.drafts.filter(draft => draft.sendNow)
-        const ask = assistantMessage.drafts.filter(draft => !draft.sendNow)
-        for (const draft of direct) {
-          setAgentProgress(`Sending the ${draft.kind} to ${draft.to}...`)
-          const spoken = await resolveDraft(draft, 'send')
-          logActivity('Message sent', `${draft.kind} to ${draft.to}`)
-          refreshActivity()
-          await speakNow(spoken)
-        }
-        if (ask.length) await confirmDraftsByVoice(ask)
+        await confirmDraftsByVoice(assistantMessage.drafts)
       }
 
-      // Phone actions the user asked for run at once; the rest wait for a yes.
+      // Every phone action requires a fresh, explicit user confirmation.
       if (currentRequest === requestId.current && assistantMessage.actions?.length) {
-        const direct = assistantMessage.actions.filter(action => action.runNow)
-        const ask = assistantMessage.actions.filter(action => !action.runNow)
-        for (const action of direct) {
-          const spoken = await resolveAction(action, 'run')
-          if (spoken.startsWith('That did not work.')) {
-            const correctedMessage = { ...assistantMessage, content: spoken }
-            setMessages(current => current.map(message =>
-              message.id === assistantMessage.id ? correctedMessage : message
-            ))
-            showReply(correctedMessage)
-          }
-          logActivity('Phone action', action.summary)
-          refreshActivity()
-          await speakNow(spoken)
-        }
-        if (ask.length) await confirmActionsByVoice(ask)
+        await confirmActionsByVoice(assistantMessage.actions)
       }
     } catch (error) {
       if (controller.signal.aborted || currentRequest !== requestId.current) return
