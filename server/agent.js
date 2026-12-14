@@ -329,7 +329,7 @@ const MAX_AGENT_ROUNDS = Math.max(
   Math.min(20, Number.parseInt(process.env.NOVA_AGENT_MAX_ROUNDS || '20', 10) || 12)
 );
 
-function providerConfig(provider, hasImage, preferredModel = '') {
+export function providerConfig(provider, hasImage = false, preferredModel = '') {
   const localModel = hasImage
     ? (process.env.NOVA_LOCAL_VISION_MODEL || process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct')
     : (process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct');
