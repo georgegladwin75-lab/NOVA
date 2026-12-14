@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build a signed production NOVA Android release APK locally, with the same
+# Build a signed production NOVA Android release APK locally.
 # gates the deleted GitHub Actions release workflow enforced:
 #   - a real public HTTPS backend origin (required input)
+#   - the current server-backed agent; no Android offline model runtime
 #   - the deployed backend must answer /api/status with online: true
 #   - the web app, server and test suites must pass before packaging
 #   - npm audit --audit-level=low for both package trees
@@ -61,9 +62,6 @@ BACKEND_URL="$BACKEND_URL" node --input-type=module -e '
 for required in NOVA_KEYSTORE_BASE64 NOVA_KEYSTORE_PASSWORD NOVA_KEY_ALIAS NOVA_KEY_PASSWORD; do
   [[ -n "${!required:-}" ]] || fail "missing environment secret $required"
 done
-
-log "Building the pinned Android native runtime"
-tools/build-llama-android.sh
 
 log "Installing dependencies"
 npm ci
