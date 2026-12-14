@@ -24,6 +24,6 @@ export function memoryCloudConsentRequired(provider, endpoint) {
 }
 
 export function canProcessMemoryExtraction({ provider, endpoint, cloudConsent }) {
-  if (!['ollama', 'groq'].includes(provider)) return false;
+  if (!['ollama', 'groq', 'gemini', 'openrouter', 'cloudflare'].includes(provider)) return false;
   return !memoryCloudConsentRequired(provider, endpoint) || cloudConsent === true;
 }
