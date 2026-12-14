@@ -48,18 +48,8 @@ jobs:
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "cmake;3.31.6" \
-            "ndk;27.2.12479018"
+            "build-tools;36.0.0"
           yes | sdkmanager --licenses
-
-      - name: Build pinned llama.cpp Android runtime
-        env:
-          ANDROID_NDK_VERSION: 27.2.12479018
-        run: |
-          export ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
-          chmod +x tools/build-llama-android.sh
-          tools/build-llama-android.sh
 
       - name: Install JavaScript dependencies
         run: |
