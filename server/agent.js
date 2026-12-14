@@ -322,7 +322,7 @@ function progressNote(name, args, out) {
 
 
 const PROVIDER_ORDER = (process.env.NOVA_PROVIDER_ORDER ||
-  'ollama').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  'groq,gemini,openrouter').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 
 const MAX_AGENT_ROUNDS = Math.max(
   6,
