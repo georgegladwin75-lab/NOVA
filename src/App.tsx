@@ -157,8 +157,9 @@ export default function App() {
   const replyHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const replyFadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [input, setInput] = useState('')
-  const hasSavedChatMode = useRef(Boolean(localStorage.getItem('nova-chat-mode')))
-  const [chatMode, setChatMode] = useState<'server' | 'local'>(() => localStorage.getItem('nova-chat-mode') === 'local' ? 'local' : 'server')
+  // Current product direction is server-backed agent mode only; legacy local inference is retired.
+  const automaticOfflineFallback = useRef(false)
+  const [chatMode, setChatMode] = useState<'server' | 'local'>('server')
   const [busy, setBusy] = useState(false)
   const [agentProgress, setAgentProgress] = useState('')
   const [agentProgressSteps, setAgentProgressSteps] = useState<string[]>([])
@@ -524,25 +525,13 @@ export default function App() {
     })
   }, [appLocked])
 
-  const automaticOfflineFallback = useRef(false)
-
   useEffect(() => {
-    // Automatically move to the phone model when the online backend is unreachable.
-    // Only switch back automatically if NOVA itself made this fallback; a user's
-    // deliberate Phone-mode choice remains respected.
-    if (backendStatus === 'offline') {
-      if (nativeInferenceStatus?.modelLoaded && chatMode !== 'local') {
-        automaticOfflineFallback.current = true
-        setChatMode('local')
-      }
-      return
+    // Never fall back to legacy on-device model inference.
+    if (chatMode !== 'server') setChatMode('server')
+    if (localStorage.getItem('nova-chat-mode') !== 'server') {
+      localStorage.setItem('nova-chat-mode', 'server')
     }
-
-    if ((backendStatus === 'online' || (backendStatus === 'local' && navigator.onLine)) && automaticOfflineFallback.current) {
-      automaticOfflineFallback.current = false
-      setChatMode('server')
-    }
-  }, [backendStatus, nativeInferenceStatus?.modelLoaded, chatMode])
+  }, [chatMode])
 
   useEffect(() => {
     localStorage.setItem(
@@ -1723,14 +1712,6 @@ window.speechSynthesis?.cancel?.()
             >
               Online
             </button>
-            <button
-              type="button"
-              className={chatMode === 'local' ? 'on' : ''}
-              onClick={() => { automaticOfflineFallback.current = false; hasSavedChatMode.current = true; setChatMode('local') }}
-              disabled={busy || !nativeInferenceStatus?.modelLoaded}
-            >
-              Phone
-            </button>
           </div>
           <button
             type="button"
@@ -1996,117 +1977,10 @@ window.speechSynthesis?.cancel?.()
             {googleMessage && <p>{googleMessage}</p>}
           </div>
           <div className="settings-mode">
-            <div className="mode-option mode-active">
-              <strong>Self-hosted · Local model</strong>
-              <span>No paid AI-provider API key. The inference server must be reachable by NOVA's backend.</span>
-              <p>
-                {localModelStatus === null
-                  ? 'Checking local model...'
-                  : !localModelStatus.local
-                    ? (localModelStatus.message || 'Local inference is not selected.')
-                    : !localModelStatus.reachable
-                      ? (localModelStatus.error || 'Local model endpoint is offline.')
-                      : localModelStatus.modelAvailable === false
-                        ? 'Endpoint connected, but the configured model was not found.'
-                        : localModelStatus.modelAvailable === null
-                          ? 'Endpoint connected. Model list is not available from this runtime.'
-                          : `Connected · ${localModelStatus.configuredModel || 'local model'}`}
-              </p>
-              <button type="button" onClick={() => void refreshLocalModelStatus()}>Check local model</button>
-            </div>
-          </div>
-          <div className="settings-mode">
             <div className="mode-option">
-              <strong>Phone model library</strong>
-              <span>Download a recommended open model directly into NOVA's private phone storage. No manual file picker is needed.</span>
-              <p>
-                {onDeviceModelStatus === null
-                  ? 'Checking phone storage...'
-                  : onDeviceModelStatus.storageAvailable
-                    ? `${onDeviceModelStatus.modelCount} model(s) stored · ${(onDeviceModelStatus.availableBytes / (1024 ** 3)).toFixed(1)} GB free`
-                    : onDeviceModelStatus.message}
-              </p>
-              <p>
-                {nativeInferenceStatus?.runtimeAvailable
-                  ? nativeInferenceStatus.modelLoaded
-                    ? `llama.cpp ready · loaded model ${nativeInferenceStatus.activeModelId}`
-                    : `llama.cpp ready · conservative phone mode · 2 CPU threads · 1,024 context. Thermal status: ${nativeInferenceStatus.thermalStatusName || 'not reported'}.`
-                  : 'Native inference runtime is unavailable in this build. The model library can still store GGUF files.'}
-              </p>
-              <button type="button" onClick={() => void downloadRecommendedModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
-                {modelStoreBusy ? 'Working...' : 'Download recommended Qwen model'}
-              </button>
-              {modelDownloadProgress && (
-                <div className="settings-token">
-                  <label>Model download progress</label>
-                  <p>
-                    {modelDownloadProgress.totalBytes > 0
-                      ? modelDownloadProgress.percent.toFixed(1) + '% · ' +
-                        (modelDownloadProgress.downloadedBytes / (1024 ** 3)).toFixed(2) + ' / ' +
-                        (modelDownloadProgress.totalBytes / (1024 ** 3)).toFixed(2) + ' GB'
-                      : 'Preparing secure download...'}
-                  </p>
-                  {typeof modelDownloadProgress.bytesPerSecond === 'number' && (
-                    <p>
-                      {modelDownloadProgress.bytesPerSecond >= 1024 * 1024
-                        ? `${(modelDownloadProgress.bytesPerSecond / (1024 * 1024)).toFixed(2)} MB/s`
-                        : `${(modelDownloadProgress.bytesPerSecond / 1024).toFixed(0)} KB/s`}
-                      {typeof modelDownloadProgress.remainingSeconds === 'number' && modelDownloadProgress.remainingSeconds >= 0
-                        ? ' · about ' + Math.ceil(modelDownloadProgress.remainingSeconds / 60) + ' min remaining'
-                        : ''}
-                    </p>
-                  )}
-                  <button type="button" onClick={() => void cancelRecommendedModelDownload()}>Cancel download</button>
-                </div>
-              )}
-              <button type="button" onClick={() => void importOnDeviceModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
-                Import another GGUF file
-              </button>
-              <button type="button" onClick={() => void refreshOnDeviceModels()} disabled={modelStoreBusy}>Refresh models</button>
-              {onDeviceModels.map(model => (
-                <div className="settings-token" key={model.id}>
-                  <label>{model.name}</label>
-                  <p>{(model.sizeBytes / (1024 ** 3)).toFixed(2)} GB · Stored privately on this phone</p>
-                  {model.source && <p>Source: {model.source}</p>}
-                  {model.revision && <p>Immutable source revision: {model.revision}</p>}
-                  {model.license && <p>License: {model.license}</p>}
-                  {model.sha256 && <p>SHA-256: {model.sha256}</p>}
-                  <p>
-                    {model.sourceChecksumVerified
-                      ? 'Source checksum: verified against pinned Hugging Face metadata.'
-                      : 'Source checksum: not verified. This file has only a local SHA-256 fingerprint.'}
-                    {' '}
-                    {model.publisherSignatureVerified
-                      ? 'Publisher signature: verified.'
-                      : 'Publisher signature: not verified.'}
-                  </p>
-                  {nativeInferenceStatus?.runtimeAvailable && (
-                    <button type="button" onClick={() => void loadLocalModel(model)} disabled={modelStoreBusy || localInferenceBusy}>
-                      {nativeInferenceStatus.activeModelId === model.id ? 'Loaded for local inference' : 'Load for local inference'}
-                    </button>
-                  )}
-                  <button type="button" onClick={() => void removeOnDeviceModel(model)} disabled={modelStoreBusy || nativeInferenceStatus?.activeModelId === model.id}>Delete model</button>
-                </div>
-              ))}
-              {nativeInferenceStatus?.modelLoaded && (
-                <div className="settings-token">
-                  <label>Local model test · stays on this phone</label>
-                  <textarea
-                    value={localTestPrompt}
-                    onChange={event => setLocalTestPrompt(event.target.value)}
-                    rows={3}
-                    maxLength={24000}
-                    placeholder="Enter a prompt for the loaded local model"
-                  />
-                  <button type="button" onClick={() => void runLocalModelTest()} disabled={localInferenceBusy || !localTestPrompt.trim()}>
-                    {localInferenceBusy ? 'Generating...' : 'Generate locally'}
-                  </button>
-                  {localInferenceBusy && <button type="button" onClick={() => void cancelLocalModelTest()}>Cancel generation</button>}
-                  <button type="button" onClick={() => void unloadLocalModel()} disabled={localInferenceBusy}>Unload model from memory</button>
-                  {localTestOutput && <pre className="settings-token">{localTestOutput}</pre>}
-                </div>
-              )}
-              {modelStoreMessage && <p>{modelStoreMessage}</p>}
+              <strong>Server-backed NOVA</strong>
+              <span>Phone model downloads and offline native inference are retired from the current NOVA version. Connect NOVA to its authenticated server to use the agent, research tools and integrations.</span>
+              <p>Legacy GGUF model files may remain in app storage, but NOVA will not load or run them.</p>
             </div>
           </div>
 
