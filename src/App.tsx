@@ -762,10 +762,16 @@ window.speechSynthesis?.cancel?.()
 
     // Speech follows the stream: sentences are read as soon as they arrive.
     streamSpeakerRef.current?.stop()
+    let latestPartialText = ''
     const streamSpeaker = createStreamingSpeaker({
       clean: cleanSpeechText,
       isMuted: () => mutedRef.current,
       language: voiceLanguage,
+      onSpeechStart: () => {
+        if (currentRequest !== requestId.current) return
+        setSpeaking(true)
+        setLiveReply(latestPartialText)
+      },
     })
     streamSpeakerRef.current = streamSpeaker
 
@@ -1029,19 +1035,13 @@ window.speechSynthesis?.cancel?.()
         pollDelay = partialText.trim() ? STREAMING_POLL_MS : TASK_POLL_MS
 
         if (partialText.trim()) {
-          // Voice-first/both mode: wait until the streaming speaker has accepted
-          // a complete speech chunk before revealing the live transcript. Text
-          // then appears alongside ongoing playback instead of leading the voice.
+          // Voice-first/both mode: reveal live text only after audio playback
+          // actually starts. The callback above then displays the current text.
+          latestPartialText = partialText
           streamSpeaker.update(partialText)
-          const voiceStarted = streamSpeaker.hasSpoken()
-          if (voiceStarted) {
-            setSpeaking(true)
-            setLiveReply(partialText)
-          } else if (mutedRef.current) {
+          if (mutedRef.current) {
             // Muted mode remains fully readable and never waits for audio.
             setLiveReply(partialText)
-          } else {
-            setLiveReply('')
           }
         } else if (statusPayload.status === 'running') {
           // A tool round starts a fresh answer: never leave the old text on screen.
@@ -1147,8 +1147,12 @@ window.speechSynthesis?.cancel?.()
         } else {
           // Reads only what has not been heard yet, so a streamed answer is never
           // repeated and a short reply is still read once.
+          latestPartialText = data.reply
           setSpeaking(true)
           await streamSpeaker.finish(data.reply)
+          // Keep the final transcript available even if the device has no
+          // usable audio output and therefore never emits a speech-start event.
+          setLiveReply(data.reply)
         }
       } catch (error) {
         if (!(error instanceof Error && error.name === 'AbortError')) {
