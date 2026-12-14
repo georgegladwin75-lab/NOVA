@@ -1,5 +1,8 @@
 # Testing NOVA's Android Local Model Runtime
 
+**Retired:** This guide describes the legacy Android GGUF/llama.cpp feature. On-device inference is not part of the current NOVA product direction; the current APK workflow does not build that runtime and the app no longer exposes its model controls. Do not use this guide for current releases.
+
+
 This guide applies only to a debug APK built from a commit whose Android CI completed successfully after the llama.cpp JNI integration.
 
 ## Before testing
