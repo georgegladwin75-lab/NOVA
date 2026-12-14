@@ -391,13 +391,26 @@ app.get('/api/status', (req, res) => {
 app.get('/api/model/status', async (req, res) => {
   const provider = (process.env.NOVA_CHAT_PROVIDER || 'groq').trim().toLowerCase();
   if (provider !== 'ollama') {
+    const configured = provider === 'groq'
+      ? Boolean(process.env.GROQ_API_KEY)
+      : provider === 'gemini'
+        ? Boolean(process.env.GEMINI_API_KEY)
+        : provider === 'openrouter'
+          ? Boolean(process.env.OPENROUTER_API_KEY)
+          : provider === 'cloudflare'
+            ? process.env.NOVA_ENABLE_CLOUDFLARE === 'true' &&
+              Boolean(process.env.CLOUDFLARE_API_TOKEN) &&
+              Boolean(process.env.CLOUDFLARE_ACCOUNT_ID)
+            : false;
     return res.json({
       provider,
       local: false,
-      configured: true,
+      configured,
       runtimeVerified: false,
       capabilities: { toolCalling: 'unknown', vision: 'unknown', contextLength: 'unknown' },
-      message: 'Local inference is not selected.'
+      message: configured
+        ? 'Provider credentials are configured; runtime capabilities have not yet been verified.'
+        : 'Provider credentials are not configured.'
     });
   }
 
