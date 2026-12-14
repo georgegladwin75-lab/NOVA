@@ -211,8 +211,6 @@ export async function handleLocalRequest(
   options: RequestInit
 ): Promise<Response | null> {
   await initializeDeviceKeys()
-  const method = (options.method || 'GET').toUpperCase()
-
   let body: Record<string, unknown> = {}
   if (typeof options.body === 'string') {
     try {
