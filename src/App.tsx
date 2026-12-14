@@ -1029,9 +1029,20 @@ window.speechSynthesis?.cancel?.()
         pollDelay = partialText.trim() ? STREAMING_POLL_MS : TASK_POLL_MS
 
         if (partialText.trim()) {
-          setLiveReply(partialText)
+          // Voice-first/both mode: wait until the streaming speaker has accepted
+          // a complete speech chunk before revealing the live transcript. Text
+          // then appears alongside ongoing playback instead of leading the voice.
           streamSpeaker.update(partialText)
-          if (streamSpeaker.hasSpoken()) setSpeaking(true)
+          const voiceStarted = streamSpeaker.hasSpoken()
+          if (voiceStarted) {
+            setSpeaking(true)
+            setLiveReply(partialText)
+          } else if (mutedRef.current) {
+            // Muted mode remains fully readable and never waits for audio.
+            setLiveReply(partialText)
+          } else {
+            setLiveReply('')
+          }
         } else if (statusPayload.status === 'running') {
           // A tool round starts a fresh answer: never leave the old text on screen.
           // A finished task also has no partial, but keeping the stream intact
