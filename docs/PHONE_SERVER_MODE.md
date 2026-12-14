@@ -1,5 +1,8 @@
 # NOVA Phone Server Mode
 
+**Status update (2026-12-14):** This document's local-model inference target is retired. The active direction is a provider-neutral agent hosted by an authenticated NOVA server; the Android app is a client. Do not treat the GGUF/native-inference steps below as current or supported.
+
+
 ## Goal
 
 Use the Realme GT 6 (16 GB RAM / 512 GB storage) as NOVA's self-hosted inference server. The Android app remains the user interface. The phone runs the model locally and serves authenticated requests to NOVA. The same phone can use the app and host the inference service; other devices may connect only through a private, authenticated network path.
