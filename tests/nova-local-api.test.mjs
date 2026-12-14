@@ -9,7 +9,7 @@ function makeDeps({ fish = '', tavily = '', voice = '', reply } = {}) {
       calls.push({ url, init })
       return reply(url, init)
     },
-    keys: { fish, tavily, voice, groq: '' },
+    keys: { fish, tavily, voice },
     now: () => 1000,
   }
 }
@@ -97,6 +97,13 @@ const audioReply = async () =>
 {
   const reply = await localRoute('/api/search', { query: 'nova ai' }, makeDeps({}))
   assert.equal(reply.status, 503)
+}
+
+// Agent orchestration and consequential approvals must always use the authenticated server.
+{
+  assert.equal(await localRoute('/api/agent', { messages: [{ role: 'user', content: 'hello' }] }, makeDeps({})), null)
+  assert.equal(await localRoute('/api/approve', { id: 'draft', approvalToken: 'token' }, makeDeps({})), null)
+  assert.equal(await localRoute('/api/phone-action/authorize', { id: 'action', kind: 'alarm' }, makeDeps({})), null)
 }
 
 // Routes the app does not own fall through to the server.
