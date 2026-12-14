@@ -66,7 +66,7 @@ function buildNOVAAvailableToolsContext(tools = []) {
   const entries = (Array.isArray(tools) ? tools : [])
     .map(item => item?.function)
     .filter(item => typeof item?.name === 'string')
-    .map(item => `- ${item.name}: ${String(item.description || 'No description supplied.').replace(/\\s+/g, ' ').trim()}`);
+    .map(item => `- ${item.name}: ${String(item.description || 'No description supplied.').replace(/\s+/g, ' ').trim()}`);
   return [
     'CURRENT TURN TOOL AVAILABILITY (authoritative):',
     'Only the tools listed below are callable in this turn. Do not infer additional integrations from general knowledge, the UI, past turns, or roadmap documents.',
