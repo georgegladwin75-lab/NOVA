@@ -65,7 +65,7 @@ export async function apiFetch(
     const local = await handleLocalRequest(endpoint, options)
     if (local) return local
     throw new Error(
-      'NOVA online services are not configured. Add your deployed NOVA server URL in Settings, or switch to Local mode for on-phone AI.'
+      'NOVA server is not configured. Add your authenticated NOVA server URL in Settings to use the agent and its tools.'
     )
   }
 
