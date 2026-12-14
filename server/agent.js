@@ -62,8 +62,22 @@ export function validMessages(messages) {
     });
 }
 
-const AGENT_RULES = () => `AGENT MODE (this overrides anything above about not having web access):
-Today is ${nowString()}. You can use tools and you decide when to use them.
+function buildNOVAAvailableToolsContext(tools = []) {
+  const entries = (Array.isArray(tools) ? tools : [])
+    .map(item => item?.function)
+    .filter(item => typeof item?.name === 'string')
+    .map(item => `- ${item.name}: ${String(item.description || 'No description supplied.').replace(/\\s+/g, ' ').trim()}`);
+  return [
+    'CURRENT TURN TOOL AVAILABILITY (authoritative):',
+    'Only the tools listed below are callable in this turn. Do not infer additional integrations from general knowledge, the UI, past turns, or roadmap documents.',
+    ...(entries.length ? entries : ['No tools are currently available.']),
+    'A tool description explains intended behavior, not guaranteed success. Check every tool result before reporting completion.',
+    'Conditional account tools appear only when their connection is available. Missing tools must be described as unavailable or requiring setup.'
+  ].join('\\n');
+}
+
+const AGENT_RULES = () => `AGENT MODE:
+Today is ${nowString()}. Use only the tools supplied in the current turn; their runtime list is authoritative.
 - Current events, prices, news, or any fact you are unsure of: call web_search, then fetch_url to read webpages.
 - Research page targets: when the user requests N pages to be read, aim for N UNIQUE successful fetch_url results during the current task. Search results and snippets never count as pages read.
 - If fetch_url fails, record the failure and try another relevant candidate.
@@ -611,9 +625,10 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
       id: 'primary-goal', description: latestUserText
     });
   }
+  const tools = await getTools();
   const cognitiveFrame = buildNOVACognitiveFrame(cognitiveWorkspace);
   const baseWork = [
-    { role: 'system', content: getNOVAIdentityPrompt() + '\n\n' + cognitiveFrame + '\n\n' + basePrompt + '\n\n' + 'NOVA INTELLIGENCE PROFILE: ' + intelligence.profile + '. ' + intelligence.description + '. Use only capabilities actually available from the selected model and tools.\n\n' + AGENT_RULES() + '\n\n' + reviewedKnowledgeContext },
+    { role: 'system', content: getNOVAIdentityPrompt() + '\n\n' + buildNOVAAvailableToolsContext(tools) + '\n\n' + cognitiveFrame + '\n\n' + basePrompt + '\n\n' + 'NOVA INTELLIGENCE PROFILE: ' + intelligence.profile + '. ' + intelligence.description + '. Use only capabilities actually available from the selected model and tools.\n\n' + AGENT_RULES() + '\n\n' + reviewedKnowledgeContext },
     ...messages
   ];
 
@@ -624,7 +639,6 @@ export async function runAgent({ messages, memories = [], basePrompt, onProgress
     progress: [], lastExchange: [], toolLedger: []
   };
 
-  const tools = await getTools();
   const registeredToolNames = tools.map(tool => tool?.function?.name).filter(Boolean);
   const executionPlans = [];
   let final = null, used = model, currentModel = model;
