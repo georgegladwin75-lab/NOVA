@@ -1,5 +1,8 @@
 # NOVA Android on-device AI
 
+**Status update (2026-12-14):** This document is historical. On-device llama.cpp inference, GGUF downloads and This Phone chat mode are retired from the active NOVA scope. The Android workflow no longer builds the native runtime, and the app no longer exposes Phone mode or model download controls. Do not follow the steps below for the current product.
+
+
 Status: **llama.cpp, the JNI bridge, the Capacitor inference plugin, the private GGUF model store, and Local / Server chat routing are implemented in the feature branch.** The CI debug APK was built successfully in [Android workflow run 47511786697](https://github.com/georgegladwin75-lab/NOVA/actions/runs/47511786697). The GitHub Actions workflows have since been removed, so the same native build now runs locally: `tools/build-llama-android.sh` stages the pinned arm64-v8a llama.cpp libraries, headers and licence before `npx cap sync android`.
 
 ## Current implementation
