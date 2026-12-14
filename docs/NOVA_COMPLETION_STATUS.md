@@ -21,7 +21,7 @@ NOVA Node server
         +-- approval tokens, audit history and recovery
 ```
 
-- The server-side agent is the single agent execution path.
+- The server-side agent is the single agent execution path; the legacy direct `/api/chat` endpoint now returns HTTP 410 and directs clients to `/api/agent`.
 - Device-local API helpers are limited to Fish Audio speech and optional Tavily search. They do not run a second agent.
 - Default provider order: `groq,gemini,openrouter`. Cloudflare remains opt-in. Providers require their own credentials and may enforce free-tier quotas or charges.
 - Ollama remains legacy/explicit-only and is not selected by default.
