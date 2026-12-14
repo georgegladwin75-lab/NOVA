@@ -7,6 +7,13 @@ import {
 
 assert.equal(NOVA_INTELLIGENCE_VERSION, '0.2.0');
 
+const defaultRoute = selectNOVAIntelligenceProfile({
+  messages: [{ role: 'user', content: 'Hello' }],
+  env: {}
+});
+assert.equal(defaultRoute.preferredModel, 'groq:openai/gpt-oss-120b');
+assert.equal(defaultRoute.registrySelected, false);
+
 const env = { NOVA_LOCAL_MODEL: 'qwen2.5:7b-instruct', NOVA_DEFAULT_PROVIDER: 'ollama' };
 assert.equal(selectNOVAIntelligenceProfile({ messages: [{ role: 'user', content: 'Hello' }], env }).profile, 'general');
 assert.equal(selectNOVAIntelligenceProfile({ messages: [{ role: 'user', content: 'Help me debug this TypeScript build error' }], env }).profile, 'coding');
@@ -35,6 +42,14 @@ const registryModels = [
     capabilities: { toolCalling: false, structuredJson: true, vision: false }
   }
 ];
+const cloudDefaultWithLegacyRegistry = selectNOVAIntelligenceProfile({
+  messages: [{ role: 'user', content: 'Research this and verify sources' }],
+  env: {},
+  registryModels
+});
+assert.equal(cloudDefaultWithLegacyRegistry.preferredModel, 'groq:openai/gpt-oss-120b');
+assert.equal(cloudDefaultWithLegacyRegistry.registrySelected, false);
+
 const researchRoute = selectNOVAIntelligenceProfile({
   messages: [{ role: 'user', content: 'Research this and verify sources' }],
   env,
