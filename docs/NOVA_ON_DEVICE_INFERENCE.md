@@ -1,6 +1,8 @@
-# NOVA On-Device Inference — Implementation Plan
+# NOVA On-Device Inference — Retired / Deferred
 
-Status: **the JNI/Capacitor bridge is implemented, and Android CI successfully compiled and packaged the native runtime into an arm64-v8a debug APK at commit `fe031dbdf0c14549c45db9899e870a4947745042`. Automated and security tests passed. Physical-device model loading and generation remain unverified.**
+Status: **Not part of the current NOVA product direction.** The user chose to stop Dhīr/offline model and native inference work. The Android JNI/Capacitor bridge, GGUF model store, and related native code may remain in the repository as legacy material, but they are not an active feature, are not built by the current Android workflow, and must not be presented as available or release-validated.
+
+NOVA's active direction is a provider-neutral, server-backed agent. The selected provider supplies reasoning; NOVA owns identity, orchestration, tool permissions, memory boundaries, and approval enforcement. This document is retained only as historical implementation context. Do not resume native inference without a new explicit product decision.
 
 ## Goal
 
