@@ -17,7 +17,7 @@ function getBestVoice(language: string) {
   )
 }
 
-export function speakText(text: string): Promise<void> {
+export function speakText(text: string, onStarted?: () => void): Promise<void> {
   return new Promise(resolve => {
     try {
       if (
@@ -43,6 +43,7 @@ export function speakText(text: string): Promise<void> {
       speech.rate = 0.92
       speech.pitch = 1.08
 
+      speech.onstart = () => onStarted?.()
       speech.onend = () => resolve()
       speech.onerror = () => resolve()
 
