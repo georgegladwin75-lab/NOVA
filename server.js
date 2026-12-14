@@ -28,6 +28,7 @@ import {
   approveDraft,
   cancelDraft,
   FILES_DIR,
+  providerConfig,
 } from './server/agent.js'
 import { probeNOVAOllamaRuntime } from './server/nova-runtime.js'
 import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
@@ -834,40 +835,34 @@ app.post('/api/memory/extract', async (req, res) => {
       return res.status(400).json({ actions: [] })
     }
 
-    const memoryProvider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase()
-    if (memoryProvider === 'groq' && !process.env.GROQ_API_KEY) {
-      return res.status(503).json({ actions: [] })
+    const memoryProvider = (process.env.NOVA_CHAT_PROVIDER || 'groq').trim().toLowerCase()
+    const memoryConfig = providerConfig(memoryProvider, false)
+    if (!memoryConfig) {
+      return res.status(503).json({ actions: [], error: 'memory_provider_unavailable' })
     }
-    const memoryUrl = memoryProvider === 'groq'
-      ? 'https://api.groq.com/openai/v1/chat/completions'
-      : (process.env.NOVA_LOCAL_MODEL_URL || 'http://127.0.0.1:11434/v1/chat/completions')
 
-    if (!canProcessMemoryExtraction({ provider: memoryProvider, endpoint: memoryUrl, cloudConsent })) {
-      const unavailable = !['ollama', 'groq'].includes(memoryProvider)
-      return res.status(unavailable ? 503 : 403).json({
-        actions: [], error: unavailable ? 'memory_provider_unavailable' : 'cloud_consent_required'
-      })
+    if (!canProcessMemoryExtraction({
+      provider: memoryProvider,
+      endpoint: memoryConfig.url,
+      cloudConsent
+    })) {
+      return res.status(403).json({ actions: [], error: 'cloud_consent_required' })
     }
 
     const safeMessages = messages.filter(message => !containsSensitiveMemoryData(message))
     const safeExisting = existingMemories.filter(m =>
       m.content.trim() && !containsSensitiveMemoryData(m.content)
     )
-    const memoryApiKey = memoryProvider === 'groq'
-      ? process.env.GROQ_API_KEY
-      : process.env.NOVA_LOCAL_MODEL_KEY
-    const memoryHeaders = { 'Content-Type': 'application/json' }
-    if (memoryApiKey) memoryHeaders.Authorization = 'Bearer ' + memoryApiKey
-
     const response = await fetch(
-      memoryUrl,
+      memoryConfig.url,
       {
         method: 'POST',
-        headers: memoryHeaders,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(memoryConfig.key ? { Authorization: 'Bearer ' + memoryConfig.key } : {})
+        },
         body: JSON.stringify({
-          model: memoryProvider === 'groq'
-            ? (process.env.GROQ_MODEL || 'openai/gpt-oss-120b')
-            : (process.env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct'),
+          model: memoryConfig.model,
           messages: [
             {
               role: 'system',
