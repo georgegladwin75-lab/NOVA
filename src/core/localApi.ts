@@ -5,10 +5,9 @@ import { logTtsTiming } from '../services/ttsTiming.ts'
  * Small device-local helpers for Fish Audio speech and optional Tavily search.
  * Agent orchestration and approval routes belong to the authenticated NOVA server.
  *
- * The providers NOVA talks to (Fish Audio, Tavily) send
- * `access-control-allow-origin: *`, so the WebView can call them directly with
- * a key the user typed on this phone. Anything this module does not answer
- * falls through to the configured NOVA server, which keeps the port gradual.
+ * These helpers are used only when no server URL is configured. Agent,
+ * approval, memory and integration endpoints intentionally have no local
+ * fallback and require the authenticated NOVA server.
  */
 export type LocalReply = {
   status: number
