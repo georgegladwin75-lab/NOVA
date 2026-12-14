@@ -17,7 +17,7 @@ docker build -t nova-server .
 docker run -d --restart unless-stopped -p 3001:3001 -v nova-data:/data --env-file .env nova-server
 ```
 Put HTTPS in front (Caddy or the host's built-in https). The `nova-data` volume keeps files and Google sign-in.
-Hosts with persistent disks (Fly.io volumes, a VPS, Render paid disks) work. Hosts that erase the disk on restart will
+A VPS with persistent storage also works. Hosts that erase the disk on restart will
 lose generated files and the Google connection. Check each host's current pricing and free-tier terms.
 
 ## AI provider configuration
