@@ -444,7 +444,7 @@ app.get('/api/model/registry', (req, res) => {
 
 // Authenticated, bounded Ollama benchmark. Outputs are aggregated; prompts and replies are not persisted.
 app.post('/api/model/benchmark', async (req, res) => {
-  const provider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase();
+  const provider = (process.env.NOVA_CHAT_PROVIDER || 'groq').trim().toLowerCase();
   if (provider !== 'ollama') {
     return res.status(409).json({ error: 'Benchmark currently supports the configured Ollama runtime only.' });
   }
@@ -490,7 +490,7 @@ app.post('/api/model/benchmark', async (req, res) => {
 
 // Explicit, authenticated model evaluation. The probe tool is a local stub and is never executed.
 app.post('/api/model/evaluate', async (req, res) => {
-  const provider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase();
+  const provider = (process.env.NOVA_CHAT_PROVIDER || 'groq').trim().toLowerCase();
   if (provider !== 'ollama') {
     return res.status(409).json({ error: 'Capability evaluation currently supports the configured Ollama runtime only.' });
   }
