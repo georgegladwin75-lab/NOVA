@@ -2,7 +2,7 @@
 
 **Status: implementation inventory and roadmap.** A listed capability is not a claim of universal availability, provider connection, or completed device testing. The active tool schemas and runtime dispatcher are authoritative.
 
-## Currently exposed in the Android in-app agent
+## Currently exposed through the Android client and authenticated server agent
 
 | Family | Implemented tools / behavior | Runtime limits |
 |---|---|---|
@@ -22,7 +22,7 @@
 
 ## Server-side capabilities are separate
 
-The server agent has a separate dispatcher and provider/account adapters. A server-side tool is not automatically available to the offline Android agent. The app must show setup/availability state instead of implying all capabilities are active everywhere.
+The Android client sends agent tasks to the authenticated NOVA server. The server-side dispatcher and provider/account adapters are the single agent execution path. Device-local helpers are limited to speech and optional search; they do not run a second agent or authorize consequential actions. A capability still depends on its provider credentials, permissions, platform and runtime availability.
 
 ## Integration families to complete
 
@@ -39,7 +39,7 @@ The server agent has a separate dispatcher and provider/account adapters. A serv
 
 ## Required shared tool architecture
 
-- One provider-neutral tool contract and policy layer for online and local models.
+- One provider-neutral tool contract and policy layer for the server-side agent.
 - Runtime discovery; models receive only tools actually available in the current session.
 - Strict schemas, argument bounds, timeouts, cancellation, concurrency/rate limits and output validation.
 - Per-tool manifest: platform, network, data access, risk tier, permissions, setup requirements and approval policy.
@@ -52,4 +52,4 @@ The server agent has a separate dispatcher and provider/account adapters. A serv
 
 ## Release acceptance
 
-A capability is complete only when its implementation, permission flow, failure behavior, audit trail and tests are present. Run full unit/security suites, dependency audits, TypeScript build, native Android build, APK verification/signature checks and physical-device tests. Record provider credentials and hardware-dependent checks as blockers rather than simulating them.
+A capability is complete only when its implementation, permission flow, failure behavior, audit trail and tests are present. Run full unit/security suites, dependency audits, TypeScript build, Android client build, APK verification/signature checks and physical-device tests. On-device llama.cpp inference is retired and is not a release gate. Record provider credentials and hardware-dependent checks as blockers rather than simulating them.
