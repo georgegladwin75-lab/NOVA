@@ -1,5 +1,8 @@
 # NOVA Model Registry
 
+**Scope note (2026-12-14):** This registry currently stores legacy Ollama evaluation records only. Ollama is no longer a default provider and registry records must not silently select it. The current default provider order is Groq, Gemini, then OpenRouter.
+
+
 Version: 0.2.0
 
 The registry stores only explicitly evaluated Ollama model identifiers,
