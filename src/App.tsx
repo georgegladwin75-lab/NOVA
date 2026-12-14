@@ -158,7 +158,6 @@ export default function App() {
   const replyFadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [input, setInput] = useState('')
   // Current product direction is server-backed agent mode only; legacy local inference is retired.
-  const automaticOfflineFallback = useRef(false)
   const [chatMode, setChatMode] = useState<'server' | 'local'>('server')
   const [busy, setBusy] = useState(false)
   const [agentProgress, setAgentProgress] = useState('')
@@ -1707,7 +1706,7 @@ window.speechSynthesis?.cancel?.()
             <button
               type="button"
               className={chatMode === 'server' ? 'on' : ''}
-              onClick={() => { automaticOfflineFallback.current = false; hasSavedChatMode.current = true; setChatMode('server') }}
+              onClick={() => setChatMode('server')}
               disabled={busy}
             >
               Online
