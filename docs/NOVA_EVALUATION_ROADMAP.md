@@ -1,5 +1,7 @@
 # NOVA evaluation roadmap
 
+**Provider-direction update (2026-12-14):** The Ollama-specific evaluation endpoint and registry are legacy scaffolding. Ollama is no longer the default reasoning provider; the active default order is Groq, Gemini, then OpenRouter. Real-provider capability suites and real-model runs remain pending. Do not treat legacy Ollama probe results as evidence for cloud-provider capabilities.
+
 ## Stage 1: Runtime smoke benchmark (implemented)
 
 Measures repeated request success, median/p95 latency, and exact output repeatability for a fixed synthetic prompt. These are operational metrics, not intelligence scores.
