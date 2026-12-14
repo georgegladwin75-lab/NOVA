@@ -389,7 +389,7 @@ app.get('/api/status', (req, res) => {
 
 // Authenticated runtime discovery; capability claims remain unknown until separately tested.
 app.get('/api/model/status', async (req, res) => {
-  const provider = (process.env.NOVA_CHAT_PROVIDER || 'ollama').trim().toLowerCase();
+  const provider = (process.env.NOVA_CHAT_PROVIDER || 'groq').trim().toLowerCase();
   if (provider !== 'ollama') {
     return res.json({
       provider,
@@ -1291,7 +1291,7 @@ app.post('/api/agent', async (req, res) => {
       return res.status(400).json({ error: 'Invalid messages' });
     }
 
-    const configuredProviders = (process.env.NOVA_PROVIDER_ORDER || 'ollama')
+    const configuredProviders = (process.env.NOVA_PROVIDER_ORDER || 'groq,gemini,openrouter')
       .split(',').map(provider => provider.trim().toLowerCase()).filter(Boolean);
     const providerAvailable = Boolean(
       configuredProviders.includes('ollama') ||
