@@ -9,7 +9,6 @@ This checklist separates automated repository checks from evidence that requires
 - [ ] Complete NOVA unit suite passes.
 - [ ] Security unit suite passes.
 - [ ] Web application TypeScript/Vite production build passes.
-- [ ] Android arm64-v8a native llama.cpp libraries compile from the pinned upstream revision.
 - [ ] Release APK is signed with the project's permanent release key.
 - [ ] `apksigner verify --verbose --print-certs` succeeds.
 - [ ] `zipalign -c -v 4` succeeds.
@@ -48,7 +47,7 @@ export NOVA_KEY_PASSWORD='...'
 tools/release-android.sh --backend-url https://nova.example.com
 ```
 
-The script validates the backend origin, requires `/api/status` to report `online: true`, runs the dependency audits and test suites, builds the pinned arm64-v8a llama.cpp runtime with `tools/build-llama-android.sh`, and then compiles, signs and verifies the release APK.
+The script validates the backend origin, requires `/api/status` to report `online: true`, runs the dependency audits and test suites, and then compiles, signs and verifies the release APK. On-device llama.cpp inference is not part of the current product direction and is not a release gate.
 
 Keep the original `.jks` and passwords securely backed up. Losing the signing key can prevent future updates from being installed over the existing app. Never commit the keystore, base64 file, passwords, signing properties, or private keys. Do not paste them into chat, issues, build logs, or source files. The release script intentionally fails if signing material is absent.
 
@@ -61,7 +60,7 @@ The backend must be deployed and reachable over HTTPS before release. Configure 
 - `src/services/privacyVault.ts` remains a separate passphrase-derived AES-GCM vault and is not part of this native storage path.
 - Do not mark the release-ready checkbox until native secret-storage migration is verified on a physical device, authorization tests pass, dependency audits pass, the signed APK is verified, backend deployment checks pass, and physical-device acceptance is complete.
 
-## Physical-device acceptance — Realme GT 6
+## Physical-device acceptance — Android device
 
 Run these tests on the intended phone using the signed release APK. Record Android version, app version, model identifier, test date, and observed results. Do not include personal chat content, tokens, or private model prompts in issue reports.
 
@@ -69,13 +68,6 @@ Run these tests on the intended phone using the signed release APK. Record Andro
 - [ ] App launches, navigates, and survives background/foreground transitions.
 - [ ] Backend URL configuration persists and invalid URLs are rejected.
 - [ ] Server mode connects to the intended HTTPS NOVA backend; authentication failures are handled safely.
-- [ ] Local model download resumes after interruption and rejects insufficient storage.
-- [ ] Model integrity metadata is displayed accurately; a locally computed SHA-256 fingerprint is not represented as publisher authenticity.
-- [ ] Local inference loads, generates, cancels, unloads, and recovers from malformed or unsupported models.
-- [ ] Airplane mode confirms local inference remains local and there is no silent server fallback.
-- [ ] Local inference does not unexpectedly invoke network tools or external actions.
-- [ ] Long-running inference is tested while monitoring device temperature, battery drain, memory pressure, and responsiveness.
-- [ ] Thermal throttling, low-memory conditions, app process death, and device restart do not corrupt model files or user data.
 - [ ] Permission prompts are contextual; denied permissions do not crash the app.
 - [ ] Human approval is required for consequential actions; cancellation and uncertain outcomes do not trigger automatic retries.
 - [ ] Logs, crash reports, and analytics do not expose prompts, personal memories, credentials, or message contents.
