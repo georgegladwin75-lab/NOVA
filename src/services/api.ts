@@ -53,11 +53,15 @@ export async function apiFetch(
     ? path
     : `/${path}`
 
-  // With no NOVA server configured, this device answers what the in-app core
-  // owns and the rest still goes to the network.
-  if (!getApiBaseUrl()) {
-    const local = await handleLocalRequest(endpoint, options)
-    if (local) return local
+  // The Android app owns its local API. Always give the in-app backend first
+  // refusal, even if an old external server URL remains saved in Settings.
+  // Only routes the app does not implement may fall through to that server.
+  const local = await handleLocalRequest(endpoint, options)
+  if (local) return local
+
+  const baseUrl = getApiBaseUrl()
+  if (!baseUrl) {
+    throw new Error('This NOVA feature is not available in the in-app backend yet. No external server is configured.')
   }
 
   const controller = new AbortController()
@@ -89,7 +93,7 @@ export async function apiFetch(
     const token = getApiToken()
     if (token) headers.set('x-nova-token', token)
 
-    return await fetch(`${getApiBaseUrl()}${endpoint}`, {
+    return await fetch(`${baseUrl}${endpoint}`, {
       ...options,
       headers,
       signal: controller.signal,
