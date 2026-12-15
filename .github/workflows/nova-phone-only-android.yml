@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - nova-completion-2026-12
+      - nova-embedded-backend-apk-2026-12
   workflow_dispatch:
 
 permissions:
@@ -41,7 +42,7 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
-          accept-android-sdk-licenses: 'yes'
+          accept-android-sdk-licenses: true
 
       - name: Install Android SDK, NDK and CMake
         run: |
@@ -91,9 +92,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="nova-phone-only-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
-            --repo "${GITHUB_REPOSITORY}" \
-            --target "${GITHUB_SHA}" \
-            --prerelease \
-            --title "NOVA Phone-only Debug Build ${GITHUB_RUN_NUMBER}" \
-            --notes "ARM64 debug APK built from nova-completion-2026-12. Includes the in-app agent. Runtime provider keys must be configured inside NOVA."
+          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \\
+            --repo "${GITHUB_REPOSITORY}" \\
+            --target "${GITHUB_SHA}" \\
+            --prerelease \\
+            --title "NOVA Phone-only Debug Build ${GITHUB_RUN_NUMBER}" \\
+            --notes "ARM64 debug APK built from ${GITHUB_REF_NAME}. Includes the in-app agent. Runtime provider keys must be configured inside NOVA."
