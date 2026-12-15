@@ -53,6 +53,9 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
+      - name: Install server tool dependencies required by tests
+        run: npm ci --prefix server
+
       - name: Run NOVA core and agent tests
         run: npm run test:nova
 
