@@ -7,7 +7,6 @@ import android.provider.AlarmClock;
 import android.provider.CalendarContract;
 import android.provider.MediaStore;
 import android.provider.Settings;
-import android.provider.DocumentsContract;
 
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;

@@ -220,6 +220,16 @@ const audioReply = async () =>
   assert.equal(notFound.status, 404);
 }
 
+// Source-level contracts for the model-to-Android phone-action bridge.
+{
+  const deviceActions = await fs.readFile(new URL('../src/services/deviceActions.ts', import.meta.url), 'utf8');
+  const nativeDevice = await fs.readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaDevicePlugin.java', import.meta.url), 'utf8');
+  const agent = await fs.readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8');
+  assert.match(deviceActions, /minutes:\s*num\(p\.minute \?\? p\.minutes\)/);
+  assert.match(nativeDevice, /Intent\.ACTION_OPEN_DOCUMENT/);
+  assert.match(agent, /open_app needs app .*files/);
+}
+
 console.log('NOVA in-app core tests passed.')
 
 

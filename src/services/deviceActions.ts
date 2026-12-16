@@ -67,7 +67,7 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
     await report('started'); started = true
     switch (action.kind) {
       case 'alarm':
-        await device.setAlarm({ hour: num(p.hour), minutes: num(p.minutes), message: text(p.message, 'NOVA') })
+        await device.setAlarm({ hour: num(p.hour), minutes: num(p.minute ?? p.minutes), message: text(p.message, 'NOVA') })
         const auditRecordedAlarm = await finish('completed')
         return { spoken: auditRecordedAlarm ? 'The alarm is set.' : 'The alarm is set, but action history could not be updated.', text: auditRecordedAlarm ? 'Alarm set.' : 'Alarm set; history update unavailable.' }
       case 'timer':

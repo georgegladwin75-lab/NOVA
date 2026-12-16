@@ -102,10 +102,10 @@ export function advancePhoneAction(input: {
   event.updatedAt = now;
   if (input.status === 'failed') {
     const reason = String(input.failureReason || 'The action could not be completed.')
-      .replace(/[\\u0000-\\u001f]/g, ' ')
-      .replace(/https?:\\/\\/\\S+/gi, '[link]')
-      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email]')
-      .replace(/\\+?\\d[\\d ()-]{6,}\\d/g, '[number]')
+      .replace(/[\u0000-\u001f]/g, ' ')
+      .replace(/https?:\/\/\S+/gi, '[link]')
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+      .replace(/\+?\d[\d ()-]{6,}\d/g, '[number]')
       .slice(0, 180);
     event.failureReason = reason || 'The action could not be completed.';
   } else {
