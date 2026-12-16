@@ -1,7 +1,6 @@
 import { createId } from './core/createId'
-import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl } from './services/api'
+import { apiFetch, getApiToken, setApiToken } from './services/api'
 import { getDeviceKey, setDeviceKey } from './core/deviceKeys'
-import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, downloadRecommendedOnDeviceModel, cancelOnDeviceModelDownload, addModelDownloadProgressListener, getNativeInferenceStatus, loadNativeModel, generateNativeResponse, cancelNativeGeneration, unloadNativeModel, type NovaStoredModel, type ModelDownloadProgress, type NativeInferenceStatus } from './services/onDeviceModels'
 import {
   type AgentAction,
   type AgentCard,
@@ -158,8 +157,6 @@ export default function App() {
   const replyHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const replyFadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [input, setInput] = useState('')
-  const hasSavedChatMode = useRef(Boolean(localStorage.getItem('nova-chat-mode')))
-  const [chatMode, setChatMode] = useState<'server' | 'local'>(() => localStorage.getItem('nova-chat-mode') === 'local' ? 'local' : 'server')
   const [busy, setBusy] = useState(false)
   const [agentProgress, setAgentProgress] = useState('')
   const [agentProgressSteps, setAgentProgressSteps] = useState<string[]>([])
@@ -208,8 +205,6 @@ export default function App() {
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
   const [tokenInput, setTokenInput] = useState<string>(getApiToken)
   const [tokenSaved, setTokenSaved] = useState(false)
-  const [apiBaseUrlInput, setApiBaseUrlInput] = useState<string>(getApiBaseUrl)
-  const [apiBaseUrlMessage, setApiBaseUrlMessage] = useState('')
   const [inAppKeys, setInAppKeys] = useState({
     groq: getDeviceKey('groq'),
     fish: getDeviceKey('fish'),
@@ -236,22 +231,6 @@ export default function App() {
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
-  const [localModelStatus, setLocalModelStatus] = useState<{
-    provider?: string; local?: boolean; reachable?: boolean; configuredModel?: string;
-    modelAvailable?: boolean | null; availableModels?: string[]; message?: string; error?: string;
-  } | null>(null)
-  const [onDeviceModelStatus, setOnDeviceModelStatus] = useState<{
-    storageAvailable: boolean; availableBytes: number; modelCount: number;
-    runtimeAvailable: boolean; runtime: string; message: string;
-  } | null>(null)
-  const [onDeviceModels, setOnDeviceModels] = useState<NovaStoredModel[]>([])
-  const [modelStoreMessage, setModelStoreMessage] = useState('')
-  const [modelStoreBusy, setModelStoreBusy] = useState(false)
-  const [nativeInferenceStatus, setNativeInferenceStatus] = useState<NativeInferenceStatus | null>(null)
-  const [localTestPrompt, setLocalTestPrompt] = useState('Explain what NOVA can do in one short paragraph.')
-  const [localTestOutput, setLocalTestOutput] = useState('')
-  const [localInferenceBusy, setLocalInferenceBusy] = useState(false)
-  const [modelDownloadProgress, setModelDownloadProgress] = useState<ModelDownloadProgress | null>(null)
   const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
   const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
     microphone: 'prompt',
@@ -409,7 +388,7 @@ export default function App() {
       return
     }
 
-    if (!appForeground || busy || listening || speaking || (chatMode === 'local' && nativeInferenceStatus?.modelLoaded)) {
+    if (!appForeground || busy || listening || speaking) {
       if (wakeRetryTimer.current) {
         clearTimeout(wakeRetryTimer.current)
         wakeRetryTimer.current = null
@@ -455,15 +434,11 @@ export default function App() {
         wakeRetryTimer.current = null
       }
     }
-  }, [appForeground, busy, listening, speaking, chatMode, nativeInferenceStatus?.modelLoaded])
+  }, [appForeground, busy, listening, speaking])
 
   useEffect(() => {
     localStorage.setItem('nova-voice-language', voiceLanguage)
   }, [voiceLanguage])
-
-  useEffect(() => {
-    localStorage.setItem('nova-chat-mode', chatMode)
-  }, [chatMode])
 
   useEffect(() => {
     let active = true
@@ -482,13 +457,6 @@ export default function App() {
       if (ok) setAppLocked(false)
     })
   }, [appLocked])
-
-  useEffect(() => {
-    // If the server is unavailable but a phone model is loaded, prefer usable offline chat.
-    if (backendStatus === 'offline' && nativeInferenceStatus?.modelLoaded && !hasSavedChatMode.current) {
-      setChatMode('local')
-    }
-  }, [backendStatus, nativeInferenceStatus?.modelLoaded])
 
   useEffect(() => {
     localStorage.setItem(
@@ -723,13 +691,6 @@ export default function App() {
     const currentRequest = ++requestId.current
     const controller = new AbortController()
     requestController.current = controller
-    // The Stop button aborts the request controller. In This Phone mode that
-    // must also reach the native llama.cpp generation loop; otherwise the UI
-    // stops waiting while the phone continues consuming CPU and battery.
-    const cancelLocalGeneration = () => {
-      if (chatMode === 'local') void cancelNativeGeneration().catch(() => {})
-    }
-    controller.signal.addEventListener('abort', cancelLocalGeneration, { once: true })
     stopFishAudio()
 window.speechSynthesis?.cancel?.()
 
@@ -789,39 +750,6 @@ window.speechSynthesis?.cancel?.()
     refreshActivity()
 
     try {
-      if (chatMode === 'local') {
-        if (imageToSend) throw new Error('Image chat is not enabled in Local mode yet. Switch to Server mode for image analysis.')
-        if (!nativeInferenceStatus?.modelLoaded) throw new Error('No phone model is loaded. Open Settings → Phone model library and load a model first.')
-        setAgentProgress('Generating on this phone · no server connection')
-        const context = nextMessages.slice(-6).map(message => `${message.role}: ${message.content.slice(0, 1000)}`).join('\n\n')
-        const prompt = [
-          'You are NOVA, an independent AI assistant running locally on this phone.',
-          'Be honest about uncertainty. You have no web access, external tools, or current information in Local mode.',
-          'Do not claim to have searched, accessed device data, or performed actions. Ask the user to switch to Server mode when online tools are needed.',
-          '', context, '', 'assistant:'
-        ].join('\n')
-        const reply = await generateNativeResponse(prompt, 160)
-        if (currentRequest !== requestId.current) return
-        const assistantMessage: Message = { id: createId(), role: 'assistant', content: reply || '(The local model returned an empty response.)' }
-        setMessages(current => [...current, assistantMessage].slice(-40))
-        showReply(assistantMessage)
-        setLastModel(`PHONE · ${nativeInferenceStatus.activeModelId || 'LOCAL MODEL'}`)
-        logActivity('NOVA replied locally', assistantMessage.content.slice(0, 100))
-        refreshActivity()
-        try {
-          if (!mutedRef.current) {
-            setSpeaking(true)
-            await speakText(cleanSpeechText(assistantMessage.content))
-          }
-        } catch { /* device TTS unavailable */ } finally {
-          if (currentRequest === requestId.current) {
-            setSpeaking(false)
-            scheduleReplyExpiry()
-          }
-        }
-        return
-      }
-
       let webResults: any[] = []
       let webSearchStatus = "not_requested"
 
@@ -1309,154 +1237,6 @@ window.speechSynthesis?.cancel?.()
     }
   }
 
-  async function refreshLocalModelStatus() {
-    try {
-      const response = await apiFetch('/api/model/status', { method: 'GET', cache: 'no-store' }, 7000)
-      const payload = await response.json().catch(() => ({}))
-      setLocalModelStatus(payload)
-    } catch {
-      setLocalModelStatus({ local: true, reachable: false, error: 'Could not check the local model. Confirm the server version and network connection.' })
-    }
-  }
-
-  async function refreshOnDeviceModels() {
-    try {
-      const [status, models] = await Promise.all([
-        getOnDeviceModelStatus(),
-        listOnDeviceModels(),
-      ])
-      const inference = await getNativeInferenceStatus()
-      setOnDeviceModelStatus(status)
-      setOnDeviceModels(models)
-      setNativeInferenceStatus(inference)
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not read on-device model storage.')
-    }
-  }
-
-  async function loadLocalModel(model: NovaStoredModel) {
-    setLocalInferenceBusy(true)
-    setLocalTestOutput('')
-    setModelStoreMessage(`Loading ${model.name} into phone memory. This may take a while.`)
-    try {
-      await loadNativeModel(model.id, 1024, 2)
-      const status = await getNativeInferenceStatus()
-      setNativeInferenceStatus(status)
-      setModelStoreMessage(`Loaded ${model.name} locally. Generation runs on this phone.`)
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not load the local model.')
-    } finally {
-      setLocalInferenceBusy(false)
-    }
-  }
-
-  async function runLocalModelTest() {
-    setLocalInferenceBusy(true)
-    setLocalTestOutput('')
-    try {
-      const output = await generateNativeResponse(localTestPrompt, 128)
-      setLocalTestOutput(output || '(The model returned an empty response.)')
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Local generation failed.')
-    } finally {
-      setLocalInferenceBusy(false)
-      const status = await getNativeInferenceStatus().catch(() => null)
-      if (status) setNativeInferenceStatus(status)
-    }
-  }
-
-  async function cancelLocalModelTest() {
-    try {
-      await cancelNativeGeneration()
-      setModelStoreMessage('Cancellation requested for local generation.')
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not cancel local generation.')
-    }
-  }
-
-  async function unloadLocalModel() {
-    setLocalInferenceBusy(true)
-    try {
-      await unloadNativeModel()
-      setNativeInferenceStatus(await getNativeInferenceStatus())
-      setModelStoreMessage('Local model unloaded from phone memory.')
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not unload local model.')
-    } finally {
-      setLocalInferenceBusy(false)
-    }
-  }
-
-  async function importOnDeviceModelFile() {
-    setModelStoreBusy(true)
-    setModelStoreMessage('')
-    try {
-      const result = await importOnDeviceModel()
-      if (result.cancelled) {
-        setModelStoreMessage('Import cancelled.')
-      } else if (result.model) {
-        setModelStoreMessage(`Imported ${result.model.name}. SHA-256: ${result.model.sha256 || 'not available'}`)
-      }
-      await refreshOnDeviceModels()
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Model import failed.')
-    } finally {
-      setModelStoreBusy(false)
-    }
-  }
-
-  async function downloadRecommendedModelFile() {
-    setModelStoreBusy(true)
-    setModelDownloadProgress({ downloadedBytes: 0, totalBytes: 0, percent: 0 })
-    setModelStoreMessage('Connecting to the official Qwen model repository...')
-    let progressListener: Awaited<ReturnType<typeof addModelDownloadProgressListener>> = null
-    try {
-      progressListener = await addModelDownloadProgressListener(progress => {
-        setModelDownloadProgress(progress)
-        const downloaded = (progress.downloadedBytes / (1024 ** 3)).toFixed(2)
-        const total = (progress.totalBytes / (1024 ** 3)).toFixed(2)
-        setModelStoreMessage(`Downloading Qwen model: ${downloaded} / ${total} GB`)
-      })
-      const result = await downloadRecommendedOnDeviceModel()
-      if (result.cancelled) {
-        setModelStoreMessage('Model download cancelled.')
-      } else if (result.model) {
-        setModelStoreMessage(`Downloaded ${result.model.name}. The pinned source SHA-256 matched. Publisher signature verification is not provided.`)
-      }
-      await refreshOnDeviceModels()
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Model download failed.')
-    } finally {
-      await progressListener?.remove()
-      setModelDownloadProgress(null)
-      setModelStoreBusy(false)
-    }
-  }
-
-  async function cancelRecommendedModelDownload() {
-    try {
-      await cancelOnDeviceModelDownload()
-      setModelStoreMessage('Cancelling model download...')
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not cancel the model download.')
-    }
-  }
-
-  async function removeOnDeviceModel(model: NovaStoredModel) {
-    if (!window.confirm(`Delete ${model.name} from this phone? This cannot be undone.`)) return
-    setModelStoreBusy(true)
-    setModelStoreMessage('')
-    try {
-      await deleteOnDeviceModel(model.id)
-      setModelStoreMessage('Model deleted from this phone.')
-      await refreshOnDeviceModels()
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not delete the model.')
-    } finally {
-      setModelStoreBusy(false)
-    }
-  }
-
   async function refreshGoogle() {
     try {
       const response = await apiFetch('/api/google/status')
@@ -1491,8 +1271,6 @@ window.speechSynthesis?.cancel?.()
   useEffect(() => {
     if (showSettings) {
       void refreshGoogle()
-      void refreshLocalModelStatus()
-      void refreshOnDeviceModels()
     }
   }, [showSettings])
 
@@ -1703,24 +1481,6 @@ window.speechSynthesis?.cancel?.()
         <div className="rx-header-main">
           <span className={`rx-brand ${backendStatus}`} aria-hidden="true" />
           <h1 className="rx-brand-name">NOVA</h1>
-          <div className="rx-mode-switch" role="group" aria-label="Chat mode">
-            <button
-              type="button"
-              className={chatMode === 'server' ? 'on' : ''}
-              onClick={() => { hasSavedChatMode.current = true; setChatMode('server') }}
-              disabled={busy}
-            >
-              Server
-            </button>
-            <button
-              type="button"
-              className={chatMode === 'local' ? 'on' : ''}
-              onClick={() => { hasSavedChatMode.current = true; setChatMode('local') }}
-              disabled={busy || !nativeInferenceStatus?.modelLoaded}
-            >
-              Phone
-            </button>
-          </div>
           <button
             type="button"
             className={`rx-icon ${showMenu ? 'on' : ''}`}
@@ -1731,9 +1491,7 @@ window.speechSynthesis?.cancel?.()
             <span /><span /><span />
           </button>
         </div>
-        <p className="rx-mode-note">
-          {chatMode === 'local' ? 'Local · stays on this phone' : 'Server · online tools · internet required'}
-        </p>
+        <p className="rx-mode-note">In-app assistant · online AI and tools · internet required</p>
       </header>
 
       {showMenu && (
@@ -1823,39 +1581,6 @@ window.speechSynthesis?.cancel?.()
           <div className="settings-heading">
             <div><h2>Settings</h2><p>Choose NOVA's intelligence engine.</p></div>
             <button className="panel-close" onClick={() => setShowSettings(false)}>×</button>
-          </div>
-          <div className="settings-token">
-            <label htmlFor="nova-server-url">NOVA server URL</label>
-            <input
-              id="nova-server-url"
-              type="url"
-              inputMode="url"
-              autoComplete="url"
-              placeholder="https://your-nova-server.example"
-              value={apiBaseUrlInput}
-              onChange={event => {
-                setApiBaseUrlInput(event.target.value)
-                setApiBaseUrlMessage('')
-              }}
-            />
-            <p>Set the reachable HTTPS address of your NOVA backend. Leave blank to use the build default. The server must be running and reachable from this phone.</p>
-            <button
-              type="button"
-              onClick={() => {
-                try {
-                  setApiBaseUrl(apiBaseUrlInput)
-                  setApiBaseUrlInput(getApiBaseUrl())
-                  setApiBaseUrlMessage('Server URL saved. Checking connection...')
-                  void refreshLocalModelStatus()
-                  void refreshGoogle()
-                } catch (error) {
-                  setApiBaseUrlMessage(error instanceof Error ? error.message : 'Invalid server URL.')
-                }
-              }}
-            >
-              Save server URL
-            </button>
-            {apiBaseUrlMessage && <p role="status">{apiBaseUrlMessage}</p>}
           </div>
           <div className="settings-token">
             <label>Biometric lock</label>
@@ -1979,121 +1704,6 @@ window.speechSynthesis?.cancel?.()
             <button type="button" onClick={() => void refreshGoogle()}>Refresh</button>
             {googleMessage && <p>{googleMessage}</p>}
           </div>
-          <div className="settings-mode">
-            <div className="mode-option mode-active">
-              <strong>Self-hosted · Local model</strong>
-              <span>No paid AI-provider API key. The inference server must be reachable by NOVA's backend.</span>
-              <p>
-                {localModelStatus === null
-                  ? 'Checking local model...'
-                  : !localModelStatus.local
-                    ? (localModelStatus.message || 'Local inference is not selected.')
-                    : !localModelStatus.reachable
-                      ? (localModelStatus.error || 'Local model endpoint is offline.')
-                      : localModelStatus.modelAvailable === false
-                        ? 'Endpoint connected, but the configured model was not found.'
-                        : localModelStatus.modelAvailable === null
-                          ? 'Endpoint connected. Model list is not available from this runtime.'
-                          : `Connected · ${localModelStatus.configuredModel || 'local model'}`}
-              </p>
-              <button type="button" onClick={() => void refreshLocalModelStatus()}>Check local model</button>
-            </div>
-          </div>
-          <div className="settings-mode">
-            <div className="mode-option">
-              <strong>Phone model library</strong>
-              <span>Download a recommended open model directly into NOVA's private phone storage. No manual file picker is needed.</span>
-              <p>
-                {onDeviceModelStatus === null
-                  ? 'Checking phone storage...'
-                  : onDeviceModelStatus.storageAvailable
-                    ? `${onDeviceModelStatus.modelCount} model(s) stored · ${(onDeviceModelStatus.availableBytes / (1024 ** 3)).toFixed(1)} GB free`
-                    : onDeviceModelStatus.message}
-              </p>
-              <p>
-                {nativeInferenceStatus?.runtimeAvailable
-                  ? nativeInferenceStatus.modelLoaded
-                    ? `llama.cpp ready · loaded model ${nativeInferenceStatus.activeModelId}`
-                    : `llama.cpp ready · conservative phone mode · 2 CPU threads · 1,024 context. Thermal status: ${nativeInferenceStatus.thermalStatusName || 'not reported'}.`
-                  : 'Native inference runtime is unavailable in this build. The model library can still store GGUF files.'}
-              </p>
-              <button type="button" onClick={() => void downloadRecommendedModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
-                {modelStoreBusy ? 'Working...' : 'Download recommended Qwen model'}
-              </button>
-              {modelDownloadProgress && (
-                <div className="settings-token">
-                  <label>Model download progress</label>
-                  <p>
-                    {modelDownloadProgress.totalBytes > 0
-                      ? modelDownloadProgress.percent.toFixed(1) + '% · ' +
-                        (modelDownloadProgress.downloadedBytes / (1024 ** 3)).toFixed(2) + ' / ' +
-                        (modelDownloadProgress.totalBytes / (1024 ** 3)).toFixed(2) + ' GB'
-                      : 'Preparing secure download...'}
-                  </p>
-                  {typeof modelDownloadProgress.bytesPerSecond === 'number' && (
-                    <p>
-                      {modelDownloadProgress.bytesPerSecond >= 1024 * 1024
-                        ? `${(modelDownloadProgress.bytesPerSecond / (1024 * 1024)).toFixed(2)} MB/s`
-                        : `${(modelDownloadProgress.bytesPerSecond / 1024).toFixed(0)} KB/s`}
-                      {typeof modelDownloadProgress.remainingSeconds === 'number' && modelDownloadProgress.remainingSeconds >= 0
-                        ? ' · about ' + Math.ceil(modelDownloadProgress.remainingSeconds / 60) + ' min remaining'
-                        : ''}
-                    </p>
-                  )}
-                  <button type="button" onClick={() => void cancelRecommendedModelDownload()}>Cancel download</button>
-                </div>
-              )}
-              <button type="button" onClick={() => void importOnDeviceModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
-                Import another GGUF file
-              </button>
-              <button type="button" onClick={() => void refreshOnDeviceModels()} disabled={modelStoreBusy}>Refresh models</button>
-              {onDeviceModels.map(model => (
-                <div className="settings-token" key={model.id}>
-                  <label>{model.name}</label>
-                  <p>{(model.sizeBytes / (1024 ** 3)).toFixed(2)} GB · Stored privately on this phone</p>
-                  {model.source && <p>Source: {model.source}</p>}
-                  {model.revision && <p>Immutable source revision: {model.revision}</p>}
-                  {model.license && <p>License: {model.license}</p>}
-                  {model.sha256 && <p>SHA-256: {model.sha256}</p>}
-                  <p>
-                    {model.sourceChecksumVerified
-                      ? 'Source checksum: verified against pinned Hugging Face metadata.'
-                      : 'Source checksum: not verified. This file has only a local SHA-256 fingerprint.'}
-                    {' '}
-                    {model.publisherSignatureVerified
-                      ? 'Publisher signature: verified.'
-                      : 'Publisher signature: not verified.'}
-                  </p>
-                  {nativeInferenceStatus?.runtimeAvailable && (
-                    <button type="button" onClick={() => void loadLocalModel(model)} disabled={modelStoreBusy || localInferenceBusy}>
-                      {nativeInferenceStatus.activeModelId === model.id ? 'Loaded for local inference' : 'Load for local inference'}
-                    </button>
-                  )}
-                  <button type="button" onClick={() => void removeOnDeviceModel(model)} disabled={modelStoreBusy || nativeInferenceStatus?.activeModelId === model.id}>Delete model</button>
-                </div>
-              ))}
-              {nativeInferenceStatus?.modelLoaded && (
-                <div className="settings-token">
-                  <label>Local model test · stays on this phone</label>
-                  <textarea
-                    value={localTestPrompt}
-                    onChange={event => setLocalTestPrompt(event.target.value)}
-                    rows={3}
-                    maxLength={24000}
-                    placeholder="Enter a prompt for the loaded local model"
-                  />
-                  <button type="button" onClick={() => void runLocalModelTest()} disabled={localInferenceBusy || !localTestPrompt.trim()}>
-                    {localInferenceBusy ? 'Generating...' : 'Generate locally'}
-                  </button>
-                  {localInferenceBusy && <button type="button" onClick={() => void cancelLocalModelTest()}>Cancel generation</button>}
-                  <button type="button" onClick={() => void unloadLocalModel()} disabled={localInferenceBusy}>Unload model from memory</button>
-                  {localTestOutput && <pre className="settings-token">{localTestOutput}</pre>}
-                </div>
-              )}
-              {modelStoreMessage && <p>{modelStoreMessage}</p>}
-            </div>
-          </div>
-
         </section>
       )}
 

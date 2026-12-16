@@ -28,8 +28,6 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NovaWakeWordPlugin.class);
         registerPlugin(NovaDevicePlugin.class);
-        registerPlugin(NovaModelStorePlugin.class);
-        registerPlugin(NovaInferencePlugin.class);
         registerPlugin(NovaPhoneServerPlugin.class);
         registerPlugin(NovaShellPlugin.class);
         registerPlugin(NovaSmsPlugin.class);

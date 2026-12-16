@@ -7,12 +7,6 @@ android {
         applicationId "com.nova.assistant"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        ndk { abiFilters 'arm64-v8a' }
-        externalNativeBuild {
-            cmake {
-                cppFlags '-std=c++17'
-            }
-        }
         versionCode((project.findProperty("VERSION_CODE") ?: "2").toString().toInteger())
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -50,12 +44,6 @@ android {
             }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-        }
-    }
-    externalNativeBuild {
-        cmake {
-            path file('src/main/cpp/CMakeLists.txt')
-            version '3.31.6'
         }
     }
 }
