@@ -73,9 +73,33 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/gradle/libs.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Build ARM64 Android debug APK
         working-directory: android
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+        shell: bash
+        run: |
+          # Maven Central occasionally rate-limits GitHub-hosted runners (HTTP 429).
+          # Retry the same deterministic build with backoff; do not mask real compile errors.
+          for attempt in 1 2 3 4; do
+            echo "Android build attempt ${attempt}/4"
+            if ./gradlew --no-daemon --stacktrace --max-workers=2 assembleDebug; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 4 ]; then
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "Android build failed after four attempts."
+          exit 1
 
       - name: Verify APK
         run: |
