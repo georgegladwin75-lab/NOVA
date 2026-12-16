@@ -1,6 +1,6 @@
 import { createId } from './core/createId'
 import { apiFetch } from './services/api'
-import { getDeviceKeys, setDeviceKeys } from './core/deviceKeys'
+import { getDeviceKeys, setDeviceKeys, clearDeviceKeys } from './core/deviceKeys'
 import {
   type AgentAction,
   type AgentCard,
@@ -15,7 +15,7 @@ import {
 import { runPhoneAction } from './services/deviceActions'
 import { issueLocalPhoneActionApproval } from './core/localPhoneActionApproval'
 import { scheduleReminder as scheduleNativeReminder, cancelReminder as cancelNativeReminder } from './services/schedulerService'
-import { isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
+import { isBiometricAvailable, isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
 import MessageExtras from './components/MessageExtras'
 import PhoneActionHistoryPanel from './components/PhoneActionHistoryPanel'
 import CameraPanel from './components/CameraPanel'
@@ -174,6 +174,7 @@ export default function App() {
   const [showMemory, setShowMemory] = useState(false)
   const [showReminders, setShowReminders] = useState(false)
   const [appLocked, setAppLocked] = useState(false)
+  const [securityReady, setSecurityReady] = useState(false)
   const [biometricEnabledState, setBiometricEnabledState] = useState(false)
   const [reminderText, setReminderText] = useState('')
   const [reminderTime, setReminderTime] = useState('')
@@ -445,6 +446,7 @@ export default function App() {
       if (active) {
         setBiometricEnabledState(enabled)
         if (enabled) setAppLocked(true)
+        setSecurityReady(true)
       }
     })
     return () => { active = false }
@@ -1450,18 +1452,27 @@ window.speechSynthesis?.cancel?.()
           </div>
           <div className="settings-token">
             <label>Biometric lock</label>
-            <p>Require fingerprint or device PIN to open NOVA.</p>
+            <p>Require strong biometrics or your Android device PIN to open NOVA. The lock is checked before the app interface is shown.</p>
             <button
               type="button"
               onClick={async () => {
-                const enabled = await isBiometricEnabled()
-                const next = !enabled
-                if (next) {
-                  const ok = await biometricAuthenticate('NOVA', 'Confirm to enable lock')
-                  if (!ok) return
+                try {
+                  const enabled = await isBiometricEnabled()
+                  const next = !enabled
+                  if (next) {
+                    if (!(await isBiometricAvailable())) {
+                      setInAppKeysMessage('Set up a fingerprint or secure screen lock in Android Settings first.')
+                      return
+                    }
+                    const ok = await biometricAuthenticate('NOVA', 'Confirm to enable lock')
+                    if (!ok) return
+                  }
+                  await setBiometricEnabled(next)
+                  setBiometricEnabledState(next)
+                  setInAppKeysMessage(next ? 'App lock enabled.' : 'App lock disabled.')
+                } catch {
+                  setInAppKeysMessage('Could not update the app lock setting.')
                 }
-                await setBiometricEnabled(next)
-                setBiometricEnabledState(next)
               }}
             >
               {biometricEnabledState ? 'Disable lock' : 'Enable lock'}
@@ -1469,7 +1480,7 @@ window.speechSynthesis?.cancel?.()
           </div>
           <div className="settings-token">
             <label>Provider keys (Groq, Fish Audio and Tavily)</label>
-            <p>These keys are currently stored in NOVA's app storage. Android Keystore protection is part of the next security phase. They are sent to the selected provider when you use its feature.</p>
+            <p>Keys are encrypted at rest with an Android Keystore-backed key. NOVA briefly uses them in memory when calling the provider you select.</p>
             <input
               type="password"
               autoComplete="off"
@@ -1522,6 +1533,23 @@ window.speechSynthesis?.cancel?.()
               }}
             >
               Save in-app keys
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!window.confirm('Delete all saved provider keys and voice ID from this device? You will need to enter them again to use those services.')) return
+                try {
+                  await clearDeviceKeys()
+                  setInAppKeys({ groq: '', fish: '', tavily: '', voice: '' })
+                  setInAppKeysMessage('All saved provider credentials were deleted from this device.')
+                  logActivity('Credentials deleted', 'All saved provider credentials removed from secure storage.')
+                  refreshActivity()
+                } catch {
+                  setInAppKeysMessage('Could not delete credentials from secure storage.')
+                }
+              }}
+            >
+              Delete all saved keys
             </button>
             {inAppKeysMessage && <p role="status">{inAppKeysMessage}</p>}
           </div>
@@ -1996,14 +2024,16 @@ window.speechSynthesis?.cancel?.()
           {busy ? '...' : 'Send'}
         </button>
       </form>
-      {appLocked && (
+      {(!securityReady || appLocked) && (
         <div className="rx-scrim" style={{ zIndex: 9999 }}>
           <section className="activity-panel" style={{ margin: 'auto', maxWidth: 320 }}>
-            <h3>NOVA is locked</h3>
-            <p>Use your fingerprint or device PIN to unlock.</p>
-            <button className="clear-chat" onClick={() => void biometricAuthenticate('NOVA', 'Unlock NOVA').then(ok => { if (ok) setAppLocked(false) })}>
-              Unlock
-            </button>
+            <h3>{securityReady ? 'NOVA is locked' : 'Checking security…'}</h3>
+            <p>{securityReady ? 'Use your fingerprint or device PIN to unlock.' : 'Please wait while NOVA checks the device lock setting.'}</p>
+            {securityReady && (
+              <button className="clear-chat" onClick={() => void biometricAuthenticate('NOVA', 'Unlock NOVA').then(ok => { if (ok) setAppLocked(false) })}>
+                Unlock
+              </button>
+            )}
           </section>
         </div>
       )}
