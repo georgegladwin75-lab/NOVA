@@ -1,4 +1,5 @@
-// On-device, privacy-preserving history for approved phone actions.\nimport { consumeLocalPhoneActionApproval } from './localPhoneActionApproval'
+// On-device, privacy-preserving history for approved phone actions.
+import { consumeLocalPhoneActionApproval } from './localPhoneActionApproval'
 // Session tokens are random and never included in the user-visible history.
 const KEY = 'nova-phone-action-history-v1';
 const MAX_EVENTS = 100;
@@ -53,13 +54,16 @@ function randomToken(): string {
 }
 
 export function authorizePhoneAction(input: {
-  id: string; kind: PhoneActionKind; summary?: string; approvalToken: string;
+  id: string; kind: PhoneActionKind; summary?: string; approvalToken: string; params: Record<string, unknown>;
 }, now = Date.now()): { authorized: true; sessionToken: string } | { authorized: false; error: string } {
-  if (!input.id || input.id.length > 120 || !input.approvalToken || input.approvalToken.length > 500) {
+  if (!input.id || input.id.length > 120 || !input.approvalToken || input.approvalToken.length > 128) {
     return { authorized: false, error: 'A valid user-approved action is required.' };
   }
   if (!['alarm', 'timer', 'calendar_event', 'open_app', 'call'].includes(input.kind)) {
     return { authorized: false, error: 'Unsupported phone action.' };
+  }
+  if (!consumeLocalPhoneActionApproval({ token: input.approvalToken, id: input.id, kind: input.kind, params: input.params }, now)) {
+    return { authorized: false, error: 'This phone-action approval is invalid, expired, changed, or already used.' };
   }
   const journal = readJournal();
   if (journal.events.some(event => event.id === input.id)) {

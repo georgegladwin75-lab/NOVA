@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { localRoute } from '../src/core/localApi.ts'\nimport { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
+import { localRoute } from '../src/core/localApi.ts'
+import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
 
 const calls = []
 
@@ -113,7 +114,7 @@ const audioReply = async () =>
 }
 
 
- // Local phone-action history is durable, session-bound, and fail-closed.
+// Local phone-action history requires an exact, one-time approval capability.
 {
   const values = new Map();
   globalThis.localStorage = {
@@ -122,13 +123,22 @@ const audioReply = async () =>
     removeItem: key => values.delete(key),
   };
   const deps = makeDeps({});
+  const params = { seconds: 90, message: 'Tea' };
   const denied = await localRoute('/api/phone-action/authorize', {
-    id: 'missing-approval', kind: 'alarm'
+    id: 'missing-approval', kind: 'alarm', params, approvalToken: 'arbitrary-string'
   }, deps);
-  assert.equal(denied.status, 403, 'actions without an approval token are rejected');
+  assert.equal(denied.status, 403, 'an arbitrary non-empty string is not an approval');
 
+  const wrongParamsToken = issueLocalPhoneActionApproval({ id: 'test-action-1', kind: 'timer', params });
+  const wrongParams = await localRoute('/api/phone-action/authorize', {
+    id: 'test-action-1', kind: 'timer', summary: 'Tea timer',
+    params: { seconds: 999, message: 'Tea' }, approvalToken: wrongParamsToken
+  }, deps);
+  assert.equal(wrongParams.status, 403, 'approval is bound to exact action parameters');
+
+  const approvalToken = issueLocalPhoneActionApproval({ id: 'test-action-1', kind: 'timer', params });
   const authorized = await localRoute('/api/phone-action/authorize', {
-    id: 'test-action-1', kind: 'timer', summary: 'Tea timer', approvalToken: 'approved-by-user'
+    id: 'test-action-1', kind: 'timer', summary: 'Tea timer', params, approvalToken
   }, deps);
   assert.equal(authorized.status, 200);
   const sessionToken = authorized.json.sessionToken;
@@ -144,7 +154,6 @@ const audioReply = async () =>
     sessionToken: 'not-a-real-session', status: 'started'
   }, deps);
   assert.equal(invalidSession.status, 403);
-
   const started = await localRoute('/api/phone-action/progress', { sessionToken, status: 'started' }, deps);
   assert.equal(started.status, 200);
   const completed = await localRoute('/api/phone-action/progress', { sessionToken, status: 'completed' }, deps);
@@ -154,10 +163,10 @@ const audioReply = async () =>
 
   const historyAfter = await localRoute('/api/phone-actions/history', {}, deps, 'GET');
   assert.equal(historyAfter.json.events[0].status, 'completed');
-  const duplicate = await localRoute('/api/phone-action/authorize', {
-    id: 'test-action-1', kind: 'timer', approvalToken: 'approved-again'
+  const replayApproval = await localRoute('/api/phone-action/authorize', {
+    id: 'test-action-1', kind: 'timer', params, approvalToken
   }, deps);
-  assert.equal(duplicate.status, 403, 'a completed action ID cannot be authorized twice');
+  assert.equal(replayApproval.status, 403, 'approval capabilities are one-time');
   globalThis.localStorage = undefined;
 }
 
