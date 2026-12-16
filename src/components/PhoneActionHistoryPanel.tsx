@@ -8,6 +8,7 @@ type Event = {
   status: 'approved' | 'started' | 'completed' | 'failed' | 'handoff_ready';
   createdAt: number;
   updatedAt: number;
+  failureReason?: string;
 };
 
 const statusLabel: Record<Event['status'], string> = {
@@ -51,6 +52,7 @@ export default function PhoneActionHistoryPanel() {
         <article className="activity-item" key={event.id}>
           <strong>{event.summary || event.kind}</strong>
           <p>{statusLabel[event.status] || event.status.replaceAll('_', ' ')}</p>
+          {event.status === 'failed' && event.failureReason && <p role="alert">Reason: {event.failureReason}</p>}
           <small>{new Date(event.createdAt).toLocaleString()} · {event.kind.replaceAll('_', ' ')}</small>
         </article>
       ))}

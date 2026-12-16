@@ -7,6 +7,7 @@ import android.provider.AlarmClock;
 import android.provider.CalendarContract;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.provider.DocumentsContract;
 
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -100,6 +101,13 @@ public class NovaDevicePlugin extends Plugin {
     @PluginMethod
     public void openApp(PluginCall call) {
         String key = call.getString("app", "");
+        if ("files".equals(key)) {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            launch(call, intent);
+            return;
+        }
         if ("camera".equals(key)) {
             launch(call, new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
             return;

@@ -197,7 +197,7 @@ const TOOLS = [
   ),
   fn(
     'propose_phone_action',
-    'Run an action on the user phone: alarm, timer, calendar_event, open_app or call. Set run_now=true when the user clearly asked for it; otherwise the app asks them to confirm. Use local time. alarm needs hour (0-23) and minute; timer needs seconds; calendar_event needs title and start (local ISO); open_app needs app (whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera, settings); call needs number.',
+    'Run an action on the user phone: alarm, timer, calendar_event, open_app or call. Set run_now=true when the user clearly asked for it; otherwise the app asks them to confirm. Use local time. alarm needs hour (0-23) and minute; timer needs seconds; calendar_event needs title and start (local ISO); open_app needs app (whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera, settings, files); call needs number.',
     {
       kind: S,
       hour: N,

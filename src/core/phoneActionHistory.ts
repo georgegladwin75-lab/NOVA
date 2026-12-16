@@ -23,6 +23,7 @@ export type PhoneActionEvent = {
   status: PhoneActionStatus;
   createdAt: number;
   updatedAt: number;
+  failureReason?: string;
 };
 
 type Session = { token: string; eventId: string };
@@ -84,7 +85,7 @@ export function authorizePhoneAction(input: {
 }
 
 export function advancePhoneAction(input: {
-  sessionToken: string; status: Exclude<PhoneActionStatus, 'approved'>;
+  sessionToken: string; status: Exclude<PhoneActionStatus, 'approved'>; failureReason?: string;
 }, now = Date.now()): { ok: true } | { ok: false; error: string } {
   const journal = readJournal();
   const session = journal.sessions.find(item => item.token === input.sessionToken);
@@ -99,6 +100,17 @@ export function advancePhoneAction(input: {
   if (!allowed) return { ok: false, error: 'Invalid phone-action status transition.' };
   event.status = input.status;
   event.updatedAt = now;
+  if (input.status === 'failed') {
+    const reason = String(input.failureReason || 'The action could not be completed.')
+      .replace(/[\\u0000-\\u001f]/g, ' ')
+      .replace(/https?:\\/\\/\\S+/gi, '[link]')
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email]')
+      .replace(/\\+?\\d[\\d ()-]{6,}\\d/g, '[number]')
+      .slice(0, 180);
+    event.failureReason = reason || 'The action could not be completed.';
+  } else {
+    delete event.failureReason;
+  }
   writeJournal(journal);
   return { ok: true };
 }

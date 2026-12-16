@@ -171,6 +171,26 @@ const audioReply = async () =>
   globalThis.localStorage = undefined;
 }
 
+// Failed actions retain a short, privacy-filtered reason so the user can diagnose failures.
+{
+  const values = new Map();
+  globalThis.localStorage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)), removeItem: key => values.delete(key) };
+  const deps = makeDeps({});
+  const params = { app: 'files' };
+  const approvalToken = issueLocalPhoneActionApproval({ id: 'failed-open-files', kind: 'open_app', params });
+  const auth = await localRoute('/api/phone-action/authorize', { id: 'failed-open-files', kind: 'open_app', summary: 'Open files', params, approvalToken }, deps);
+  assert.equal(auth.status, 200);
+  await localRoute('/api/phone-action/progress', { sessionToken: auth.json.sessionToken, status: 'started' }, deps);
+  await localRoute('/api/phone-action/progress', { sessionToken: auth.json.sessionToken, status: 'failed', failureReason: 'No app on this phone can do that. user@example.com +919876543210 https://example.com/private' }, deps);
+  const history = await localRoute('/api/phone-actions/history', {}, deps, 'GET');
+  assert.equal(history.json.events[0].status, 'failed');
+  assert.match(history.json.events[0].failureReason, /No app on this phone/);
+  assert.equal(JSON.stringify(history.json).includes('user@example.com'), false);
+  assert.equal(JSON.stringify(history.json).includes('+919876543210'), false);
+  assert.equal(JSON.stringify(history.json).includes('https://example.com/private'), false);
+  globalThis.localStorage = undefined;
+}
+
 // Weather lookup is available locally without a separate NOVA server or paid API key.
 {
   const urls = [];

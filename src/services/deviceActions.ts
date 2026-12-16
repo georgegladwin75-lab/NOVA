@@ -27,10 +27,10 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
   const p = action.params
   let sessionToken = ''
   let started = false
-  const report = async (status: 'started' | 'completed' | 'failed' | 'handoff_ready') => {
+  const report = async (status: 'started' | 'completed' | 'failed' | 'handoff_ready', failureReason?: string) => {
     const response = await apiFetch('/api/phone-action/progress', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionToken, status }),
+      body: JSON.stringify({ sessionToken, status, ...(failureReason ? { failureReason } : {}) }),
     })
     const result = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(result.error || 'Phone-action history update failed.')
@@ -105,7 +105,8 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
     }
   } catch (error) {
     if (sessionToken && started) {
-      await report('failed').catch(() => {})
+      const failureReason = error instanceof Error ? error.message : 'The action could not be completed.'
+      await report('failed', failureReason).catch(() => {})
     }
     const message = error instanceof Error ? error.message : 'It did not work.'
     return { spoken: `That did not work. ${message}`, text: `Failed: ${message}` }

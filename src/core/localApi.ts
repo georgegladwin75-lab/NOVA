@@ -344,6 +344,7 @@ export async function localRoute(
     const result = advancePhoneAction({
       sessionToken: String(body.sessionToken ?? ''),
       status: status as 'started' | 'completed' | 'failed' | 'handoff_ready',
+      failureReason: typeof body.failureReason === 'string' ? body.failureReason.slice(0, 300) : undefined,
     })
     return result.ok ? json(200, result) : json(403, result)
   }
