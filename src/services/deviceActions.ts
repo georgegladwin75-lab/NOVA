@@ -43,7 +43,7 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
     const authorization = await apiFetch('/api/phone-action/authorize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: action.id, kind: action.kind, params: p, approvalToken: action.approvalToken }),
+      body: JSON.stringify({ id: action.id, kind: action.kind, summary: action.summary, params: p, approvalToken: action.approvalToken }),
     })
     const authorizationResult = await authorization.json().catch(() => ({}))
     if (!authorization.ok || authorizationResult.authorized !== true || typeof authorizationResult.sessionToken !== 'string') {

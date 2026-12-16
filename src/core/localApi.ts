@@ -1,7 +1,7 @@
 import { getDeviceKey } from './deviceKeys.ts'
 import { cancelChatTask, chatTaskPayload, draftHandoff, getChatTask, startChatTask } from './inAppAgent.ts'
 import { logTtsTiming } from '../services/ttsTiming.ts'
-import { authorizePhoneAction, advancePhoneAction, listPhoneActionHistory } from './phoneActionHistory'
+import { authorizePhoneAction, advancePhoneAction, listPhoneActionHistory } from './phoneActionHistory.ts'
 
 /**
  * The part of the NOVA server that now runs inside the app.
