@@ -492,6 +492,34 @@ function toolRound(calls) {
   sourceCtx.fillRect(0, 0, 6, 4)
   const imageDataUrl = sourceCanvas.toDataURL('image/png')
 
+  // Image-to-PDF is a deterministic local action: it must work even when the
+  // text-only chat model cannot inspect image pixels or choose a tool call.
+  {
+    let providerCalled = false
+    const started = await localRoute(
+      '/api/agent',
+      {
+        messages: [{ role: 'user', content: 'Ee image pdf aakku' }],
+        attachment: { name: 'photo.png', mime: 'image/png', dataUrl: imageDataUrl, size: 1000 },
+      },
+      {
+        fetchImpl: async () => {
+          providerCalled = true
+          throw new Error('The model should not be needed for image-to-PDF.')
+        },
+        keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+        now: () => 1000,
+      }
+    )
+
+    const task = await waitFor(started.json.taskId, 'completed')
+    assert.equal(providerCalled, false)
+    assert.match(task.result.reply, /converted.*photo\.pdf/i)
+    assert.equal(task.result.files.length, 1)
+    assert.equal(task.result.files[0].name, 'photo.pdf')
+    assert.match(task.result.files[0].url, /^(blob:|data:application\/pdf)/)
+  }
+
   // crop
   {
     const started = await localRoute(
