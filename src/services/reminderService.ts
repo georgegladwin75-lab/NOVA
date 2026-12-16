@@ -74,10 +74,10 @@ export function scheduleReminder(title: string, when: number): Reminder {
 export async function scheduleReminderWithDelivery(
   title: string,
   when: number,
-  deliver: (id: number, when: number, title: string) => Promise<void>,
+  deliver: (id: number, when: number, title: string, body: string) => Promise<void>,
 ): Promise<Reminder> {
   const reminder = createReminder(title, when)
-  await deliver(nativeReminderId(reminder.id), when, 'NOVA reminder')
+  await deliver(nativeReminderId(reminder.id), when, 'NOVA reminder', reminder.title)
   return persistReminder(reminder)
 }
 

@@ -46,6 +46,7 @@ try {
   const delivered = await scheduleReminderWithDelivery('Medicine', Date.now() + 90_000, async (...args) => { deliveryArgs = args })
   assert.equal(deliveryArgs[1], delivered.when)
   assert.equal(deliveryArgs[2], 'NOVA reminder')
+  assert.equal(deliveryArgs[3], 'Medicine')
   assert.equal(loadReminders().some(item => item.id === delivered.id), true)
   cancelReminder(delivered.id)
 
