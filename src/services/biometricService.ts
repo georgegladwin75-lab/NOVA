@@ -21,12 +21,10 @@ export async function isBiometricAvailable(): Promise<boolean> {
 
 export async function isBiometricEnabled(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false
-  try {
-    const r = await bio.isEnabled()
-    return r.enabled
-  } catch {
-    return false
-  }
+  // Let native read failures reach the startup gate. Treating an error as
+  // "disabled" would bypass an enabled app lock.
+  const r = await bio.isEnabled()
+  return r.enabled
 }
 
 export async function setBiometricEnabled(enabled: boolean): Promise<void> {

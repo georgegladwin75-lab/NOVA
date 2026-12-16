@@ -440,14 +440,36 @@ export default function App() {
     localStorage.setItem('nova-voice-language', voiceLanguage)
   }, [voiceLanguage])
 
+  const [securityCheckError, setSecurityCheckError] = useState('')
+
+  const verifySecuritySettings = async () => {
+    setSecurityReady(false)
+    setSecurityCheckError('')
+    try {
+      const enabled = await isBiometricEnabled()
+      setBiometricEnabledState(enabled)
+      setAppLocked(enabled)
+      setSecurityReady(true)
+    } catch {
+      // Fail closed: never interpret a failed native settings read as "lock disabled".
+      setAppLocked(true)
+      setSecurityCheckError('NOVA could not verify its lock setting. Retry the check before continuing.')
+      setSecurityReady(true)
+    }
+  }
+
   useEffect(() => {
     let active = true
     void isBiometricEnabled().then(enabled => {
-      if (active) {
-        setBiometricEnabledState(enabled)
-        if (enabled) setAppLocked(true)
-        setSecurityReady(true)
-      }
+      if (!active) return
+      setBiometricEnabledState(enabled)
+      if (enabled) setAppLocked(true)
+      setSecurityReady(true)
+    }).catch(() => {
+      if (!active) return
+      setAppLocked(true)
+      setSecurityCheckError('NOVA could not verify its lock setting. Retry the check before continuing.')
+      setSecurityReady(true)
     })
     return () => { active = false }
   }, [])
@@ -2027,9 +2049,13 @@ window.speechSynthesis?.cancel?.()
       {(!securityReady || appLocked) && (
         <div className="rx-scrim" style={{ zIndex: 9999 }}>
           <section className="activity-panel" style={{ margin: 'auto', maxWidth: 320 }}>
-            <h3>{securityReady ? 'NOVA is locked' : 'Checking security…'}</h3>
-            <p>{securityReady ? 'Use your fingerprint or device PIN to unlock.' : 'Please wait while NOVA checks the device lock setting.'}</p>
-            {securityReady && (
+            <h3>{!securityReady ? 'Checking security…' : securityCheckError ? 'Security check failed' : 'NOVA is locked'}</h3>
+            <p>{!securityReady ? 'Please wait while NOVA checks the device lock setting.' : securityCheckError || 'Use your fingerprint or device PIN to unlock.'}</p>
+            {securityReady && securityCheckError ? (
+              <button className="clear-chat" onClick={() => void verifySecuritySettings()}>
+                Retry security check
+              </button>
+            ) : securityReady && (
               <button className="clear-chat" onClick={() => void biometricAuthenticate('NOVA', 'Unlock NOVA').then(ok => { if (ok) setAppLocked(false) })}>
                 Unlock
               </button>

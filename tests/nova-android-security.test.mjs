@@ -53,3 +53,10 @@ assert.ok(!deviceKeys.includes('localStorage.getItem(STORAGE_KEYS'));
 assert.ok(localApi.includes('keys = await getDeviceKeys()'));
 assert.ok(!localApi.includes('getDeviceKey('));
 console.log('NOVA Android privacy and phone-only runtime tests passed.');
+
+const biometricService = await read('../src/services/biometricService.ts');
+assert.ok(biometricService.includes('const r = await bio.isEnabled()'));
+assert.ok(!/isBiometricEnabled[\\s\\S]*?catch\\s*\\{\\s*return false/.test(biometricService));
+assert.ok(app.includes('securityCheckError'));
+assert.ok(app.includes('Retry security check'));
+assert.ok(app.includes('setAppLocked(true)'));
