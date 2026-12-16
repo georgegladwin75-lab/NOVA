@@ -14,7 +14,7 @@ import {
   type Verdict,
 } from './services/agentActions'
 import { runPhoneAction } from './services/deviceActions'
-import { scheduleReminder, cancelReminder } from './services/schedulerService'
+import { scheduleReminder as scheduleNativeReminder, cancelReminder as cancelNativeReminder } from './services/schedulerService'
 import { isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
 import { openExternalUrl } from './services/nativeShell'
 import MessageExtras from './components/MessageExtras'
@@ -29,7 +29,7 @@ import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
 import { useEffect, useRef, useState } from 'react'
 import { listenOnce, listenNativeLive } from './services/voiceService'
-import { startReminderScheduler } from './services/reminderService'
+import { startReminderScheduler, loadReminders, scheduleReminder as scheduleLocalReminder, cancelReminder as cancelLocalReminder, type Reminder } from './services/reminderService'
 import { captureSharedContext } from './services/sharedContext'
 import {
   addWakeWordListener,
@@ -182,9 +182,7 @@ export default function App() {
   const [biometricEnabledState, setBiometricEnabledState] = useState(false)
   const [reminderText, setReminderText] = useState('')
   const [reminderTime, setReminderTime] = useState('')
-  const [reminders, setReminders] = useState<Array<{ id: number; text: string; when: number }>>(() => {
-    try { return JSON.parse(localStorage.getItem('nova-reminders') || '[]') } catch { return [] }
-  })
+  const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders())
   const [showKnowledge, setShowKnowledge] = useState(false)
   const [showDraftHistory, setShowDraftHistory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
@@ -463,10 +461,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('nova-chat-mode', chatMode)
   }, [chatMode])
-
-  useEffect(() => {
-    localStorage.setItem('nova-reminders', JSON.stringify(reminders))
-  }, [reminders])
 
   useEffect(() => {
     let active = true
@@ -2464,10 +2458,10 @@ window.speechSynthesis?.cancel?.()
             onClick={async () => {
               const when = new Date(reminderTime).getTime()
               if (!Number.isFinite(when) || when <= Date.now()) return
-              const id = Date.now()
-              const next = [...reminders, { id, text: reminderText.trim(), when }]
-              setReminders(next)
-              await scheduleReminder(id, when, 'NOVA reminder', reminderText.trim()).catch(() => undefined)
+              const reminder = scheduleLocalReminder(reminderText.trim(), when)
+              setReminders(loadReminders())
+              const nativeId = Array.from(reminder.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
+              await scheduleNativeReminder(nativeId, when, 'NOVA reminder', reminder.title).catch(() => undefined)
               setReminderText('')
               setReminderTime('')
             }}
@@ -2480,11 +2474,13 @@ window.speechSynthesis?.cancel?.()
         ) : (
           reminders.map(reminder => (
             <div className="activity-item" key={reminder.id}>
-              <span>{reminder.text}</span>
-              <small>{new Date(reminder.when).toLocaleString()}</small>
+              <span>{reminder.title}</span>
+              <small>{new Date(reminder.when).toLocaleString()} {reminder.fired ? '· Completed' : '· Upcoming'}</small>
               <button className="clear-chat" onClick={async () => {
-                setReminders(current => current.filter(item => item.id !== reminder.id))
-                await cancelReminder(reminder.id).catch(() => undefined)
+                cancelLocalReminder(reminder.id)
+                setReminders(loadReminders())
+                const nativeId = Array.from(reminder.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
+                await cancelNativeReminder(nativeId).catch(() => undefined)
               }}>Delete</button>
             </div>
           ))
