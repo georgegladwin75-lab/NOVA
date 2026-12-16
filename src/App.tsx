@@ -2501,18 +2501,34 @@ window.speechSynthesis?.cancel?.()
     ×
   </button>
 </div>
+        <p className="permission-intro">NOVA only accesses these features when you use them. You stay in control of each permission.</p>
         <div className="permission-grid">
-          {permissionNames.map((name) => (
-            <div className="permission-item" key={name}>
-              <span>{name[0].toUpperCase() + name.slice(1)}</span>
-              <span className={permissions[name] === 'granted' ? 'status-granted' : 'status-other'}>
-                {permissions[name]}
-              </span>
-              {permissions[name] !== 'granted' && (
-                <button onClick={() => enablePermission(name)}>Enable</button>
-              )}
-            </div>
-          ))}
+          {permissionNames.map((name) => {
+            const details: Record<PermissionName, { icon: string; title: string; description: string }> = {
+              microphone: { icon: '🎙️', title: 'Microphone', description: 'Voice conversations and speech input.' },
+              camera: { icon: '📷', title: 'Camera', description: 'Capture images when you ask NOVA to use the camera.' },
+              location: { icon: '📍', title: 'Location', description: 'Local weather, nearby places and location-based tasks.' },
+              notifications: { icon: '🔔', title: 'Notifications', description: 'Reminders and important task updates.' },
+            }
+            const granted = permissions[name] === 'granted'
+            return (
+              <div className={`permission-item ${granted ? 'is-granted' : ''}`} key={name}>
+                <div className="permission-card-heading">
+                  <span className="permission-icon" aria-hidden="true">{details[name].icon}</span>
+                  <span className="permission-name">{details[name].title}</span>
+                </div>
+                <p className="permission-description">{details[name].description}</p>
+                <span className={granted ? 'status-granted' : 'status-other'}>
+                  {granted ? 'Enabled' : permissions[name] === 'unsupported' ? 'Unavailable' : permissions[name] === 'denied' ? 'Blocked' : 'Not enabled'}
+                </span>
+                {!granted && permissions[name] !== 'unsupported' && (
+                  <button onClick={() => enablePermission(name)}>
+                    {permissions[name] === 'denied' ? 'Try again' : 'Enable'}
+                  </button>
+                )}
+              </div>
+            )
+          })}
         </div>
       </section>
 
