@@ -1668,6 +1668,39 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
       let reply = ''
       let model = DEFAULT_MODEL
 
+      // Deterministic file actions must not depend on the language model choosing
+      // a tool. In particular, the configured Groq text model cannot inspect image
+      // pixels, but image-to-PDF needs no visual reasoning at all.
+      const attachedFiles = attachments?.length ? attachments : (attachment ? [attachment] : [])
+      const latestUserText = [...messages].reverse().find((message) => {
+        const item = message as { role?: unknown }
+        return item?.role === 'user'
+      })
+      const latestRequest = textOf((latestUserText as { content?: unknown } | undefined)?.content).trim()
+      const asksImageToPdf =
+        /(?:image|photo|picture|pic).{0,50}\\bpdf\\b|\\bpdf\\b.{0,50}(?:image|photo|picture|pic)|\\bpdf\\s*(?:aakku|akku|aakk|make|convert|create)\\b/i.test(latestRequest)
+      const attachedImages = attachedFiles.filter((file) => file.mime.startsWith('image/') && !!file.dataUrl)
+
+      if (asksImageToPdf && attachedImages.length) {
+        task.progress.push({ message: 'Converting the attached image to PDF on this phone...' })
+        for (const image of attachedImages) {
+          if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+          await processAttachment('image-to-pdf', { file: image.name }, ctx)
+        }
+        reply = ctx.files.length === 1
+          ? `Done. I converted the attached image into ${ctx.files[0].name}.`
+          : `Done. I converted the ${ctx.files.length} attached images into PDF files.`
+        task.status = 'completed'
+        task.partial = ''
+        task.progress.push({ message: 'Done.' })
+        task.result = {
+          reply,
+          model: 'NOVA on-device file processor',
+          files: ctx.files,
+        }
+        return
+      }
+
       for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
         task.partial = ''
         reply = ''
