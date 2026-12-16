@@ -279,7 +279,7 @@ export async function localRoute(
       id: String(body.id ?? ''),
       kind: String(body.kind ?? '') as 'alarm' | 'timer' | 'calendar_event' | 'open_app' | 'call',
       summary: typeof body.summary === 'string' ? body.summary : undefined,
-      approvalToken: String(body.approvalToken ?? ''),
+      approvalToken: String(body.approvalToken ?? ''),\n      params: body.params && typeof body.params === 'object' && !Array.isArray(body.params) ? body.params as Record<string, unknown> : {},
     })
     return result.authorized ? json(200, result) : json(403, result)
   }

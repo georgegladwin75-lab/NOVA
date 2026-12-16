@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { localRoute } from '../src/core/localApi.ts'
+import { localRoute } from '../src/core/localApi.ts'\nimport { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
 
 const calls = []
 

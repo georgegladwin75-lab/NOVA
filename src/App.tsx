@@ -14,6 +14,7 @@ import {
   type Verdict,
 } from './services/agentActions'
 import { runPhoneAction } from './services/deviceActions'
+import { issueLocalPhoneActionApproval } from './core/localPhoneActionApproval'
 import { scheduleReminder as scheduleNativeReminder, cancelReminder as cancelNativeReminder } from './services/schedulerService'
 import { isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
 import { openExternalUrl } from './services/nativeShell'
@@ -1256,7 +1257,9 @@ window.speechSynthesis?.cancel?.()
       setActionStatus(current => ({ ...current, [action.id]: 'Cancelled.' }))
       return 'Okay. I will not do it.'
     }
-    const result = await runPhoneAction(action)
+    // This capability is created only after the user explicitly confirms this exact action.
+    const approvedAction = { ...action, approvalToken: issueLocalPhoneActionApproval({ id: action.id, kind: action.kind, params: action.params }) }
+    const result = await runPhoneAction(approvedAction)
     setActionStatus(current => ({ ...current, [action.id]: result.text }))
     return result.spoken
   }
