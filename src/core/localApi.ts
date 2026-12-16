@@ -106,6 +106,47 @@ async function synthesize({
   }
 }
 
+const OPEN_METEO_GEOCODING = 'https://geocoding-api.open-meteo.com/v1/search'
+const OPEN_METEO_FORECAST = 'https://api.open-meteo.com/v1/forecast'
+
+async function weather({ location, fetchImpl }: { location: string; fetchImpl: typeof fetch }): Promise<LocalReply> {
+  const query = location.trim()
+  if (query.length < 2 || query.length > 120) return json(400, { error: 'Enter a valid city or place name.' })
+  try {
+    const geocodeUrl = new URL(OPEN_METEO_GEOCODING)
+    geocodeUrl.searchParams.set('name', query)
+    geocodeUrl.searchParams.set('count', '1')
+    geocodeUrl.searchParams.set('language', 'en')
+    geocodeUrl.searchParams.set('format', 'json')
+    const geoResponse = await fetchImpl(geocodeUrl.toString())
+    if (!geoResponse.ok) return json(502, { error: 'Weather location lookup failed.' })
+    const geo = await geoResponse.json() as { results?: Array<{ name?: string; admin1?: string; country?: string; latitude?: number; longitude?: number; timezone?: string }> }
+    const place = geo.results?.[0]
+    if (!place || typeof place.latitude !== 'number' || typeof place.longitude !== 'number') {
+      return json(404, { error: 'I could not find that location. Try a nearby city name.' })
+    }
+    const forecastUrl = new URL(OPEN_METEO_FORECAST)
+    forecastUrl.searchParams.set('latitude', String(place.latitude))
+    forecastUrl.searchParams.set('longitude', String(place.longitude))
+    forecastUrl.searchParams.set('current', 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m')
+    forecastUrl.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,precipitation_probability_max')
+    forecastUrl.searchParams.set('forecast_days', '3')
+    forecastUrl.searchParams.set('timezone', place.timezone || 'auto')
+    const forecastResponse = await fetchImpl(forecastUrl.toString())
+    if (!forecastResponse.ok) return json(502, { error: 'Weather forecast is temporarily unavailable.' })
+    const forecast = await forecastResponse.json()
+    return json(200, {
+      location: { name: place.name || query, region: place.admin1 || '', country: place.country || '' },
+      source: 'Open-Meteo',
+      current: (forecast as Record<string, unknown>).current || null,
+      daily: (forecast as Record<string, unknown>).daily || null,
+      timezone: (forecast as Record<string, unknown>).timezone || place.timezone || 'auto',
+    })
+  } catch {
+    return json(502, { error: 'Could not retrieve the weather. Check your internet connection and try again.' })
+  }
+}
+
 async function search({
   query,
   key,
@@ -177,6 +218,11 @@ export async function localRoute(
       return json(503, { error: 'Fish Audio key not configured' })
     }
     return synthesize({ text, key: deps.keys.fish, voice: deps.keys.voice, fetchImpl: deps.fetchImpl, now: deps.now })
+  }
+
+  if (route === '/api/weather') {
+    const location = typeof body.location === 'string' ? body.location : ''
+    return weather({ location, fetchImpl: deps.fetchImpl })
   }
 
   if (route === '/api/search') {

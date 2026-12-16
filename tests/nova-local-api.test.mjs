@@ -170,4 +170,33 @@ const audioReply = async () =>
   globalThis.localStorage = undefined;
 }
 
+// Weather lookup is available locally without a separate NOVA server or paid API key.
+{
+  const urls = [];
+  const reply = await localRoute('/api/weather', { location: 'Kozhikode' }, makeDeps({
+    reply: async url => {
+      urls.push(String(url));
+      if (String(url).includes('geocoding-api')) return new Response(JSON.stringify({
+        results: [{ name: 'Kozhikode', admin1: 'Kerala', country: 'India', latitude: 11.25, longitude: 75.78, timezone: 'Asia/Kolkata' }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({
+        timezone: 'Asia/Kolkata',
+        current: { temperature_2m: 29, weather_code: 2 },
+        daily: { time: ['2026-12-16'], temperature_2m_max: [30], temperature_2m_min: [24] }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+  }));
+  assert.equal(reply.status, 200);
+  assert.equal(reply.json.location.name, 'Kozhikode');
+  assert.equal(reply.json.location.country, 'India');
+  assert.equal(reply.json.current.temperature_2m, 29);
+  assert.equal(urls.length, 2);
+  const missing = await localRoute('/api/weather', { location: 'x' }, makeDeps({ reply: async () => { throw new Error('must not fetch') } }));
+  assert.equal(missing.status, 400);
+  const notFound = await localRoute('/api/weather', { location: 'Nowhere' }, makeDeps({
+    reply: async () => new Response(JSON.stringify({ results: [] }), { status: 200 })
+  }));
+  assert.equal(notFound.status, 404);
+}
+
 console.log('NOVA in-app core tests passed.')
