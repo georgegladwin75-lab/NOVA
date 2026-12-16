@@ -542,7 +542,7 @@ function unsupportedFileJobReply(kind: string): string | null {
   if (k.includes('audio')) {
     return 'NOVA cannot edit or trim audio on the phone yet. Use an audio editor app for that.'
   }
-  if (k.includes('pdf') && !k.includes('merge') && !k.includes('split')) {
+  if (k.includes('pdf') && !k.includes('image-to-pdf') && !k.includes('merge') && !k.includes('split')) {
     return 'NOVA cannot read or edit PDF content on the phone yet; it can merge or split PDFs. For editing, use a PDF editor app.'
   }
   if (k.includes('unit') || (k.includes('convert') && !k.includes('image') && !k.includes('pdf') && !k.includes('csv') && !k.includes('json') && !k.includes('base64') && !k.includes('url'))) {
@@ -1683,13 +1683,18 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
       if (asksImageToPdf && attachedImages.length) {
         task.progress.push({ message: 'Converting the attached image to PDF on this phone...' })
+        const initialFileCount = ctx.files.length
         for (const image of attachedImages) {
           if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
-          await processAttachment('image-to-pdf', { file: image.name }, ctx)
+          const result = await processAttachment('image-to-pdf', { file: image.name }, ctx)
+          if (ctx.files.length === initialFileCount) {
+            throw new Error(result || `Could not convert ${image.name} to PDF.`)
+          }
         }
-        reply = ctx.files.length === 1
-          ? `Done. I converted the attached image into ${ctx.files[0].name}.`
-          : `Done. I converted the ${ctx.files.length} attached images into PDF files.`
+        const createdFiles = ctx.files.slice(initialFileCount)
+        reply = createdFiles.length === 1
+          ? `Done. I converted the attached image into ${createdFiles[0].name}.`
+          : `Done. I converted ${createdFiles.length} attached images into PDF files.`
         task.status = 'completed'
         task.partial = ''
         task.progress.push({ message: 'Done.' })
