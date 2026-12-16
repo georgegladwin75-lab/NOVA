@@ -19,9 +19,9 @@ const isImage = (name: string) => /\.(png|jpe?g|webp|gif|svg)$/i.test(name)
 const isAudio = (name: string) => /\.(mp3|wav|ogg)$/i.test(name)
 
 function FileView({ file }: { file: AgentFile }) {
-function FileView({ file }: { file: AgentFile }) {
   const local = isLocalFileUrl(file.url)
   const [message, setMessage] = useState('')
+
   async function openFile() {
     setMessage('')
     try {
@@ -31,19 +31,25 @@ function FileView({ file }: { file: AgentFile }) {
       setMessage(error instanceof Error ? error.message : 'Could not open the file.')
     }
   }
+
   return (
     <div className="agent-card">
       <h4>{file.name}</h4>
       {local && isImage(file.name) && <img src={file.url} alt={file.name} />}
       {local && isAudio(file.name) && <audio controls src={file.url} />}
-      {local ? <button type="button" className="agent-go" onClick={() => void openFile()}>
-        Open {mimeForFile(file.name).startsWith('image/') ? 'image' : 'file'}
-      </button> : <p className="agent-status">This old file link is unavailable in the phone-only build.</p>}
+      {local ? (
+        <button type="button" className="agent-go" onClick={() => void openFile()}>
+          Open {mimeForFile(file.name).startsWith('image/') ? 'image' : 'file'}
+        </button>
+      ) : (
+        <p className="agent-status">This old file link is unavailable in the phone-only build.</p>
+      )}
       {message && <p className="agent-status" role="alert">{message}</p>}
     </div>
   )
 }
-rd; index: number }) {
+
+function CardView({ card, index }: { card: AgentCard; index: number }) {
   const data = Array.isArray(card.data) ? card.data : [];
   const items = Array.isArray(card.items) ? card.items : [];
   const displayItems = card.title?.trim().toLowerCase() === 'research verification'
