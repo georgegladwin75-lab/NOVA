@@ -45,18 +45,44 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return result === 'granted'
 }
 
-export function scheduleReminder(title: string, when: number): Reminder {
-  const reminder: Reminder = {
+function createReminder(title: string, when: number): Reminder {
+  return {
     id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     title: title.trim() || 'Reminder',
     when,
     fired: false,
   }
+}
+
+function nativeReminderId(id: string): number {
+  return Array.from(id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
+}
+
+function persistReminder(reminder: Reminder): Reminder {
   const reminders = loadReminders()
   reminders.push(reminder)
   saveReminders(reminders)
   armReminder(reminder)
   return reminder
+}
+
+export function scheduleReminder(title: string, when: number): Reminder {
+  return persistReminder(createReminder(title, when))
+}
+
+/** Schedule with Android first. A rejected native schedule must never look successful in NOVA. */
+export async function scheduleReminderWithDelivery(
+  title: string,
+  when: number,
+  deliver: (id: number, when: number, title: string) => Promise<void>,
+): Promise<Reminder> {
+  const reminder = createReminder(title, when)
+  await deliver(nativeReminderId(reminder.id), when, 'NOVA reminder')
+  return persistReminder(reminder)
+}
+
+export function getNativeReminderId(id: string): number {
+  return nativeReminderId(id)
 }
 
 export function cancelReminder(id: string): void {

@@ -27,7 +27,7 @@ import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
 import { useEffect, useRef, useState } from 'react'
 import { listenOnce, listenNativeLive } from './services/voiceService'
-import { startReminderScheduler, loadReminders, scheduleReminder as scheduleLocalReminder, cancelReminder as cancelLocalReminder, type Reminder } from './services/reminderService'
+import { startReminderScheduler, loadReminders, scheduleReminderWithDelivery, cancelReminder as cancelLocalReminder, getNativeReminderId, type Reminder } from './services/reminderService'
 import { captureSharedContext } from './services/sharedContext'
 import {
   addWakeWordListener,
@@ -176,6 +176,8 @@ export default function App() {
   const [reminderText, setReminderText] = useState('')
   const [reminderTime, setReminderTime] = useState('')
   const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders())
+  const [reminderError, setReminderError] = useState('')
+  const [reminderBusy, setReminderBusy] = useState(false)
   const [showPhoneActionHistory, setShowPhoneActionHistory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
   const [memoryDraft, setMemoryDraft] = useState('')
@@ -1887,21 +1889,28 @@ window.speechSynthesis?.cancel?.()
           <input id="nova-reminder-time" type="datetime-local" value={reminderTime} onChange={event => setReminderTime(event.target.value)} />
           <button
             className="clear-chat"
-            disabled={!reminderText.trim() || !reminderTime}
+            disabled={reminderBusy || !reminderText.trim() || !reminderTime}
             onClick={async () => {
               const when = new Date(reminderTime).getTime()
               if (!Number.isFinite(when) || when <= Date.now()) return
-              const reminder = scheduleLocalReminder(reminderText.trim(), when)
-              setReminders(loadReminders())
-              const nativeId = Array.from(reminder.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
-              await scheduleNativeReminder(nativeId, when, 'NOVA reminder', reminder.title).catch(() => undefined)
-              setReminderText('')
-              setReminderTime('')
+              setReminderBusy(true)
+              setReminderError('')
+              try {
+                await scheduleReminderWithDelivery(reminderText.trim(), when, scheduleNativeReminder)
+                setReminders(loadReminders())
+                setReminderText('')
+                setReminderTime('')
+              } catch (error) {
+                setReminderError(error instanceof Error ? error.message : 'Android could not schedule this reminder.')
+              } finally {
+                setReminderBusy(false)
+              }
             }}
           >
-            Schedule
+            {reminderBusy ? 'Scheduling…' : 'Schedule'}
           </button>
         </div>
+        {reminderError && <p className="error-message" role="alert">{reminderError}</p>}
         {reminders.length === 0 ? (
           <p>No reminders yet.</p>
         ) : (
@@ -1910,10 +1919,14 @@ window.speechSynthesis?.cancel?.()
               <span>{reminder.title}</span>
               <small>{new Date(reminder.when).toLocaleString()} {reminder.fired ? '· Completed' : '· Upcoming'}</small>
               <button className="clear-chat" onClick={async () => {
-                cancelLocalReminder(reminder.id)
-                setReminders(loadReminders())
-                const nativeId = Array.from(reminder.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
-                await cancelNativeReminder(nativeId).catch(() => undefined)
+                setReminderError('')
+                try {
+                  await cancelNativeReminder(getNativeReminderId(reminder.id))
+                  cancelLocalReminder(reminder.id)
+                  setReminders(loadReminders())
+                } catch (error) {
+                  setReminderError(error instanceof Error ? error.message : 'Android could not cancel this reminder.')
+                }
               }}>Delete</button>
             </div>
           ))

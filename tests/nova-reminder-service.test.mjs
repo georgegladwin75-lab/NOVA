@@ -40,6 +40,22 @@ try {
   assert.equal(JSON.parse(localStorage.getItem('nova-reminders'))[0].title, 'Legacy reminder')
   cancelReminder(migrated[0].id)
 
+  // Android delivery must succeed before the reminder is persisted as scheduled.
+  const { scheduleReminderWithDelivery } = await import(pathToFileURL(path.join(directory, 'reminderService.js')))
+  let deliveryArgs
+  const delivered = await scheduleReminderWithDelivery('Medicine', Date.now() + 90_000, async (...args) => { deliveryArgs = args })
+  assert.equal(deliveryArgs[1], delivered.when)
+  assert.equal(deliveryArgs[2], 'NOVA reminder')
+  assert.equal(loadReminders().some(item => item.id === delivered.id), true)
+  cancelReminder(delivered.id)
+
+  const beforeRejectedDelivery = loadReminders().length
+  await assert.rejects(
+    scheduleReminderWithDelivery('Rejected', Date.now() + 90_000, async () => { throw new Error('Notification permission denied') }),
+    /Notification permission denied/,
+  )
+  assert.equal(loadReminders().length, beforeRejectedDelivery)
+
   const reminder = scheduleReminder('Tea', Date.now() + 60_000)
   assert.equal(reminder.title, 'Tea')
   assert.equal(loadReminders().length, 1)
