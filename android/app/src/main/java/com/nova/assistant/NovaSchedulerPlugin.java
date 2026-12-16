@@ -4,7 +4,9 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
+import org.json.JSONObject;
 import android.Manifest;
 
 import com.getcapacitor.JSObject;
@@ -64,23 +66,20 @@ public class NovaSchedulerPlugin extends Plugin {
             return;
         }
 
-        Intent intent = new Intent(ctx, NovaAlarmReceiver.class);
-        intent.putExtra(NovaAlarmReceiver.EXTRA_ID, id);
-        intent.putExtra(NovaAlarmReceiver.EXTRA_TITLE, title);
-        intent.putExtra(NovaAlarmReceiver.EXTRA_BODY, body);
-
-        PendingIntent pi = PendingIntent.getBroadcast(
-            ctx, id, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-        if (repeatMs != null && repeatMs > 0) {
-            am.setRepeating(AlarmManager.RTC_WAKEUP, triggerAt, repeatMs, pi);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-        } else {
-            am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        try {
+            NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeatMs == null ? 0L : repeatMs);
+            JSONObject saved = new JSONObject();
+            saved.put("id", id);
+            saved.put("triggerAt", triggerAt);
+            saved.put("title", title);
+            saved.put("body", body);
+            saved.put("repeatMs", repeatMs == null ? 0L : repeatMs);
+            ctx.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE)
+                .edit().putString("alarm_" + id, saved.toString()).apply();
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Reminder alarm could not be scheduled: " + e.getMessage());
         }
-
-        call.resolve();
     }
 
     @PluginMethod
@@ -97,6 +96,8 @@ public class NovaSchedulerPlugin extends Plugin {
             ctx, id, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (am != null) am.cancel(pi);
         pi.cancel();
+        ctx.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE)
+            .edit().remove("alarm_" + id).apply();
         call.resolve();
     }
 }
