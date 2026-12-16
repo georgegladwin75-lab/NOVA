@@ -755,8 +755,8 @@ window.speechSynthesis?.cancel?.()
       : undefined
     const imageAttachmentForAgent = imageToSend
       ? {
-          name: `attached-image.${(imageToSend.match(/^data:image\\/([a-z0-9+.-]+)/i)?.[1] || 'jpeg').replace('jpeg', 'jpg')}`,
-          mime: imageToSend.match(/^data:(image\\/[a-z0-9+.-]+)/i)?.[1] || 'image/jpeg',
+          name: `attached-image.${(imageToSend.match(/^data:image\/([a-z0-9+.-]+)/i)?.[1] || 'jpeg').replace('jpeg', 'jpg')}`,
+          mime: imageToSend.match(/^data:(image\/[a-z0-9+.-]+)/i)?.[1] || 'image/jpeg',
           dataUrl: imageToSend,
         }
       : undefined
