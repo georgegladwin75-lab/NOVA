@@ -103,5 +103,14 @@ export function armReminder(reminder: Reminder): void {
 }
 
 export function startReminderScheduler(): void {
-  for (const reminder of loadReminders()) armReminder(reminder)
+  const reminders = loadReminders()
+  for (const reminder of reminders) armReminder(reminder)
+  // Re-register pending reminders with Android after app upgrades or process restarts.
+  void import('./schedulerService').then(async ({ scheduleReminder }) => {
+    for (const reminder of reminders) {
+      if (reminder.fired || reminder.when <= Date.now()) continue
+      const id = Array.from(reminder.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
+      await scheduleReminder(id, reminder.when, 'NOVA reminder', reminder.title).catch(() => undefined)
+    }
+  }).catch(() => undefined)
 }
