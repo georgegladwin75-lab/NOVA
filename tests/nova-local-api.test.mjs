@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { localRoute } from '../src/core/localApi.ts'
 import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
 
@@ -222,9 +223,9 @@ const audioReply = async () =>
 
 // Source-level contracts for the model-to-Android phone-action bridge.
 {
-  const deviceActions = await fs.readFile(new URL('../src/services/deviceActions.ts', import.meta.url), 'utf8');
-  const nativeDevice = await fs.readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaDevicePlugin.java', import.meta.url), 'utf8');
-  const agent = await fs.readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8');
+  const deviceActions = await readFile(new URL('../src/services/deviceActions.ts', import.meta.url), 'utf8');
+  const nativeDevice = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaDevicePlugin.java', import.meta.url), 'utf8');
+  const agent = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8');
   assert.match(deviceActions, /minutes:\s*num\(p\.minute \?\? p\.minutes\)/);
   assert.match(nativeDevice, /Intent\.ACTION_OPEN_DOCUMENT/);
   assert.match(agent, /open_app needs app .*files/);
