@@ -1678,7 +1678,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
       })
       const latestRequest = textOf((latestUserText as { content?: unknown } | undefined)?.content).trim()
       const asksImageToPdf =
-        /(?:image|photo|picture|pic).{0,50}\\bpdf\\b|\\bpdf\\b.{0,50}(?:image|photo|picture|pic)|\\bpdf\\s*(?:aakku|akku|aakk|make|convert|create)\\b/i.test(latestRequest)
+        /(?:image|photo|picture|pic).{0,50}\bpdf\b|\bpdf\b.{0,50}(?:image|photo|picture|pic)|\bpdf\s*(?:aakku|akku|aakk|make|convert|create)\b/i.test(latestRequest)
       const attachedImages = attachedFiles.filter((file) => file.mime.startsWith('image/') && !!file.dataUrl)
 
       if (asksImageToPdf && attachedImages.length) {
