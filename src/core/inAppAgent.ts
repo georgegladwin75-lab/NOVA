@@ -147,6 +147,7 @@ const TOOLS = [
     ['title', 'when']
   ),
   fn('list_reminders', 'List scheduled reminders.', {}),
+  fn('cancel_reminder', 'Cancel a scheduled reminder by its id or exact title.', { id: S, title: S }, []),
   fn('remember_preference', 'Save a stable, non-sensitive user preference or instruction to NOVA local memory. Only use when the user explicitly asks NOVA to remember it, or clearly confirms it should be remembered.', { content: S }, ['content']),
   fn('kb_add', 'Save a note or document to the on-device knowledge base.', { title: S, text: S }, ['title', 'text']),
   fn('kb_search', 'Search the on-device knowledge base and cite matches.', { query: S }, ['query']),
@@ -1283,14 +1284,21 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
   }
 
   if (name === 'schedule_reminder') {
-    const { scheduleReminder, requestNotificationPermission } = await import('../services/reminderService')
-    await requestNotificationPermission()
+    const { scheduleReminder } = await import('../services/reminderService')
     const whenRaw = String(args.when ?? '').trim()
-    const when = /^\d+$/.test(whenRaw)
+    const when = /^\\d+$/.test(whenRaw)
       ? Date.now() + Number(whenRaw) * 60_000
       : Date.parse(whenRaw)
-    if (!Number.isFinite(when)) return 'Invalid time. Use an ISO date or minutes from now.'
+    if (!Number.isFinite(when) || when <= Date.now()) return 'Reminder time must be in the future.'
     const reminder = scheduleReminder(String(args.title ?? 'Reminder'), when)
+    // Native Android scheduling survives the app being closed; web timers remain a fallback.
+    const nativeId = Array.from(reminder.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
+    try {
+      const { scheduleReminder: scheduleNative } = await import('../services/schedulerService')
+      await scheduleNative(nativeId, when, 'NOVA reminder', reminder.title)
+    } catch {
+      // The local reminder remains saved; notification delivery may require app access/permission.
+    }
     return `Scheduled reminder "${reminder.title}" for ${new Date(reminder.when).toLocaleString()}.`
   }
 
@@ -1298,7 +1306,26 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const { loadReminders } = await import('../services/reminderService')
     const reminders = loadReminders()
     if (!reminders.length) return 'No reminders scheduled.'
-    return reminders.map((r) => `${r.fired ? '[x]' : '[ ]'} ${r.title} — ${new Date(r.when).toLocaleString()}`).join('\n')
+    return reminders.map((r) => `${r.fired ? '[x]' : '[ ]'} ${r.title} — ${new Date(r.when).toLocaleString()} (id: ${r.id})`).join('\\n')
+  }
+
+  if (name === 'cancel_reminder') {
+    const { loadReminders, cancelReminder } = await import('../services/reminderService')
+    const requestedId = String(args.id ?? '').trim()
+    const requestedTitle = String(args.title ?? '').trim().toLowerCase()
+    const reminders = loadReminders()
+    const target = reminders.find((r) => requestedId && r.id === requestedId)
+      || reminders.find((r) => requestedTitle && r.title.toLowerCase() === requestedTitle)
+    if (!target) return 'I could not find that reminder.'
+    cancelReminder(target.id)
+    const nativeId = Array.from(target.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
+    try {
+      const { cancelReminder: cancelNative } = await import('../services/schedulerService')
+      await cancelNative(nativeId)
+    } catch {
+      // Local cancellation is already complete.
+    }
+    return `Cancelled reminder "${target.title}".`
   }
 
   if (name === 'remember_preference') {
