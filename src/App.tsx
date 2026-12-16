@@ -20,6 +20,7 @@ import { openExternalUrl } from './services/nativeShell'
 import MessageExtras from './components/MessageExtras'
 import { ClaimReviewPanel, ReviewedKnowledgePanel, type ClaimReview } from './components/ClaimReviewPanel'
 import DraftHistoryPanel from './components/DraftHistoryPanel'
+import PhoneActionHistoryPanel from './components/PhoneActionHistoryPanel'
 import CameraPanel from './components/CameraPanel'
 import NovaRing, { type RingState } from './components/NovaRing'
 import ReactMarkdown from 'react-markdown'
@@ -185,6 +186,7 @@ export default function App() {
   const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders())
   const [showKnowledge, setShowKnowledge] = useState(false)
   const [showDraftHistory, setShowDraftHistory] = useState(false)
+  const [showPhoneActionHistory, setShowPhoneActionHistory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
   const [memoryConsent, setMemoryConsent] = useState(() => localStorage.getItem('nova-memory-consent') === 'true')
   const [memoryCloudConsent, setMemoryCloudConsent] = useState(false)
@@ -1802,6 +1804,15 @@ window.speechSynthesis?.cancel?.()
             <button className="panel-close" onClick={() => setShowDraftHistory(false)}>×</button>
           </div>
           <DraftHistoryPanel />
+        </div>
+      )}
+      {showPhoneActionHistory && (
+        <div className="nova-knowledge-shell">
+          <div className="chat-heading">
+            <h3>Phone action history</h3>
+            <button className="panel-close" onClick={() => setShowPhoneActionHistory(false)}>×</button>
+          </div>
+          <PhoneActionHistoryPanel />
         </div>
       )}
       {showSettings && (
