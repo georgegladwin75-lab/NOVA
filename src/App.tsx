@@ -753,15 +753,19 @@ window.speechSynthesis?.cancel?.()
           ...(f.dataUrl ? { dataUrl: f.dataUrl } : {}),
         }))
       : undefined
-    const attachmentForAgent = imageToSend
+    const imageAttachmentForAgent = imageToSend
       ? {
-          name: `attached-image.${(imageToSend.match(/^data:image\/([a-z0-9+.-]+)/i)?.[1] || 'jpeg').replace('jpeg', 'jpg')}`,
-          mime: imageToSend.match(/^data:(image\/[a-z0-9+.-]+)/i)?.[1] || 'image/jpeg',
+          name: `attached-image.${(imageToSend.match(/^data:image\\/([a-z0-9+.-]+)/i)?.[1] || 'jpeg').replace('jpeg', 'jpg')}`,
+          mime: imageToSend.match(/^data:(image\\/[a-z0-9+.-]+)/i)?.[1] || 'image/jpeg',
           dataUrl: imageToSend,
         }
-      : filesToSend.length === 1
-        ? attachmentsForAgent?.[0]
-        : undefined
+      : undefined
+    // Keep every selected file, including an image plus another attachment.
+    const allAttachmentsForAgent = [
+      ...(imageAttachmentForAgent ? [imageAttachmentForAgent] : []),
+      ...(attachmentsForAgent || []),
+    ]
+    const attachmentForAgent = allAttachmentsForAgent.length === 1 ? allAttachmentsForAgent[0] : undefined
 
     const userMessage: Message = {
       id: createId(),
@@ -882,7 +886,7 @@ window.speechSynthesis?.cancel?.()
           webResults,
           webSearchStatus,
           ...(attachmentForAgent ? { attachment: attachmentForAgent } : {}),
-          ...(attachmentsForAgent && attachmentsForAgent.length > 1 ? { attachments: attachmentsForAgent } : {}),
+          ...(allAttachmentsForAgent.length > 1 ? { attachments: allAttachmentsForAgent } : {}),
           messages: nextMessages.map(({ role, content: messageContent }, index) => ({
             role,
             content: imageToSend && index === nextMessages.length - 1
