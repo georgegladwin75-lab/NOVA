@@ -363,8 +363,11 @@ function toolRound(calls) {
   )
   assert.equal(approve.status, 200)
   assert.equal(approve.json.authorized, true)
+  assert.ok(typeof approve.json.sessionToken === 'string' && approve.json.sessionToken.length >= 32)
 
-  const progress = await localRoute('/api/phone-action/progress', { sessionToken: 'local-act-1', status: 'completed' }, deps(async () => sseResponse([])))
+  const started = await localRoute('/api/phone-action/progress', { sessionToken: approve.json.sessionToken, status: 'started' }, deps(async () => sseResponse([])))
+  assert.equal(started.status, 200)
+  const progress = await localRoute('/api/phone-action/progress', { sessionToken: approve.json.sessionToken, status: 'completed' }, deps(async () => sseResponse([])))
   assert.equal(progress.status, 200)
 }
 
