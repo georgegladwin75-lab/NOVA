@@ -1158,12 +1158,6 @@ window.speechSynthesis?.cancel?.()
 
 
 
-  useEffect(() => {
-    if (showSettings) {
-      void refreshGoogle()
-    }
-  }, [showSettings])
-
   function toggleMute() {
     const next = !mutedRef.current
     mutedRef.current = next
@@ -1469,7 +1463,7 @@ window.speechSynthesis?.cancel?.()
       {showSettings && (
         <section className="settings-panel" role="dialog" aria-label="NOVA Settings">
           <div className="settings-heading">
-            <div><h2>Settings</h2><p>Choose NOVA's intelligence engine.</p></div>
+            <div><h2>Settings</h2><p>Configure NOVA's on-device provider connections.</p></div>
             <button className="panel-close" onClick={() => setShowSettings(false)}>×</button>
           </div>
           <div className="settings-token">
