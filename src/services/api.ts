@@ -47,7 +47,7 @@ export function apiUrl(path: string): string {
 export async function apiFetch(
   path: string,
   options: RequestInit = {},
-  timeoutMs = DEFAULT_TIMEOUT_MS
+  _timeoutMs = DEFAULT_TIMEOUT_MS
 ): Promise<Response> {
   const endpoint = path.startsWith('/')
     ? path
