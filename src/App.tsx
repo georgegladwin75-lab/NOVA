@@ -1450,11 +1450,8 @@ window.speechSynthesis?.cancel?.()
             </button>
           </div>
           <div className="settings-token">
-            <label>In-app keys (chat, spoken replies and web search without a NOVA server)</label>
-            <p>
-              Leave the server URL blank to run these on the phone. Keys stay in this device's app
-              storage and are sent only to Groq, Fish Audio and Tavily.
-            </p>
+            <label>Provider keys (Groq, Fish Audio and Tavily)</label>
+            <p>These keys are currently stored in NOVA's app storage. Android Keystore protection is part of the next security phase. They are sent to the selected provider when you use its feature.</p>
             <input
               type="password"
               autoComplete="off"

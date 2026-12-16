@@ -227,3 +227,12 @@ console.log('NOVA in-app core tests passed.')
   assert.equal(typeof cancelDraft, 'function');
   assert.equal(typeof draftHandoff, 'function');
 }
+
+
+// Draft cancellation is a local operation with a clear not-found result.
+{
+  const { cancelDraft } = await import('../src/core/inAppAgent.ts');
+  assert.equal(cancelDraft('unknown-draft-id'), false);
+  const reply = await localRoute('/api/cancel', { id: 'unknown-draft-id' }, makeDeps({}));
+  assert.equal(reply.status, 404);
+}

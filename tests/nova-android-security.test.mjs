@@ -24,7 +24,10 @@ assert.ok(gradle.includes('Release signing is required'));
 for (const retired of ['nova-server-url', 'Self-hosted · Local model', 'Phone model library', 'nova-chat-mode']) {
   assert.ok(!app.includes(retired), 'App.tsx no longer contains ' + retired)
 }
-assert.ok(api.includes('Phone-only runtime: never fall through to a separate NOVA server'));
+assert.ok(api.includes('Phone-only API facade'));
+assert.ok(api.includes('handleLocalRequest'));
+assert.ok(!api.includes('VITE_API_BASE_URL'));
+assert.ok(!api.includes('nova-api-base-url'));
 assert.ok(api.includes('status: 501'));
 assert.ok(!api.includes('const baseUrl = getApiBaseUrl()'));
 for (const secret of ['NOVA_KEYSTORE_BASE64', 'NOVA_KEYSTORE_PASSWORD', 'NOVA_KEY_ALIAS', 'NOVA_KEY_PASSWORD']) {
