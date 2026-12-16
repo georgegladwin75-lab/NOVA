@@ -1,5 +1,5 @@
 // On-device, privacy-preserving history for approved phone actions.
-import { consumeLocalPhoneActionApproval } from './localPhoneActionApproval'
+import { consumeLocalPhoneActionApproval } from './localPhoneActionApproval.ts'
 // Session tokens are random and never included in the user-visible history.
 const KEY = 'nova-phone-action-history-v1';
 const MAX_EVENTS = 100;
