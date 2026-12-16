@@ -1,6 +1,7 @@
 import { getDeviceKey } from './deviceKeys.ts'
 import { cancelChatTask, chatTaskPayload, draftHandoff, getChatTask, startChatTask } from './inAppAgent.ts'
 import { logTtsTiming } from '../services/ttsTiming.ts'
+import { authorizePhoneAction, advancePhoneAction, listPhoneActionHistory } from './phoneActionHistory'
 
 /**
  * The part of the NOVA server that now runs inside the app.
@@ -271,17 +272,32 @@ export async function localRoute(
     return json(200, { mode: 'handoff', url: handoff.url, note: handoff.note })
   }
 
-  // Phone actions are approved on the device itself; nothing is sent to a server.
+  // Phone actions stay on-device. Authorization is recorded only after the
+  // UI's explicit approval and each progress update is tied to a random session.
   if (route === '/api/phone-action/authorize' && method !== 'GET') {
-    const kind = String(body.kind ?? '')
-    if (!['alarm', 'timer', 'calendar_event', 'open_app', 'call'].includes(kind)) {
-      return json(400, { error: 'Unsupported phone action.' })
-    }
-    return json(200, { authorized: true, sessionToken: `local-${body.id ?? 'action'}` })
+    const result = authorizePhoneAction({
+      id: String(body.id ?? ''),
+      kind: String(body.kind ?? '') as 'alarm' | 'timer' | 'calendar_event' | 'open_app' | 'call',
+      summary: typeof body.summary === 'string' ? body.summary : undefined,
+      approvalToken: String(body.approvalToken ?? ''),
+    })
+    return result.authorized ? json(200, result) : json(403, result)
   }
 
   if (route === '/api/phone-action/progress' && method !== 'GET') {
-    return json(200, { ok: true })
+    const status = String(body.status ?? '')
+    if (!['started', 'completed', 'failed', 'handoff_ready'].includes(status)) {
+      return json(400, { error: 'Invalid phone-action status.' })
+    }
+    const result = advancePhoneAction({
+      sessionToken: String(body.sessionToken ?? ''),
+      status: status as 'started' | 'completed' | 'failed' | 'handoff_ready',
+    })
+    return result.ok ? json(200, result) : json(403, result)
+  }
+
+  if (route === '/api/phone-actions/history' && method === 'GET') {
+    return json(200, { events: listPhoneActionHistory() })
   }
 
   return null

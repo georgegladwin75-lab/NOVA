@@ -112,4 +112,53 @@ const audioReply = async () =>
   assert.equal(reply.json.core, 'in-app')
 }
 
+
+ // Local phone-action history is durable, session-bound, and fail-closed.
+{
+  const values = new Map();
+  globalThis.localStorage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key),
+  };
+  const deps = makeDeps({});
+  const denied = await localRoute('/api/phone-action/authorize', {
+    id: 'missing-approval', kind: 'alarm'
+  }, deps);
+  assert.equal(denied.status, 403, 'actions without an approval token are rejected');
+
+  const authorized = await localRoute('/api/phone-action/authorize', {
+    id: 'test-action-1', kind: 'timer', summary: 'Tea timer', approvalToken: 'approved-by-user'
+  }, deps);
+  assert.equal(authorized.status, 200);
+  const sessionToken = authorized.json.sessionToken;
+  assert.equal(typeof sessionToken, 'string');
+  assert.ok(sessionToken.length >= 32);
+
+  const historyBefore = await localRoute('/api/phone-actions/history', {}, deps, 'GET');
+  assert.equal(historyBefore.json.events[0].status, 'approved');
+  assert.equal(historyBefore.json.events[0].summary, 'Tea timer');
+  assert.ok(!JSON.stringify(historyBefore.json).includes(sessionToken), 'session tokens never appear in history');
+
+  const invalidSession = await localRoute('/api/phone-action/progress', {
+    sessionToken: 'not-a-real-session', status: 'started'
+  }, deps);
+  assert.equal(invalidSession.status, 403);
+
+  const started = await localRoute('/api/phone-action/progress', { sessionToken, status: 'started' }, deps);
+  assert.equal(started.status, 200);
+  const completed = await localRoute('/api/phone-action/progress', { sessionToken, status: 'completed' }, deps);
+  assert.equal(completed.status, 200);
+  const replay = await localRoute('/api/phone-action/progress', { sessionToken, status: 'failed' }, deps);
+  assert.equal(replay.status, 403, 'terminal actions cannot be replayed or rewritten');
+
+  const historyAfter = await localRoute('/api/phone-actions/history', {}, deps, 'GET');
+  assert.equal(historyAfter.json.events[0].status, 'completed');
+  const duplicate = await localRoute('/api/phone-action/authorize', {
+    id: 'test-action-1', kind: 'timer', approvalToken: 'approved-again'
+  }, deps);
+  assert.equal(duplicate.status, 403, 'a completed action ID cannot be authorized twice');
+  globalThis.localStorage = undefined;
+}
+
 console.log('NOVA in-app core tests passed.')
