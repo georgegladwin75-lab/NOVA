@@ -318,6 +318,10 @@ const TOOLS = [
 ]
 
 /** The intent URL a draft opens when the user taps Send; nothing is sent by NOVA itself. */
+export function cancelDraft(draftId: string): boolean {
+  return drafts.delete(draftId)
+}
+
 export function draftHandoff(draftId: string, approvalToken: string): { url: string; note: string } | null {
   const draft = drafts.get(draftId)
   if (!draft || draft.approvalToken !== approvalToken) return null

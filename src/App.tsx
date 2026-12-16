@@ -18,8 +18,6 @@ import { scheduleReminder as scheduleNativeReminder, cancelReminder as cancelNat
 import { isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
 import { openExternalUrl } from './services/nativeShell'
 import MessageExtras from './components/MessageExtras'
-import { ClaimReviewPanel, ReviewedKnowledgePanel, type ClaimReview } from './components/ClaimReviewPanel'
-import DraftHistoryPanel from './components/DraftHistoryPanel'
 import PhoneActionHistoryPanel from './components/PhoneActionHistoryPanel'
 import CameraPanel from './components/CameraPanel'
 import NovaRing, { type RingState } from './components/NovaRing'
@@ -80,7 +78,6 @@ type Message = {
   drafts?: AgentDraft[]
   actions?: AgentAction[]
   taskId?: string
-  claimReviews?: ClaimReview[]
 }
 
 const CHAT_KEY = 'nova-chat'
@@ -182,8 +179,6 @@ export default function App() {
   const [reminderText, setReminderText] = useState('')
   const [reminderTime, setReminderTime] = useState('')
   const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders())
-  const [showKnowledge, setShowKnowledge] = useState(false)
-  const [showDraftHistory, setShowDraftHistory] = useState(false)
   const [showPhoneActionHistory, setShowPhoneActionHistory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
   const [memoryDraft, setMemoryDraft] = useState('')
@@ -940,9 +935,6 @@ window.speechSynthesis?.cancel?.()
         drafts: Array.isArray(data.drafts) && data.drafts.length ? data.drafts : undefined,
         actions: Array.isArray(data.actions) && data.actions.length ? data.actions : undefined,
         taskId,
-        claimReviews: Array.isArray(data.claimVerification?.results) && data.claimVerification.results.length
-          ? data.claimVerification.results as ClaimReview[]
-          : undefined,
       }
       setMessages((current) => [...current, assistantMessage].slice(-40))
       showReply(assistantMessage)
@@ -1307,8 +1299,6 @@ window.speechSynthesis?.cancel?.()
       if (selectedImage) { setSelectedImage(null); return true }
       if (selectedFiles.length) { setSelectedFiles([]); return true }
       if (showFullHistory) { setShowFullHistory(false); return true }
-      if (showDraftHistory) { setShowDraftHistory(false); return true }
-      if (showKnowledge) { setShowKnowledge(false); return true }
       if (showSettings) { setShowSettings(false); return true }
       if (showMenu) { setShowMenu(false); return true }
       if (showActivity) { setShowActivity(false); return true }
@@ -1329,8 +1319,6 @@ window.speechSynthesis?.cancel?.()
     selectedImage,
     selectedFiles,
     showFullHistory,
-    showDraftHistory,
-    showKnowledge,
     showSettings,
     showMenu,
     showActivity,
@@ -1341,9 +1329,6 @@ window.speechSynthesis?.cancel?.()
 
   const extras = (message: Message) => (
     <>
-    {message.claimReviews?.length ? (
-      <ClaimReviewPanel taskId={message.taskId} claims={message.claimReviews} />
-    ) : null}
     <MessageExtras
       cards={message.cards}
       files={message.files}
@@ -1395,11 +1380,8 @@ window.speechSynthesis?.cancel?.()
           <button onClick={() => { setShowReminders(true); setShowMenu(false) }}>
             Reminders
           </button>
-          <button onClick={() => { setShowKnowledge(true); setShowMenu(false) }}>
-            Reviewed Knowledge
-          </button>
-          <button onClick={() => { setShowDraftHistory(true); setShowMenu(false) }}>
-            Outbound Action History
+          <button onClick={() => { setShowPhoneActionHistory(true); setShowMenu(false) }}>
+            Phone Action History
           </button>
           <button onClick={() => { setShowPermissions(value => !value); setShowMenu(false) }}>
             Device Permissions
@@ -1432,24 +1414,6 @@ window.speechSynthesis?.cancel?.()
           )}
         </section>
         </>
-      )}
-      {showKnowledge && (
-        <div className="nova-knowledge-shell">
-          <div className="chat-heading">
-            <h3>Knowledge review</h3>
-            <button className="panel-close" onClick={() => setShowKnowledge(false)}>×</button>
-          </div>
-          <ReviewedKnowledgePanel />
-        </div>
-      )}
-      {showDraftHistory && (
-        <div className="nova-knowledge-shell">
-          <div className="chat-heading">
-            <h3>Outbound action history</h3>
-            <button className="panel-close" onClick={() => setShowDraftHistory(false)}>×</button>
-          </div>
-          <DraftHistoryPanel />
-        </div>
       )}
       {showPhoneActionHistory && (
         <div className="nova-knowledge-shell">

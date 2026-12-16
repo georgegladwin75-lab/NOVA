@@ -1,4 +1,3 @@
-import { apiUrl, apiFetch } from '../services/api'
 import { isLocalFileUrl, mimeForFile, openExternalUrl, openLocalFile } from '../services/nativeShell'
 import { useEffect, useState } from 'react'
 import type { AgentAction, AgentCard, AgentDraft, AgentFile } from '../services/agentActions'
@@ -20,80 +19,31 @@ const isImage = (name: string) => /\.(png|jpe?g|webp|gif|svg)$/i.test(name)
 const isAudio = (name: string) => /\.(mp3|wav|ogg)$/i.test(name)
 
 function FileView({ file }: { file: AgentFile }) {
+function FileView({ file }: { file: AgentFile }) {
   const local = isLocalFileUrl(file.url)
-  const [url, setUrl] = useState(local ? file.url : '')
   const [message, setMessage] = useState('')
-
-  useEffect(() => {
-    if (isLocalFileUrl(file.url)) {
-      setUrl(file.url)
-      return
-    }
-
-    let active = true
-
-    async function refresh() {
-      try {
-        const match = file.url.match(/^\/files\/([0-9a-f-]{36})\/([^/?#]+)/i)
-        if (!match) throw new Error('Invalid file link')
-
-        const id = match[1]
-        const name = decodeURIComponent(match[2])
-
-        const response = await apiFetch('/api/file-link', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, name })
-        })
-
-        if (!response.ok) throw new Error('Could not refresh file link')
-
-        const data = await response.json()
-        if (active && typeof data.url === 'string') {
-          setUrl(apiUrl(data.url))
-        }
-      } catch {
-        if (active) setUrl('')
-      }
-    }
-
-    refresh()
-
-    const renewalTimer = window.setInterval(refresh, 10 * 60 * 1000)
-
-    return () => {
-      active = false
-      window.clearInterval(renewalTimer)
-    }
-  }, [file.url])
-
   async function openFile() {
     setMessage('')
     try {
-      await openLocalFile({ name: file.name, url: local ? file.url : url })
+      if (!local) throw new Error('This is an old server file link. Recreate the file in this phone-only NOVA build.')
+      await openLocalFile({ name: file.name, url: file.url })
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not open the file.')
     }
   }
-
   return (
     <div className="agent-card">
       <h4>{file.name}</h4>
-      {url && isImage(file.name) && <img src={url} alt={file.name} />}
-      {url && isAudio(file.name) && <audio controls src={url} />}
-      {url ? (
-        <button type="button" className="agent-go" onClick={() => void openFile()}>
-          Open {mimeForFile(file.name).startsWith('image/') ? 'image' : 'file'}
-        </button>
-      ) : (
-        <p className="agent-status">Preparing secure file link...</p>
-      )}
-      {message && <p className="agent-status">{message}</p>}
+      {local && isImage(file.name) && <img src={file.url} alt={file.name} />}
+      {local && isAudio(file.name) && <audio controls src={file.url} />}
+      {local ? <button type="button" className="agent-go" onClick={() => void openFile()}>
+        Open {mimeForFile(file.name).startsWith('image/') ? 'image' : 'file'}
+      </button> : <p className="agent-status">This old file link is unavailable in the phone-only build.</p>}
+      {message && <p className="agent-status" role="alert">{message}</p>}
     </div>
   )
 }
-
-function CardView({ card, index }: { card: AgentCard; index: number }) {
+rd; index: number }) {
   const data = Array.isArray(card.data) ? card.data : [];
   const items = Array.isArray(card.items) ? card.items : [];
   const displayItems = card.title?.trim().toLowerCase() === 'research verification'

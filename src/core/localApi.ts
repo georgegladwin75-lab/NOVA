@@ -1,5 +1,5 @@
 import { getDeviceKey } from './deviceKeys.ts'
-import { cancelChatTask, chatTaskPayload, draftHandoff, getChatTask, startChatTask } from './inAppAgent.ts'
+import { cancelChatTask, cancelDraft, chatTaskPayload, draftHandoff, getChatTask, startChatTask } from './inAppAgent.ts'
 import { logTtsTiming } from '../services/ttsTiming.ts'
 import { authorizePhoneAction, advancePhoneAction, listPhoneActionHistory } from './phoneActionHistory.ts'
 
@@ -308,6 +308,12 @@ export async function localRoute(
 
   if (/^\/api\/agent\/tasks\/[^/]+\/claims\/\d+\/review$/.test(route)) {
     return json(501, { error: 'Claim review is not available in the phone-only NOVA build yet.', code: 'FEATURE_NOT_AVAILABLE_IN_PHONE_BUILD' })
+  }
+
+  if (route === '/api/cancel' && method !== 'GET') {
+    return cancelDraft(String(body.id ?? ''))
+      ? json(200, { cancelled: true })
+      : json(404, { error: 'Draft not found or expired.' })
   }
 
   // The user tapped Send on a draft: NOVA only fills the message in the phone's own app.

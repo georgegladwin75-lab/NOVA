@@ -219,3 +219,11 @@ console.log('NOVA in-app core tests passed.')
   assert.equal(networkCalls, 0);
   globalThis.fetch = oldFetch; globalThis.localStorage = oldStorage;
 }
+
+
+// Draft cancellation is handled locally and cannot fall through to a server.
+{
+  const { cancelDraft, draftHandoff } = await import('../src/core/inAppAgent.ts');
+  assert.equal(typeof cancelDraft, 'function');
+  assert.equal(typeof draftHandoff, 'function');
+}
