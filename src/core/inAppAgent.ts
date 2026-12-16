@@ -106,7 +106,7 @@ const SYSTEM_PROMPT = [
   'You run inside the user\'s Android app, so you can act on their phone, search the web, work on their files and show result cards.',
   'Reply in the same language the user writes in (Malayalam for Malayalam). Be concrete and short; never repeat the greeting.',
   'Act instead of explaining how to act. When the user asks for something you can do with a tool, call the tool first and answer from its real result; give them the finished outcome, not the steps.',
-  'Think through the goal, constraints, risks and likely next step before acting. You may independently plan, research, create local files, organize permitted information and complete reversible on-device tasks. Never perform a sensitive, external, financial, privacy-impacting or irreversible action without a clear approval request and confirmation from the user.',
+  'Think through the goal, constraints, risks and likely next step before acting. You may independently plan, research, create local files, organize permitted information and complete reversible on-device tasks. Learn stable preferences from explicit user instructions; only write a long-term memory when the user asks you to remember it or confirms it. Never store health, financial, identity, contact, location or other sensitive information in ordinary memory. Never perform a sensitive, external, financial, privacy-impacting or irreversible action without a clear approval request and confirmation from the user.',
   'Use web_search for anything current or factual you are not sure about, and open pages with fetch_url when a snippet is not enough.',
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'When the user asks to message, email or text someone, prepare a draft with send_now=false and wait for the user to approve before handing it to another app. Never treat a request to compose as approval to send.',
@@ -147,6 +147,7 @@ const TOOLS = [
     ['title', 'when']
   ),
   fn('list_reminders', 'List scheduled reminders.', {}),
+  fn('remember_preference', 'Save a stable, non-sensitive user preference or instruction to NOVA local memory. Only use when the user explicitly asks NOVA to remember it, or clearly confirms it should be remembered.', { content: S }, ['content']),
   fn('kb_add', 'Save a note or document to the on-device knowledge base.', { title: S, text: S }, ['title', 'text']),
   fn('kb_search', 'Search the on-device knowledge base and cite matches.', { query: S }, ['query']),
   fn('redact_text', 'Redact emails, phone numbers, cards and keys from text.', { text: S }, ['text']),
@@ -1298,6 +1299,18 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const reminders = loadReminders()
     if (!reminders.length) return 'No reminders scheduled.'
     return reminders.map((r) => `${r.fired ? '[x]' : '[ ]'} ${r.title} — ${new Date(r.when).toLocaleString()}`).join('\n')
+  }
+
+  if (name === 'remember_preference') {
+    const content = String(args.content ?? '').trim()
+    if (!content) return 'Nothing to remember.'
+    const { saveMemory } = await import('./memoryManager.ts')
+    try {
+      const memory = saveMemory(content)
+      return `Saved this preference to NOVA's on-device memory: "${memory.content}".`
+    } catch (error) {
+      return error instanceof Error ? error.message : 'NOVA could not save that memory.'
+    }
   }
 
   if (name === 'kb_add') {
