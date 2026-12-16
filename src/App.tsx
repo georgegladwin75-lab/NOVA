@@ -475,11 +475,11 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!appLocked) return
+    if (!appLocked || securityCheckError) return
     void biometricAuthenticate('NOVA', 'Unlock NOVA').then(ok => {
       if (ok) setAppLocked(false)
     })
-  }, [appLocked])
+  }, [appLocked, securityCheckError])
 
   useEffect(() => {
     localStorage.setItem(
