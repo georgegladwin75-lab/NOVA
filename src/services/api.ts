@@ -53,75 +53,11 @@ export async function apiFetch(
     ? path
     : `/${path}`
 
-  // The Android app owns its local API. Always give the in-app backend first
-  // refusal, even if an old external server URL remains saved in Settings.
-  // Only routes the app does not implement may fall through to that server.
+  // Phone-only runtime: never fall through to a separate NOVA server.
   const local = await handleLocalRequest(endpoint, options)
   if (local) return local
-
-  const baseUrl = getApiBaseUrl()
-  if (!baseUrl) {
-    throw new Error('This NOVA feature is not available in the in-app backend yet. No external server is configured.')
-  }
-
-  const controller = new AbortController()
-  const externalSignal = options.signal
-
-  let timedOut = false
-
-  const abortFromCaller = () => {
-    controller.abort(externalSignal?.reason)
-  }
-
-  if (externalSignal?.aborted) {
-    abortFromCaller()
-  } else {
-    externalSignal?.addEventListener(
-      'abort',
-      abortFromCaller,
-      { once: true }
-    )
-  }
-
-  const timeout = setTimeout(() => {
-    timedOut = true
-    controller.abort()
-  }, timeoutMs)
-
-  try {
-    const headers = new Headers(options.headers)
-    const token = getApiToken()
-    if (token) headers.set('x-nova-token', token)
-
-    return await fetch(`${baseUrl}${endpoint}`, {
-      ...options,
-      headers,
-      signal: controller.signal,
-    })
-  } catch (error) {
-    if (timedOut) {
-      throw new Error(
-        'NOVA server request timed out. Please try again.'
-      )
-    }
-
-    if (externalSignal?.aborted) {
-      throw error
-    }
-
-    if (error instanceof TypeError) {
-      throw new Error(
-        'Cannot connect to NOVA server. Check your internet connection.'
-      )
-    }
-
-    throw error
-  } finally {
-    clearTimeout(timeout)
-
-    externalSignal?.removeEventListener(
-      'abort',
-      abortFromCaller
-    )
-  }
+  return new Response(JSON.stringify({ error: 'This feature is not available in the phone-only NOVA build yet.' }), {
+    status: 501,
+    headers: { 'Content-Type': 'application/json' },
+  })
 }

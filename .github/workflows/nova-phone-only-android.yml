@@ -19,9 +19,6 @@ jobs:
     name: Build NOVA ARM64 APK with in-app agent
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env:
-      ANDROID_NDK_VERSION: 27.2.12479018
-      ANDROID_ABI: arm64-v8a
     steps:
       - name: Checkout phone-only source
         uses: actions/checkout@v4
@@ -44,12 +41,6 @@ jobs:
           packages: 'platform-tools'
           accept-android-sdk-licenses: true
 
-      - name: Install Android SDK, NDK and CMake
-        run: |
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;3.31.6" "ndk;${ANDROID_NDK_VERSION}"
-          echo "ANDROID_HOME=${ANDROID_HOME}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
-
       - name: Install JavaScript dependencies
         run: npm ci
 
@@ -64,11 +55,6 @@ jobs:
 
       - name: Build web application
         run: npm run build
-
-      - name: Compile the pinned llama.cpp Android runtime
-        run: |
-          chmod +x tools/build-llama-android.sh
-          tools/build-llama-android.sh
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
