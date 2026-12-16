@@ -38,6 +38,7 @@ try {
   assert.equal(migrated[0].id, 'legacy-12345')
   assert.equal(migrated[0].title, 'Legacy reminder')
   assert.equal(JSON.parse(localStorage.getItem('nova-reminders'))[0].title, 'Legacy reminder')
+  cancelReminder(migrated[0].id)
 
   const reminder = scheduleReminder('Tea', Date.now() + 60_000)
   assert.equal(reminder.title, 'Tea')
