@@ -1,6 +1,6 @@
 import { createId } from './core/createId'
 import { apiFetch } from './services/api'
-import { getDeviceKey, setDeviceKey } from './core/deviceKeys'
+import { getDeviceKeys, setDeviceKeys } from './core/deviceKeys'
 import {
   type AgentAction,
   type AgentCard,
@@ -194,12 +194,25 @@ export default function App() {
   const [showCamera, setShowCamera] = useState(false)
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
   const [inAppKeys, setInAppKeys] = useState({
-    groq: getDeviceKey('groq'),
-    fish: getDeviceKey('fish'),
-    tavily: getDeviceKey('tavily'),
-    voice: getDeviceKey('voice'),
+    groq: '',
+    fish: '',
+    tavily: '',
+    voice: '',
   })
-  const [inAppKeysMessage, setInAppKeysMessage] = useState('')
+  const [inAppKeysMessage, setInAppKeysMessage] = useState('Loading encrypted phone storage…')
+  useEffect(() => {
+    let active = true
+    void getDeviceKeys().then(keys => {
+      if (active) {
+        setInAppKeys(keys)
+        setInAppKeysMessage('Credentials loaded from encrypted Android storage.')
+      }
+    }).catch(() => {
+      if (active) setInAppKeysMessage('Encrypted storage could not be opened. Existing credentials were not changed.')
+    })
+    return () => { active = false }
+  }, [])
+
   const confirmingRef = useRef(false)
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({})
   const [muted, setMuted] = useState(false)
@@ -1499,12 +1512,13 @@ window.speechSynthesis?.cancel?.()
             />
             <button
               type="button"
-              onClick={() => {
-                setDeviceKey('groq', inAppKeys.groq)
-                setDeviceKey('fish', inAppKeys.fish)
-                setDeviceKey('voice', inAppKeys.voice)
-                setDeviceKey('tavily', inAppKeys.tavily)
-                setInAppKeysMessage('Keys saved on this phone.')
+              onClick={async () => {
+                try {
+                  await setDeviceKeys(inAppKeys)
+                  setInAppKeysMessage('Keys encrypted and saved in Android Keystore-backed storage.')
+                } catch {
+                  setInAppKeysMessage('Could not save credentials securely. Nothing was saved in browser storage.')
+                }
               }}
             >
               Save in-app keys

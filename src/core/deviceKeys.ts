@@ -1,35 +1,84 @@
-/**
- * Provider keys the user types on the phone. They stay in this device's WebView
- * storage, so the app can call Fish Audio and Tavily without a NOVA server.
- */
-const STORAGE_KEYS = {
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
+const LEGACY_KEYS = {
   groq: 'nova-groq-key',
   fish: 'nova-fish-key',
   tavily: 'nova-tavily-key',
   voice: 'nova-fish-voice',
 } as const
 
-export type DeviceKeyName = keyof typeof STORAGE_KEYS
+export type DeviceKeyName = keyof typeof LEGACY_KEYS
+export type DeviceKeys = Record<DeviceKeyName, string>
 
-export function getDeviceKey(name: DeviceKeyName): string {
+type SecureStoragePlugin = {
+  getAll(): Promise<{ values: Partial<DeviceKeys> }>
+  setAll(options: { values: DeviceKeys }): Promise<void>
+  removeAll(): Promise<void>
+}
+
+const SecureStorage = registerPlugin<SecureStoragePlugin>('NovaSecureStorage')
+const EMPTY_KEYS: DeviceKeys = { groq: '', fish: '', tavily: '', voice: '' }
+let cachedKeys: DeviceKeys | null = null
+let loadPromise: Promise<DeviceKeys> | null = null
+
+function nativeStorageAvailable(): boolean {
+  return Capacitor.getPlatform() === 'android'
+}
+
+/**
+ * Reads the Android Keystore-backed vault. On the first upgraded launch,
+ * migrate any legacy WebView values into the vault before deleting plaintext.
+ */
+export async function getDeviceKeys(): Promise<DeviceKeys> {
+  if (cachedKeys) return { ...cachedKeys }
+  if (!nativeStorageAvailable()) return { ...EMPTY_KEYS }
+  if (loadPromise) return loadPromise
+
+  loadPromise = (async () => {
+    const result = await SecureStorage.getAll()
+    const values: DeviceKeys = { ...EMPTY_KEYS, ...result.values }
+    const legacy: Partial<DeviceKeys> = {}
+    for (const name of Object.keys(LEGACY_KEYS) as DeviceKeyName[]) {
+      const oldValue = localStorage.getItem(LEGACY_KEYS[name]) || ''
+      if (!values[name] && oldValue) legacy[name] = oldValue
+    }
+
+    if (Object.keys(legacy).length) {
+      const migrated = { ...values, ...legacy }
+      await SecureStorage.setAll({ values: migrated })
+      cachedKeys = migrated
+    } else {
+      cachedKeys = values
+    }
+
+    // Delete legacy plaintext only after the secure read/migration succeeded.
+    for (const key of Object.values(LEGACY_KEYS)) localStorage.removeItem(key)
+    return { ...cachedKeys }
+  })()
+
   try {
-    return localStorage.getItem(STORAGE_KEYS[name]) || ''
-  } catch {
-    return ''
+    return await loadPromise
+  } finally {
+    loadPromise = null
   }
 }
 
-export function setDeviceKey(name: DeviceKeyName, value: string): void {
-  const trimmed = value.trim()
-
-  try {
-    if (trimmed) localStorage.setItem(STORAGE_KEYS[name], trimmed)
-    else localStorage.removeItem(STORAGE_KEYS[name])
-  } catch {
-    // Storage unavailable: the key simply stays unset.
+export async function setDeviceKeys(values: DeviceKeys): Promise<void> {
+  if (!nativeStorageAvailable()) throw new Error('Encrypted Android storage is available only inside the NOVA Android app.')
+  const clean: DeviceKeys = {
+    groq: values.groq.trim(),
+    fish: values.fish.trim(),
+    tavily: values.tavily.trim(),
+    voice: values.voice.trim(),
   }
+  await SecureStorage.setAll({ values: clean })
+  for (const key of Object.values(LEGACY_KEYS)) localStorage.removeItem(key)
+  cachedKeys = clean
 }
 
-export function hasDeviceKey(name: DeviceKeyName): boolean {
-  return Boolean(getDeviceKey(name))
+export async function clearDeviceKeys(): Promise<void> {
+  if (!nativeStorageAvailable()) throw new Error('Encrypted Android storage is available only inside the NOVA Android app.')
+  await SecureStorage.removeAll()
+  for (const key of Object.values(LEGACY_KEYS)) localStorage.removeItem(key)
+  cachedKeys = { ...EMPTY_KEYS }
 }

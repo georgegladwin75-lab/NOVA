@@ -1,4 +1,4 @@
-import { getDeviceKey } from './deviceKeys.ts'
+import { getDeviceKeys } from './deviceKeys.ts'
 import { cancelChatTask, cancelDraft, chatTaskPayload, draftHandoff, getChatTask, startChatTask } from './inAppAgent.ts'
 import { logTtsTiming } from '../services/ttsTiming.ts'
 import { authorizePhoneAction, advancePhoneAction, listPhoneActionHistory } from './phoneActionHistory.ts'
@@ -387,17 +387,19 @@ export async function handleLocalRequest(
     }
   }
 
+  let keys: { fish: string; tavily: string; voice: string; groq: string }
+  try {
+    keys = await getDeviceKeys()
+  } catch {
+    return new Response(JSON.stringify({ error: 'NOVA secure storage is unavailable. Provider credentials were not loaded.', code: 'SECURE_STORAGE_UNAVAILABLE' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
+  }
+
   const reply = await localRoute(
     path,
     body,
     {
       fetchImpl: (...args) => fetch(...args),
-      keys: {
-        fish: getDeviceKey('fish'),
-        tavily: getDeviceKey('tavily'),
-        voice: getDeviceKey('voice'),
-        groq: getDeviceKey('groq'),
-      },
+      keys,
       now: () => Date.now(),
     },
     method

@@ -33,6 +33,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaSmsPlugin.class);
         registerPlugin(NovaSchedulerPlugin.class);
         registerPlugin(NovaBiometricPlugin.class);
+        registerPlugin(NovaSecureStoragePlugin.class);
         registerPlugin(NovaPermissionsPlugin.class);
         super.onCreate(savedInstanceState);
 

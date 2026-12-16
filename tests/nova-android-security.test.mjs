@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-const [manifest, network, gradle, app, api, releaseScript] = await Promise.all([
+const [manifest, network, gradle, app, api, releaseScript, mainActivity, secureStorage, deviceKeys, localApi] = await Promise.all([
   read('../android/app/src/main/AndroidManifest.xml'),
   read('../android/app/src/main/res/xml/network_security_config.xml'),
   read('../android/app/build.gradle'),
   read('../src/App.tsx'),
   read('../src/services/api.ts'),
   read('../tools/release-android.sh'),
+  read('../android/app/src/main/java/com/nova/assistant/MainActivity.java'),
+  read('../android/app/src/main/java/com/nova/assistant/NovaSecureStoragePlugin.java'),
+  read('../src/core/deviceKeys.ts'),
+  read('../src/core/localApi.ts'),
 ]);
 
 assert.ok(manifest.includes('android:allowBackup="false"'));
@@ -36,4 +40,16 @@ assert.ok(releaseScript.includes('--backend-url') && releaseScript.includes('req
 assert.ok(releaseScript.includes('/api/status'));
 assert.ok(releaseScript.includes('body?.online !== true'));
 assert.ok(releaseScript.includes('npm audit --audit-level=low'));
+assert.ok(mainActivity.includes('registerPlugin(NovaSecureStoragePlugin.class)'));
+assert.ok(secureStorage.includes('AndroidKeyStore'));
+assert.ok(secureStorage.includes('AES/GCM/NoPadding'));
+assert.ok(secureStorage.includes('setRandomizedEncryptionRequired(true)'));
+assert.ok(secureStorage.includes('SharedPreferences'));
+assert.ok(deviceKeys.includes('registerPlugin<SecureStoragePlugin>(\'NovaSecureStorage\')'));
+assert.ok(deviceKeys.includes('SecureStorage.setAll'));
+assert.ok(deviceKeys.includes('localStorage.removeItem'));
+assert.ok(!deviceKeys.includes('localStorage.setItem'));
+assert.ok(!deviceKeys.includes('localStorage.getItem(STORAGE_KEYS'));
+assert.ok(localApi.includes('keys = await getDeviceKeys()'));
+assert.ok(!localApi.includes('getDeviceKey('));
 console.log('NOVA Android privacy and phone-only runtime tests passed.');
