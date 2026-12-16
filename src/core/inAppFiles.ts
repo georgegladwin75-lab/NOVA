@@ -135,6 +135,25 @@ export async function pdfFile(title: string, sections: unknown, filename?: unkno
   return makeFile(safeFileName(filename, title, 'pdf'), blob)
 }
 
+export async function imagePdfFile(filename: string, dataUrl: string): Promise<LocalFile> {
+  if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(dataUrl)) {
+    throw new Error('This image format cannot be embedded in a PDF.');
+  }
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 28;
+  const image = doc.getImageProperties(dataUrl);
+  const scale = Math.min((pageWidth - margin * 2) / image.width, (pageHeight - margin * 2) / image.height);
+  const width = image.width * scale;
+  const height = image.height * scale;
+  const x = (pageWidth - width) / 2;
+  const y = (pageHeight - height) / 2;
+  const format = /png/i.test(image.fileType) ? 'PNG' : 'JPEG';
+  doc.addImage(dataUrl, format, x, y, width, height);
+  return makeFile(safeFileName(filename, 'image', 'pdf'), doc.output('blob'));
+}
+
 export async function docxFile(title: string, sections: unknown, filename?: unknown): Promise<LocalFile> {
   const { Document, Packer, Paragraph, HeadingLevel } = await import('docx')
   const children: any[] = [
