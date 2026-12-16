@@ -1096,7 +1096,6 @@ window.speechSynthesis?.cancel?.()
       scheduleReplyExpiry()
     } finally {
   streamSpeaker.stop()
-  controller.signal.removeEventListener('abort', cancelLocalGeneration)
   if (currentRequest === requestId.current) {
     setBusy(false)
     setAgentProgress('')
