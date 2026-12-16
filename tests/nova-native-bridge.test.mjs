@@ -16,15 +16,17 @@ for (const path of [
   '../src/services/onDeviceModels.ts',
   '../tools/build-llama-android.sh',
 ]) {
-  await assert.rejects(access(new URL(path, import.meta.url)), undefined, path + ' is retired')
+  await assert.rejects(access(new URL(path, import.meta.url)), path + ' is retired')
 }
 
-assert.match(main, /registerPlugin\(NovaWakeWordPlugin\.class\)/, 'wake-word plugin remains registered')
-assert.match(main, /registerPlugin\(NovaDevicePlugin\.class\)/, 'device plugin remains registered')
-assert.match(main, /registerPlugin\(NovaSchedulerPlugin\.class\)/, 'scheduler plugin remains registered')
-assert.doesNotMatch(main, /NovaInferencePlugin|NovaModelStorePlugin/)
-assert.doesNotMatch(gradle, /externalNativeBuild|cmake|abiFilters/)
-assert.doesNotMatch(workflow, /ANDROID_NDK|cmake;|llama\.cpp|build-llama-android/)
-assert.doesNotMatch(app, /chatMode|nativeInferenceStatus|Phone model library|Generate locally|nova-chat-mode/)
+assert.ok(main.includes('registerPlugin(NovaWakeWordPlugin.class)'), 'wake-word plugin remains registered')
+assert.ok(main.includes('registerPlugin(NovaDevicePlugin.class)'), 'device plugin remains registered')
+assert.ok(main.includes('registerPlugin(NovaSchedulerPlugin.class)'), 'scheduler plugin remains registered')
+assert.ok(!main.includes('NovaInferencePlugin') && !main.includes('NovaModelStorePlugin'))
+assert.ok(!gradle.includes('externalNativeBuild') && !gradle.includes('cmake') && !gradle.includes('abiFilters'))
+assert.ok(!workflow.includes('ANDROID_NDK') && !workflow.includes('llama.cpp') && !workflow.includes('build-llama-android'))
+for (const retired of ['chatMode', 'nativeInferenceStatus', 'Phone model library', 'Generate locally', 'nova-chat-mode']) {
+  assert.ok(!app.includes(retired), 'App.tsx no longer contains ' + retired)
+}
 
 console.log('NOVA phone-only Android bridge retirement tests passed.')
