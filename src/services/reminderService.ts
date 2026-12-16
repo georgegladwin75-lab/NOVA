@@ -15,9 +15,19 @@ export function loadReminders(): Reminder[] {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '[]')
     if (!Array.isArray(raw)) return []
-    return raw
-      .filter((r) => r && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.when === 'number')
-      .map((r) => ({ id: r.id, title: r.title, when: r.when, fired: r.fired === true }))
+    const normalized: Reminder[] = raw
+      .filter((r) => r && typeof r.when === 'number' && (typeof r.title === 'string' || typeof r.text === 'string'))
+      .map((r) => ({
+        id: typeof r.id === 'string' ? r.id : `legacy-${String(r.id)}`,
+        title: typeof r.title === 'string' ? r.title : String(r.text || 'Reminder'),
+        when: r.when,
+        fired: r.fired === true,
+      }))
+    // Migrate the older chat-panel format (numeric id + text) to the shared format.
+    if (JSON.stringify(raw) !== JSON.stringify(normalized)) {
+      localStorage.setItem(KEY, JSON.stringify(normalized))
+    }
+    return normalized
   } catch {
     return []
   }
