@@ -500,19 +500,26 @@ export default function App() {
     if (stage) stage.scrollTo({ top: stage.scrollHeight, behavior: 'smooth' })
   }, [messages])
 
-  useEffect(() => {
-    let active = true
-    Promise.all(
-      permissionNames.map(async (name) => [name, await checkPermission(name)] as const),
-    ).then((items) => {
-      if (!active) return
-      setPermissions((current) => {
-        const next = { ...current }
-        items.forEach(([name, status]) => { next[name] = status })
-        return next
-      })
+  const refreshPermissions = async () => {
+    const items = await Promise.all(permissionNames.map(async (name) => [name, await checkPermission(name)] as const))
+    setPermissions((current) => {
+      const next = { ...current }
+      items.forEach(([name, status]) => { next[name] = status })
+      return next
     })
-    return () => { active = false }
+  }
+
+  useEffect(() => {
+    void refreshPermissions()
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') void refreshPermissions()
+    }
+    document.addEventListener('visibilitychange', handleResume)
+    window.addEventListener('focus', handleResume)
+    return () => {
+      document.removeEventListener('visibilitychange', handleResume)
+      window.removeEventListener('focus', handleResume)
+    }
   }, [])
 
   function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
@@ -1597,6 +1604,10 @@ window.speechSynthesis?.cancel?.()
     } catch {
       status = 'denied'
     }
+    const refreshed = await checkPermission(name)
+    if (refreshed === 'granted' || status === 'granted') status = 'granted'
+    else if (refreshed === 'denied') status = 'denied'
+    else if (refreshed === 'unsupported') status = 'unsupported'
     setPermissions((current) => ({ ...current, [name]: status }))
     logActivity('Permission request', `${name}: ${status}`)
     refreshActivity()
@@ -2498,6 +2509,7 @@ window.speechSynthesis?.cancel?.()
   </button>
 </div>
         <p className="permission-intro">NOVA only accesses these features when you use them. You stay in control of each permission.</p>
+        <button type="button" onClick={() => void refreshPermissions()}>Refresh status</button>
         <div className="permission-grid">
           {permissionNames.map((name) => {
             const details: Record<PermissionName, { icon: string; title: string; description: string }> = {
