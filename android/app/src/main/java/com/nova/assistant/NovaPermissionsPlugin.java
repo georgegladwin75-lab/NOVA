@@ -42,6 +42,8 @@ public class NovaPermissionsPlugin extends Plugin {
     @PluginMethod
     public void getStatuses(PluginCall call) {
         JSObject result = new JSObject();
+        result.put("microphone", statusFor("microphone"));
+        result.put("camera", statusFor("camera"));
         result.put("location", statusFor("location"));
         result.put("notifications", statusFor("notifications"));
         call.resolve(result);

@@ -60,6 +60,8 @@ assert.ok(permissionsPlugin.includes('Manifest.permission.RECORD_AUDIO'));
 assert.ok(permissionsPlugin.includes('Manifest.permission.CAMERA'));
 assert.ok(permissionsPlugin.includes('@Permission(alias = "microphone"'));
 assert.ok(permissionsPlugin.includes('@Permission(alias = "camera"'));
+assert.ok(permissionsPlugin.includes('result.put("microphone", statusFor("microphone"))'));
+assert.ok(permissionsPlugin.includes('result.put("camera", statusFor("camera"))'));
 assert.ok(permissionsPlugin.includes('"microphone".equals(name)') && permissionsPlugin.includes('"camera".equals(name)'));
 assert.ok(permissionManager.includes('requestDevicePermission'));
 assert.ok(permissionManager.includes('if (Capacitor.isNativePlatform())'));
