@@ -740,7 +740,7 @@ window.speechSynthesis?.cancel?.()
     const fileBlock = filesToSend.length
       ? filesToSend.map(f => f.text
           ? `\n\nAttached file: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``
-          : `\n\nAttached file: ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.size / 1024))} KB). The contents of this file cannot be read on the phone; say so plainly and offer what can be done with it.`
+          : `\n\nAttached file: ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.size / 1024))} KB). Its binary data is included with this request and is available to the process_attachment tool. Do not ask the user to attach it again.`
         ).join('')
       : ''
     const outgoing = `${content}${fileBlock}`.trim()
@@ -882,7 +882,6 @@ window.speechSynthesis?.cancel?.()
           webResults,
           webSearchStatus,
           ...(attachmentForAgent ? { attachment: attachmentForAgent } : {}),
-          ...(attachmentsForAgent && attachmentsForAgent.length > 1 ? { attachments: attachmentsForAgent } : {}),
           ...(attachmentsForAgent && attachmentsForAgent.length > 1 ? { attachments: attachmentsForAgent } : {}),
           messages: nextMessages.map(({ role, content: messageContent }, index) => ({
             role,
