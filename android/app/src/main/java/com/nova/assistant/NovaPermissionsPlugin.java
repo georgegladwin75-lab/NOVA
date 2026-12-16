@@ -14,6 +14,8 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 @CapacitorPlugin(name = "NovaPermissions", permissions = {
+    @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO }),
+    @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }),
     @Permission(alias = "location", strings = {
         Manifest.permission.ACCESS_FINE_LOCATION,
         Manifest.permission.ACCESS_COARSE_LOCATION
@@ -23,7 +25,11 @@ import com.getcapacitor.annotation.PermissionCallback;
 public class NovaPermissionsPlugin extends Plugin {
     private String statusFor(String alias) {
         if ("notifications".equals(alias) && Build.VERSION.SDK_INT < 33) return "granted";
-        if ("location".equals(alias)) {
+        if ("microphone".equals(alias)) {
+            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return "granted";
+        } else if ("camera".equals(alias)) {
+            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return "granted";
+        } else if ("location".equals(alias)) {
             boolean fine = ContextCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
             boolean coarse = ContextCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
             if (fine || coarse) return "granted";
@@ -44,7 +50,7 @@ public class NovaPermissionsPlugin extends Plugin {
     @PluginMethod
     public void requestPermission(PluginCall call) {
         String name = call.getString("name");
-        if (!"location".equals(name) && !"notifications".equals(name)) {
+        if (!"microphone".equals(name) && !"camera".equals(name) && !"location".equals(name) && !"notifications".equals(name)) {
             call.reject("Unsupported permission.");
             return;
         }

@@ -42,10 +42,7 @@ import { createStreamingSpeaker, type StreamingSpeaker } from './services/stream
 import { MAX_POLL_RETRIES, isRetryablePollStatus, pollRetryDelay } from './services/pollRetry'
 import {
   checkPermission,
-  requestMicrophone,
-  requestCamera,
-  requestLocation,
-  requestNotifications,
+  requestDevicePermission,
   type PermissionName,
   type PermissionStatus,
 } from './core/permissionManager'
@@ -1289,24 +1286,12 @@ window.speechSynthesis?.cancel?.()
   async function enablePermission(name: PermissionName) {
     let status: PermissionStatus = 'unsupported'
     try {
-      if (name === 'microphone') {
-        const stream = await requestMicrophone()
-        status = stream ? 'granted' : 'denied'
-        stream?.getTracks().forEach((track) => track.stop())
-      } else if (name === 'camera') {
-        const stream = await requestCamera()
-        status = stream ? 'granted' : 'denied'
-        stream?.getTracks().forEach((track) => track.stop())
-      } else if (name === 'location') {
-        status = await requestLocation() ? 'granted' : 'denied'
-      } else {
-        status = await requestNotifications()
-      }
+      status = await requestDevicePermission(name)
     } catch {
       status = 'denied'
     }
     const refreshed = await checkPermission(name)
-    if (refreshed === 'granted' || status === 'granted') status = 'granted'
+    if (refreshed === 'granted') status = 'granted'
     else if (refreshed === 'denied') status = 'denied'
     else if (refreshed === 'unsupported') status = 'unsupported'
     setPermissions((current) => ({ ...current, [name]: status }))

@@ -53,3 +53,15 @@ assert.ok(!deviceKeys.includes('localStorage.getItem(STORAGE_KEYS'));
 assert.ok(localApi.includes('keys = await getDeviceKeys()'));
 assert.ok(!localApi.includes('getDeviceKey('));
 console.log('NOVA Android privacy and phone-only runtime tests passed.');
+
+const permissionsPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaPermissionsPlugin.java');
+const permissionManager = await read('../src/core/permissionManager.ts');
+assert.ok(permissionsPlugin.includes('Manifest.permission.RECORD_AUDIO'));
+assert.ok(permissionsPlugin.includes('Manifest.permission.CAMERA'));
+assert.ok(permissionsPlugin.includes('@Permission(alias = "microphone"'));
+assert.ok(permissionsPlugin.includes('@Permission(alias = "camera"'));
+assert.ok(permissionsPlugin.includes('"microphone".equals(name)') && permissionsPlugin.includes('"camera".equals(name)'));
+assert.ok(permissionManager.includes('requestDevicePermission'));
+assert.ok(permissionManager.includes('if (Capacitor.isNativePlatform())'));
+assert.ok(permissionManager.includes("return (await nativePermissions.getStatuses())[name]"));
+assert.ok(app.includes('requestDevicePermission(name)'));

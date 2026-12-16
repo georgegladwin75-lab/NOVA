@@ -4,21 +4,46 @@ export type PermissionName = 'microphone' | 'camera' | 'location' | 'notificatio
 export type PermissionStatus = 'granted' | 'denied' | 'prompt' | 'unsupported'
 
 interface NovaPermissionsPlugin {
-  getStatuses(): Promise<Record<'location' | 'notifications', PermissionStatus>>
-  requestPermission(options: { name: 'location' | 'notifications' }): Promise<{ status: PermissionStatus }>
+  getStatuses(): Promise<Record<PermissionName, PermissionStatus>>
+  requestPermission(options: { name: PermissionName }): Promise<{ status: PermissionStatus }>
 }
 const nativePermissions = registerPlugin<NovaPermissionsPlugin>('NovaPermissions')
 
 export async function checkPermission(name: PermissionName): Promise<PermissionStatus> {
-  if (Capacitor.isNativePlatform() && (name === 'location' || name === 'notifications')) {
+  if (Capacitor.isNativePlatform()) {
     try { return (await nativePermissions.getStatuses())[name] ?? 'unsupported' }
     catch { return 'unsupported' }
+  }
+  if (name === 'notifications' && 'Notification' in window) {
+    const state = Notification.permission
+    return state === 'default' ? 'prompt' : state
   }
   if (!navigator.permissions) return 'unsupported'
   try {
     const permission = await navigator.permissions.query({ name: name as PermissionName & PermissionDescriptor['name'] })
     return permission.state
   } catch { return 'unsupported' }
+}
+
+export async function requestDevicePermission(name: PermissionName): Promise<PermissionStatus> {
+  if (Capacitor.isNativePlatform()) {
+    const result = await nativePermissions.requestPermission({ name })
+    return result.status
+  }
+  if (name === 'microphone') {
+    const stream = await requestMicrophone()
+    if (!stream) return 'denied'
+    stream.getTracks().forEach(track => track.stop())
+    return 'granted'
+  }
+  if (name === 'camera') {
+    const stream = await requestCamera()
+    if (!stream) return 'denied'
+    stream.getTracks().forEach(track => track.stop())
+    return 'granted'
+  }
+  if (name === 'location') return (await requestLocation()) ? 'granted' : 'denied'
+  return requestNotifications()
 }
 export async function requestMicrophone(): Promise<MediaStream | null> {
   if (!navigator.mediaDevices?.getUserMedia) return null
