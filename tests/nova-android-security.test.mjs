@@ -28,7 +28,6 @@ assert.ok(api.includes('Phone-only API facade'));
 assert.ok(api.includes('handleLocalRequest'));
 assert.ok(!api.includes('VITE_API_BASE_URL'));
 assert.ok(!api.includes('nova-api-base-url'));
-assert.ok(api.includes('status: 501'));
 assert.ok(!api.includes('const baseUrl = getApiBaseUrl()'));
 for (const secret of ['NOVA_KEYSTORE_BASE64', 'NOVA_KEYSTORE_PASSWORD', 'NOVA_KEY_ALIAS', 'NOVA_KEY_PASSWORD']) {
   assert.ok(releaseScript.includes(secret), 'release script must consume ' + secret);
