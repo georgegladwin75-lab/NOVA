@@ -16,7 +16,6 @@ import { runPhoneAction } from './services/deviceActions'
 import { issueLocalPhoneActionApproval } from './core/localPhoneActionApproval'
 import { scheduleReminder as scheduleNativeReminder, cancelReminder as cancelNativeReminder } from './services/schedulerService'
 import { isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
-import { openExternalUrl } from './services/nativeShell'
 import MessageExtras from './components/MessageExtras'
 import PhoneActionHistoryPanel from './components/PhoneActionHistoryPanel'
 import CameraPanel from './components/CameraPanel'
@@ -637,6 +636,12 @@ export default function App() {
     }
 
     return ''
+  }
+
+  function needsWebSearch(text: string): boolean {
+    const value = text.toLowerCase()
+    return /\\b(search|google|look up|find online|browse|internet|real[- ]time|latest|current)\\b/i.test(value) ||
+      /\\b(search cheyy|google cheyy|online nokk|internetil nokk)\\w*/i.test(value)
   }
 
   async function sendMessage(text = input, imageOverride?: string) {
@@ -1662,7 +1667,6 @@ window.speechSynthesis?.cancel?.()
             className="clear-chat"
             onClick={() => {
               clearMemories()
-              setPendingMemoryActions([])
               refreshMemories()
             }}
           >

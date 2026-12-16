@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiFetch, setApiToken } from '../services/api'
+import { apiFetch } from '../services/api'
 
 type Status = {
   you: { kind: 'master' | 'device'; name: string; id: string }
@@ -53,7 +53,6 @@ export default function SecurityPanel() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Pairing failed.')
-      setApiToken(data.token)
       setNotice('Done. This device now has its own private key. The master token is no longer saved on this device, so keep it safe in your .env file.')
       await refresh()
     } catch (error) {
@@ -69,7 +68,6 @@ export default function SecurityPanel() {
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not remove the device.')
       if (status && id === status.you.id) {
-        setApiToken('')
         setNotice('This device was removed. Enter a key in Settings to use NOVA again.')
         setStatus(null)
         setBusy(false)

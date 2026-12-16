@@ -1,5 +1,5 @@
 import { isLocalFileUrl, mimeForFile, openExternalUrl, openLocalFile } from '../services/nativeShell'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { AgentAction, AgentCard, AgentDraft, AgentFile } from '../services/agentActions'
 
 type Props = {
