@@ -29,6 +29,16 @@ try {
 
   const { scheduleReminder, loadReminders, cancelReminder, armReminder } = await import(pathToFileURL(path.join(directory, 'reminderService.js')))
 
+  // Older app builds stored reminders as numeric ids and a "text" field.
+  localStorage.setItem('nova-reminders', JSON.stringify([
+    { id: 12345, text: 'Legacy reminder', when: Date.now() + 120_000 }
+  ]))
+  const migrated = loadReminders()
+  assert.equal(migrated.length, 1)
+  assert.equal(migrated[0].id, 'legacy-12345')
+  assert.equal(migrated[0].title, 'Legacy reminder')
+  assert.equal(JSON.parse(localStorage.getItem('nova-reminders'))[0].title, 'Legacy reminder')
+
   const reminder = scheduleReminder('Tea', Date.now() + 60_000)
   assert.equal(reminder.title, 'Tea')
   assert.equal(loadReminders().length, 1)
