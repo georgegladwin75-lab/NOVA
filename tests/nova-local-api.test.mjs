@@ -100,9 +100,10 @@ const audioReply = async () =>
   assert.equal(reply.status, 503)
 }
 
-// Routes the app does not own fall through to the server.
+// Weather is handled locally and validates its required location.
 {
-  assert.equal(await localRoute('/api/weather', {}, makeDeps({})), null)
+  const weather = await localRoute('/api/weather', {}, makeDeps({}))
+  assert.equal(weather.status, 400)
   assert.equal(await localRoute('/api/google/status', {}, makeDeps({})), null)
 }
 
