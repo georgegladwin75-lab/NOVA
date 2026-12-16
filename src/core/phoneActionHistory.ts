@@ -2,6 +2,16 @@
 // Session tokens are random and never included in the user-visible history.
 const KEY = 'nova-phone-action-history-v1';
 const MAX_EVENTS = 100;
+const fallbackValues = new Map<string, string>();
+const fallbackStorage = {
+  getItem: (key: string) => fallbackValues.get(key) ?? null,
+  setItem: (key: string, value: string) => { fallbackValues.set(key, value); },
+};
+function storage() {
+  return typeof globalThis.localStorage !== 'undefined' && globalThis.localStorage
+    ? globalThis.localStorage
+    : fallbackStorage;
+}
 
 export type PhoneActionStatus = 'approved' | 'started' | 'completed' | 'failed' | 'handoff_ready';
 export type PhoneActionKind = 'alarm' | 'timer' | 'calendar_event' | 'open_app' | 'call';
@@ -21,7 +31,7 @@ function emptyJournal(): Journal { return { version: 1, events: [], sessions: []
 
 function readJournal(): Journal {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = storage().getItem(KEY);
     if (!raw) return emptyJournal();
     const parsed = JSON.parse(raw);
     if (parsed?.version !== 1 || !Array.isArray(parsed.events) || !Array.isArray(parsed.sessions)) return emptyJournal();
@@ -33,7 +43,7 @@ function writeJournal(journal: Journal): void {
   journal.events = journal.events.slice(-MAX_EVENTS);
   const activeIds = new Set(journal.events.filter(e => e.status === 'approved' || e.status === 'started').map(e => e.id));
   journal.sessions = journal.sessions.filter(s => activeIds.has(s.eventId)).slice(-MAX_EVENTS);
-  localStorage.setItem(KEY, JSON.stringify(journal));
+  storage().setItem(KEY, JSON.stringify(journal));
 }
 
 function randomToken(): string {
