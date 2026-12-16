@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { localRoute } from '../src/core/localApi.ts'
 import { getChatTask } from '../src/core/inAppAgent.ts'
+import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
 
 function sseResponse(chunks) {
   const encoder = new TextEncoder()
@@ -356,9 +357,11 @@ function toolRound(calls) {
 
 // Phone actions are approved and reported on the device; no server is contacted.
 {
+  const params = { hour: 6, minute: 30 }
+  const approvalToken = issueLocalPhoneActionApproval({ id: 'act-1', kind: 'alarm', params })
   const approve = await localRoute(
     '/api/phone-action/authorize',
-    { id: 'act-1', kind: 'alarm', params: { hour: 6, minute: 30 }, approvalToken: 'local-act-1' },
+    { id: 'act-1', kind: 'alarm', params, approvalToken },
     deps(async () => sseResponse([]))
   )
   assert.equal(approve.status, 200)
