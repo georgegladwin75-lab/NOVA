@@ -285,3 +285,87 @@ button, input {
   border-radius: 8px; color: #e8f1ff; background: #101b2b; font: inherit;
 }
 .nova-claim-review button { margin: 6px 6px 6px 0; }
+
+
+/* Permission center: clear purpose, state and user control. */
+.permission-intro {
+  margin: -6px 0 16px;
+  color: #9aa9c8;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.permission-item {
+  min-height: 176px;
+  gap: 10px;
+  padding: 15px;
+  border-color: rgba(137, 164, 220, 0.2);
+  background: linear-gradient(155deg, rgba(23, 36, 63, 0.96), rgba(12, 21, 40, 0.98));
+}
+.permission-item.is-granted {
+  border-color: rgba(83, 230, 162, 0.32);
+  background: linear-gradient(155deg, rgba(18, 54, 55, 0.62), rgba(12, 26, 43, 0.98));
+}
+.permission-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.permission-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border: 1px solid rgba(130, 170, 255, 0.2);
+  border-radius: 11px;
+  background: rgba(110, 145, 255, 0.12);
+  font-size: 17px;
+}
+.permission-name {
+  color: #e8efff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.permission-description {
+  min-height: 38px;
+  margin: 0;
+  color: #91a0bf;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.permission-item > .status-granted,
+.permission-item > .status-other {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.permission-item > .status-granted::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #53e6a2;
+  box-shadow: 0 0 9px rgba(83, 230, 162, .55);
+}
+.permission-item > .status-other::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffbd69;
+}
+.permission-item button {
+  min-height: 36px;
+  margin-top: auto;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+@media (max-width: 360px) {
+  .permission-item { min-height: 160px; padding: 12px; }
+  .permission-description { font-size: 11px; }
+}
