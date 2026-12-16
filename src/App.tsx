@@ -1,5 +1,5 @@
 import { createId } from './core/createId'
-import { apiFetch, getApiToken, setApiToken } from './services/api'
+import { apiFetch } from './services/api'
 import { getDeviceKey, setDeviceKey } from './core/deviceKeys'
 import {
   type AgentAction,
@@ -186,9 +186,6 @@ export default function App() {
   const [showDraftHistory, setShowDraftHistory] = useState(false)
   const [showPhoneActionHistory, setShowPhoneActionHistory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
-  const [memoryConsent, setMemoryConsent] = useState(() => localStorage.getItem('nova-memory-consent') === 'true')
-  const [memoryCloudConsent, setMemoryCloudConsent] = useState(false)
-  const [memoryPrivacyNotice, setMemoryPrivacyNotice] = useState('')
   const [memoryDraft, setMemoryDraft] = useState('')
   const [memoryDraftError, setMemoryDraftError] = useState('')
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null)
@@ -198,13 +195,10 @@ export default function App() {
   const [memoryImportPreview, setMemoryImportPreview] = useState<MemoryItem[] | null>(null)
   const [memoryImportMessage, setMemoryImportMessage] = useState('')
   const memoryImportInputRef = useRef<HTMLInputElement>(null)
-  const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
   const [showMenu, setShowMenu] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showCamera, setShowCamera] = useState(false)
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
-  const [tokenInput, setTokenInput] = useState<string>(getApiToken)
-  const [tokenSaved, setTokenSaved] = useState(false)
   const [inAppKeys, setInAppKeys] = useState({
     groq: getDeviceKey('groq'),
     fish: getDeviceKey('fish'),
@@ -214,8 +208,6 @@ export default function App() {
   const [inAppKeysMessage, setInAppKeysMessage] = useState('')
   const confirmingRef = useRef(false)
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({})
-  const [googleStatus, setGoogleStatus] = useState<{ configured: boolean; connected: boolean } | null>(null)
-  const [googleMessage, setGoogleMessage] = useState('')
   const [muted, setMuted] = useState(false)
   const mutedRef = useRef(false)
   const streamSpeakerRef = useRef<StreamingSpeaker | null>(null)
@@ -616,34 +608,6 @@ export default function App() {
     refreshMemories()
   }
 
-  function canExtractMemory(text: string): boolean {
-    if (text.trim().length < 20 || text.length > 1000) return false
-
-    const sensitive = /password|passcode|api.?key|secret|token|otp|medical|diagnos|medication|bank|credit.?card|debit.?card|account.?number|phone.?number|email.?address|home.?address|aadhaar|passport|precise.?location/i
-
-    return !sensitive.test(text)
-  }
-  function needsWebSearch(text: string): boolean {
-    const value = text.toLowerCase()
-
-    const explicitSearch =
-      /\b(search(?: online| the web)?|google|look up|find online|browse|internet|web access|up.to.date|real.time|live information)\b/i.test(value) ||
-      /തിരഞ്ഞ്|തിരയൂ|ഓൺലൈനിൽ നോക്ക|ഇന്റർനെറ്റിൽ നോക്ക/i.test(value) ||
-      /\b(search cheyy|google cheyy|online nokk|internetil nokk)\w*/i.test(value)
-
-    const currentTopics =
-      /\b(latest|current|news|headlines|forecast|temperature|price|cost|ott|release date|streaming|schedule|score|recent|updates?|traffic|exchange rate|stock price|election results|live data)\b/i.test(value) ||
-      /വാർത്ത|കാലാവസ്ഥ|താപനില|വില|വിനിമയ നിരക്ക്|തിരഞ്ഞെടുപ്പ് ഫലം|ഒടിടി|റിലീസ്/i.test(value) ||
-      /\b(innathe news|puthiya news|ippozhathe|innathe vila|latest news|current news)\b/i.test(value)
-
-    const timeSensitive =
-      /\b(today|tonight|tomorrow|now|currently|this week|this month|2026|innu|nale|ippo|puthiya)\b/i.test(value) ||
-      /ഇന്ന്|നാളെ|ഇപ്പോൾ|പുതിയ|ഇപ്പോഴത്തെ/i.test(value)
-
-    return explicitSearch || currentTopics ||
-      (timeSensitive && /\b(who|what|when|where|how much|എന്ത്|ആര്|ആരാണ്|എപ്പോൾ|എവിടെ)\b/i.test(value))
-  }
-
   function needsWeather(text: string): boolean {
     const value = text.toLowerCase()
 
@@ -989,51 +953,7 @@ window.speechSynthesis?.cancel?.()
       )
       refreshActivity()
 
-            if (memoryConsent && !imageToSend && canExtractMemory(content)) {
-        setPendingMemoryActions([])
-        void apiFetch('/api/memory/extract', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            consent: true,
-            cloudConsent: memoryCloudConsent,
-            messages: nextMessages
-              .filter(message => message.role === 'user')
-              .map(message => message.content)
-              .filter(canExtractMemory)
-              .slice(-5),
-
-            existingMemories: getMemories()
-              .slice(-30)
-              .map(({ id, content }) => ({ id, content })),
-          }),
-        })
-          .then(async response => {
-            const result = await response.json().catch(() => ({}))
-            if (!response.ok) {
-              if (result.error === 'cloud_consent_required') {
-                setMemoryPrivacyNotice('Memory suggestions were not sent: the configured memory endpoint is remote. Enable the separate cloud-processing permission only if you want selected eligible messages and memory notes sent there.')
-                setShowMemory(true)
-              }
-              return null
-            }
-            return result
-          })
-          .then(result => {
-            if (localStorage.getItem('nova-memory-consent') !== 'true') return
-            if (!Array.isArray(result?.actions)) return
-            const suggestions = result.actions.filter((action: any) =>
-              action &&
-              (action.type === 'add' || action.type === 'update') &&
-              typeof action.content === 'string' &&
-              action.content.trim().length > 0 &&
-              (action.type !== 'update' || typeof action.id === 'string')
-            ).slice(0, 3)
-            setPendingMemoryActions(suggestions)
-            if (suggestions.length > 0) setShowMemory(true)
-          })
-          .catch(() => {})
-            }
+      
 
       try {
         if (mutedRef.current) {
@@ -1236,36 +1156,7 @@ window.speechSynthesis?.cancel?.()
     }
   }
 
-  async function refreshGoogle() {
-    try {
-      const response = await apiFetch('/api/google/status')
-      setGoogleStatus(response.ok ? await response.json() : null)
-    } catch {
-      setGoogleStatus(null)
-    }
-  }
 
-  async function connectGoogle() {
-    try {
-      const response = await apiFetch('/api/google/connect')
-      const payload = await response.json()
-      if (!response.ok) throw new Error(payload.error || 'Could not start Google sign-in.')
-      setGoogleMessage('Finish signing in in the browser, then tap Refresh.')
-      await openExternalUrl(payload.url)
-    } catch (error) {
-      setGoogleMessage(error instanceof Error ? error.message : 'Could not start Google sign-in.')
-    }
-  }
-
-  async function disconnectGoogleAccount() {
-    try {
-      await apiFetch('/api/google/disconnect', { method: 'POST' })
-      setGoogleMessage('Disconnected.')
-    } catch {
-      setGoogleMessage('Could not disconnect. Try again.')
-    }
-    await refreshGoogle()
-  }
 
   useEffect(() => {
     if (showSettings) {
@@ -1660,49 +1551,7 @@ window.speechSynthesis?.cancel?.()
             </button>
             {inAppKeysMessage && <p role="status">{inAppKeysMessage}</p>}
           </div>
-          <div className="settings-token">
-            <label htmlFor="nova-token">Optional master/device token (protected security and remote access)</label>
-            <input
-              id="nova-token"
-              type="password"
-              autoComplete="off"
-              value={tokenInput}
-              onChange={event => {
-                setTokenInput(event.target.value)
-                setTokenSaved(false)
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setApiToken(tokenInput.trim())
-                setTokenSaved(true)
-              }}
-            >
-              {tokenSaved ? 'Saved' : 'Save token'}
-            </button>
-          </div>
-          <div className="settings-token">
-            <label>Google (read-only calendar and Gmail)</label>
-            <p>
-              {googleStatus === null
-                ? 'Cannot reach the server. Check the access token above.'
-                : !googleStatus.configured
-                  ? 'Not set up on the server yet (see NOVA_FIXES.md).'
-                  : googleStatus.connected
-                    ? 'Connected.'
-                    : 'Not connected.'}
-            </p>
-            {googleStatus?.configured && (
-              googleStatus.connected ? (
-                <button type="button" onClick={() => void disconnectGoogleAccount()}>Disconnect Google</button>
-              ) : (
-                <button type="button" onClick={() => void connectGoogle()}>Connect Google</button>
-              )
-            )}
-            <button type="button" onClick={() => void refreshGoogle()}>Refresh</button>
-            {googleMessage && <p>{googleMessage}</p>}
-          </div>
+
         </section>
       )}
 
@@ -1917,64 +1766,6 @@ window.speechSynthesis?.cancel?.()
           <small>Imports are only saved after confirmation. Backup files are readable JSON and are not encrypted. Pinned memories are kept even after their expiry date until you unpin or delete them.</small>
         </div>
 
-        <div className="activity-item">
-          <label>
-            <input
-              type="checkbox"
-              checked={memoryConsent}
-              onChange={(event) => {
-                const enabled = event.target.checked
-                setMemoryConsent(enabled)
-                localStorage.setItem('nova-memory-consent', enabled ? 'true' : 'false')
-                if (!enabled) {
-                  setPendingMemoryActions([])
-                  setMemoryCloudConsent(false)
-                  setMemoryPrivacyNotice('')
-                }
-              }}
-            />
-            Allow NOVA to suggest memories from conversations
-          </label>
-          <small>Off by default. Selected eligible user messages and existing memory notes may be sent to the configured memory model for suggestions. Suggestions are not saved until you approve each one. This is not model training.</small>
-          <label>
-            <input type="checkbox" checked={memoryCloudConsent} onChange={event => { setMemoryCloudConsent(event.target.checked); setMemoryPrivacyNotice('') }} />
-            Separately allow cloud processing if the configured memory model is cloud-hosted
-          </label>
-          <small>This permission is off by default. It is required for Groq and for any Ollama endpoint that is not on the NOVA server's loopback interface.</small>
-          {memoryPrivacyNotice && <p role="status">{memoryPrivacyNotice}</p>}
-        </div>
-
-        {pendingMemoryActions.length > 0 && (
-          <div className="activity-item">
-            <strong>Memory suggestions awaiting approval</strong>
-            {pendingMemoryActions.map((action, index) => (
-              <div key={action.id || `new-${index}`}>
-                <span>{action.type === 'update' ? 'Update: ' : 'Save: '}{action.content}</span>
-                <button
-                  className="clear-chat"
-                  onClick={() => {
-                    try {
-                      if (action.type === 'add') saveMemory(action.content)
-                      if (action.type === 'update' && action.id) updateMemory(action.id, action.content)
-                      setPendingMemoryActions(current => current.filter((_, itemIndex) => itemIndex !== index))
-                      refreshMemories()
-                    } catch (error) {
-                      console.warn('Memory approval failed:', error)
-                    }
-                  }}
-                >
-                  Approve
-                </button>
-                <button
-                  className="clear-chat"
-                  onClick={() => setPendingMemoryActions(current => current.filter((_, itemIndex) => itemIndex !== index))}
-                >
-                  Discard
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
 
         {memories.length === 0 ? (
           <p>No saved memories yet.</p>

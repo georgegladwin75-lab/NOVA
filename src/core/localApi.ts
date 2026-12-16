@@ -6,10 +6,9 @@ import { authorizePhoneAction, advancePhoneAction, listPhoneActionHistory } from
 /**
  * The part of the NOVA server that now runs inside the app.
  *
- * The providers NOVA talks to (Fish Audio, Tavily) send
- * `access-control-allow-origin: *`, so the WebView can call them directly with
- * a key the user typed on this phone. Anything this module does not answer
- * falls through to the configured NOVA server, which keeps the port gradual.
+ * Provider calls run directly from the WebView using keys configured in NOVA.
+ * This module never contacts a NOVA backend server. Unsupported routes return
+ * an explicit 501 response so missing features cannot silently fall through.
  */
 export type LocalReply = {
   status: number
@@ -308,7 +307,7 @@ export async function localRoute(
   }
 
   if (/^\/api\/agent\/tasks\/[^/]+\/claims\/\d+\/review$/.test(route)) {
-    return json(503, { error: 'Claim review needs the NOVA server.' })
+    return json(501, { error: 'Claim review is not available in the phone-only NOVA build yet.', code: 'FEATURE_NOT_AVAILABLE_IN_PHONE_BUILD' })
   }
 
   // The user tapped Send on a draft: NOVA only fills the message in the phone's own app.
@@ -374,9 +373,11 @@ export async function handleLocalRequest(
   let body: Record<string, unknown> = {}
   if (typeof options.body === 'string') {
     try {
-      body = JSON.parse(options.body) as Record<string, unknown>
+      const parsed: unknown = JSON.parse(options.body)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return new Response(JSON.stringify({ error: 'Request body must be a JSON object.', code: 'INVALID_REQUEST_BODY' }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+      body = parsed as Record<string, unknown>
     } catch {
-      return null
+      return new Response(JSON.stringify({ error: 'Request body contains invalid JSON.', code: 'INVALID_REQUEST_BODY' }), { status: 400, headers: { 'Content-Type': 'application/json' } })
     }
   }
 
@@ -396,5 +397,6 @@ export async function handleLocalRequest(
     method
   )
 
-  return reply ? toResponse(reply) : null
+  if (reply) return toResponse(reply)
+  return new Response(JSON.stringify({ error: 'This feature is not available in the phone-only NOVA build yet.', code: 'FEATURE_NOT_AVAILABLE_IN_PHONE_BUILD', path }), { status: 501, headers: { 'Content-Type': 'application/json' } })
 }

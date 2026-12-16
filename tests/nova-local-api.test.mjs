@@ -201,3 +201,21 @@ const audioReply = async () =>
 }
 
 console.log('NOVA in-app core tests passed.')
+
+
+// Unsupported endpoints never fall back to a separate server; malformed bodies fail clearly.
+{
+  const oldFetch = globalThis.fetch, oldStorage = globalThis.localStorage;
+  const values = new Map();
+  globalThis.localStorage = { getItem:k=>values.get(k)??null, setItem:(k,v)=>values.set(k,String(v)), removeItem:k=>values.delete(k) };
+  let networkCalls = 0;
+  globalThis.fetch = async () => { networkCalls++; throw new Error('unexpected network fallback'); };
+  const { handleLocalRequest } = await import('../src/core/localApi.ts');
+  const unsupported = await handleLocalRequest('/api/google/status', { method: 'GET' });
+  assert.equal(unsupported.status, 501);
+  assert.equal((await unsupported.json()).code, 'FEATURE_NOT_AVAILABLE_IN_PHONE_BUILD');
+  assert.equal((await handleLocalRequest('/api/agent', { method: 'POST', body: '{bad' })).status, 400);
+  assert.equal((await handleLocalRequest('/api/agent', { method: 'POST', body: '[]' })).status, 400);
+  assert.equal(networkCalls, 0);
+  globalThis.fetch = oldFetch; globalThis.localStorage = oldStorage;
+}
