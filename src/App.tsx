@@ -533,12 +533,13 @@ export default function App() {
       }
     }
 
-    const imageFile = files.find(f => f.type.startsWith('image/'))
-    if (imageFile) {
-      if (imageFile.size > 5 * 1024 * 1024) {
-        alert('Image must be smaller than 5 MB.')
-        return
-      }
+    const imageFiles = files.filter(f => f.type.startsWith('image/'))
+    if (imageFiles.some(file => file.size > 5 * 1024 * 1024)) {
+      alert('Each image must be smaller than 5 MB.')
+      return
+    }
+    const [firstImage, ...extraImages] = imageFiles
+    if (firstImage) {
       const reader = new FileReader()
       reader.onload = () => {
         if (typeof reader.result === 'string') {
@@ -546,12 +547,12 @@ export default function App() {
           setShowAttachments(false)
         }
       }
-      reader.readAsDataURL(imageFile)
+      reader.readAsDataURL(firstImage)
     }
 
-    const otherFiles = files.filter(f => !f.type.startsWith('image/'))
+    // Keep additional images and all non-image documents as agent attachments.
+    const otherFiles = [...extraImages, ...files.filter(f => !f.type.startsWith('image/'))]
     if (otherFiles.length) {
-      setSelectedImage(null)
       void Promise.all(otherFiles.map(file => new Promise<void>((resolve) => {
         const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
         if (textLike) {
