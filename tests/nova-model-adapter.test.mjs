@@ -190,8 +190,8 @@ const excessiveToolStream = await requestNOVAChatCompletion({
       headers: { get: () => 'text/event-stream' },
       body: new ReadableStream({
         start(controller) {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: excessiveToolCalls } }] })}\\n\\n`));
-          controller.enqueue(encoder.encode('data: [DONE]\\n\\n'));
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: excessiveToolCalls } }] })}\n\n`));
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
           controller.close();
         }
       }),
