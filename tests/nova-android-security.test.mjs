@@ -75,6 +75,9 @@ assert.ok(shellPlugin.includes('Open file outside NOVA?'), 'external file openin
 assert.ok(shellPlugin.includes('safeOpenMime(requestedMime)'), 'external file MIME types must be restricted');
 assert.ok(shellPlugin.includes('Do not hand HTML, SVG, scripts, or arbitrary active content to a viewer.'));
 assert.ok(shellPlugin.includes('java.util.UUID.randomUUID()'), 'external file cache names must not overwrite prior files');
+assert.ok(shellPlugin.includes('maxEncodedLength'), 'reject oversized base64 before decoding it into memory');
+assert.ok(shellPlugin.includes('name.length() > 120'), 'bound external file display names');
+assert.ok(shellPlugin.includes('requestedMime.length() <= 128'), 'bound untrusted MIME input');
 assert.ok(shellPlugin.includes('FLAG_GRANT_READ_URI_PERMISSION'));
 assert.ok(!shellPlugin.includes('FLAG_GRANT_WRITE_URI_PERMISSION'));
 
