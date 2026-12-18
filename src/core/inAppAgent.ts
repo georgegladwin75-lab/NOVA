@@ -598,7 +598,7 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
   if (attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name)) {
     const mammoth = await import('mammoth')
     const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-    const extracted = await mammoth.extractRawText({ arrayBuffer })
+    const mammothOptions = typeof Buffer !== 'undefined' ? { buffer: Buffer.from(bytes) } : { arrayBuffer }\n    const extracted = await mammoth.extractRawText(mammothOptions as any)
     const original = extracted.value || ''
     const count = original.split(find).length - 1
     if (!count) return { file: null as unknown as LocalFile, count: 0 }

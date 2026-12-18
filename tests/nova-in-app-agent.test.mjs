@@ -1021,7 +1021,7 @@ function toolRound(calls) {
   const savedDocxRes = await fetch(task.result.files[0].url)
   const savedDocxBytes = new Uint8Array(await savedDocxRes.arrayBuffer())
   const mammoth = await import('mammoth')
-  const savedDocxText = await mammoth.extractRawText({ arrayBuffer: savedDocxBytes.buffer })
+  const savedDocxText = await mammoth.extractRawText({ buffer: Buffer.from(savedDocxBytes) })
   assert.ok(savedDocxText.value.includes('NOVA'))
   assert.ok(!savedDocxText.value.includes('hello world'))
 }
