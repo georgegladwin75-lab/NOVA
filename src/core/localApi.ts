@@ -278,6 +278,28 @@ export async function localRoute(
           .filter((item): item is NonNullable<typeof item> => !!item)
       : undefined
 
+    // Enforce the same 5 MB aggregate attachment budget at the in-app
+    // boundary, not only in the file picker (which can be bypassed by callers).
+    const incomingAttachments = attachments?.length ? attachments : attachment ? [attachment] : []
+    const maxAttachmentBytes = 5 * 1024 * 1024
+    let attachmentBytes = 0
+    for (const item of incomingAttachments) {
+      const size = item.size
+      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > maxAttachmentBytes) {
+        return json(400, { error: 'Invalid attachment size. Each file must be 5 MB or smaller.', code: 'INVALID_ATTACHMENT_SIZE' })
+      }
+      attachmentBytes += size
+      if (attachmentBytes > maxAttachmentBytes) {
+        return json(413, { error: 'Attachments exceed NOVA\'s 5 MB total limit. Attach fewer or smaller files.', code: 'ATTACHMENT_LIMIT_EXCEEDED' })
+      }
+      if (typeof item.text === 'string' && item.text.length > 40000) {
+        return json(400, { error: 'Attachment text exceeds the 40,000-character processing limit.', code: 'ATTACHMENT_TEXT_TOO_LARGE' })
+      }
+      if (typeof item.dataUrl === 'string' && item.dataUrl.length > Math.ceil(maxAttachmentBytes * 4 / 3) + 256) {
+        return json(413, { error: 'Attachment data exceeds NOVA\'s 5 MB total limit.', code: 'ATTACHMENT_LIMIT_EXCEEDED' })
+      }
+    }
+
     const taskId = startChatTask({
       messages,
       memories,
