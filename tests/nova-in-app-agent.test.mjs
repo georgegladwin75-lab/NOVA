@@ -1370,4 +1370,27 @@ for (const testCase of [
   assert.equal(task.result.files?.length ?? 0, 0)
 }
 
+
+// Invalid and duplicate worksheet names are normalized instead of breaking workbook creation.
+{
+  const sheets = [
+    { name: 'Sales/2026', rows: [['value'], [1]] },
+    { name: 'Sales/2026', rows: [['value'], [2]] },
+    { name: "'Sales/2026'", rows: [['value'], [3]] },
+  ]
+  const started = await localRoute('/api/agent', {
+    messages: [{ role: 'user', content: 'Create a workbook with three sheets' }],
+  }, deps(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (!body.messages.some((m) => m.role === 'tool')) {
+      return toolRound([['xlsx-names', 'create_xlsx', { filename: 'sheet-names', sheets }]])
+    }
+    const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join(' ')
+    return sseResponse([event(output.includes('Created sheet-names.xlsx') ? 'Workbook created safely.' : output), 'data: [DONE]\\n\\n'])
+  }))
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'Workbook created safely.')
+  assert.equal(task.result.files?.length, 1)
+}
+
 console.log('NOVA in-app agent tests passed.')
