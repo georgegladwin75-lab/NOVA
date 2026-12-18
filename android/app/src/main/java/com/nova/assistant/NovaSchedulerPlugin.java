@@ -67,7 +67,7 @@ public class NovaSchedulerPlugin extends Plugin {
         }
 
         try {
-            NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeatMs == null ? 0L : repeatMs);
+            boolean exact = NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeatMs == null ? 0L : repeatMs);
             JSONObject saved = new JSONObject();
             saved.put("id", id);
             saved.put("triggerAt", triggerAt);
@@ -76,7 +76,9 @@ public class NovaSchedulerPlugin extends Plugin {
             saved.put("repeatMs", repeatMs == null ? 0L : repeatMs);
             ctx.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE)
                 .edit().putString("alarm_" + id, saved.toString()).apply();
-            call.resolve();
+            JSObject result = new JSObject();
+            result.put("exact", exact);
+            call.resolve(result);
         } catch (Exception e) {
             call.reject("Reminder alarm could not be scheduled: " + e.getMessage());
         }
