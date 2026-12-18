@@ -694,9 +694,23 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     if (attachment.text) {
       const outputLimit = 8000
       const source = attachment.text
-      const requestedStart = Number.isInteger(args.start) && Number(args.start) >= 0 ? Number(args.start) : 0
-      const requestedEnd = Number.isInteger(args.end) && Number(args.end) >= requestedStart ? Number(args.end) : source.length
-      const start = Math.min(requestedStart, source.length)
+      const hasStart = args.start !== undefined && args.start !== null
+      const hasEnd = args.end !== undefined && args.end !== null
+      if (hasStart && (!Number.isSafeInteger(args.start) || Number(args.start) < 0)) {
+        return 'Invalid start offset. Use a non-negative whole number of characters.'
+      }
+      if (hasEnd && (!Number.isSafeInteger(args.end) || Number(args.end) < 0)) {
+        return 'Invalid end offset. Use a non-negative whole number of characters.'
+      }
+      const requestedStart = hasStart ? Number(args.start) : 0
+      const requestedEnd = hasEnd ? Number(args.end) : source.length
+      if (requestedEnd < requestedStart) {
+        return `Invalid character range: end (${requestedEnd}) must be greater than or equal to start (${requestedStart}).`
+      }
+      if (requestedStart > source.length) {
+        return `Start offset ${requestedStart} is beyond the available text length of ${source.length} characters.`
+      }
+      const start = requestedStart
       const end = Math.min(requestedEnd, source.length)
       const selected = source.slice(start, end)
       const warnings = []
