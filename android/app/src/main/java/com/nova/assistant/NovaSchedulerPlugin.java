@@ -10,6 +10,7 @@ import org.json.JSONObject;
 import android.Manifest;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -18,6 +19,8 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.util.Map;
 
 @CapacitorPlugin(
     name = "NovaScheduler",
@@ -110,6 +113,25 @@ public class NovaSchedulerPlugin extends Plugin {
             prefs.edit().remove(recordKey).commit();
             call.reject("Reminder alarm could not be scheduled: " + e.getMessage());
         }
+    }
+
+    @PluginMethod
+    public void getPendingIds(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("nova_alarms", Context.MODE_PRIVATE);
+        JSArray ids = new JSArray();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (!entry.getKey().startsWith("alarm_") || !(entry.getValue() instanceof String)) continue;
+            try {
+                JSONObject record = new JSONObject((String) entry.getValue());
+                int id = record.getInt("id");
+                if (id > 0) ids.put(id);
+            } catch (Exception ignored) {
+                // Malformed records are not reported as pending.
+            }
+        }
+        JSObject result = new JSObject();
+        result.put("ids", ids);
+        call.resolve(result);
     }
 
     @PluginMethod
