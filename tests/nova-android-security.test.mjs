@@ -144,3 +144,14 @@ assert.ok(schedulerPlugin.includes('NovaAlarmReceiver.scheduleAlarm(ctx, id, tri
 assert.ok(schedulerPlugin.includes('putString(recordKey, saved.toString()).commit()'), 'persist reminder recovery data before arming Android alarm');
 assert.ok(schedulerPlugin.includes('prefs.edit().remove(recordKey).commit()'), 'remove recovery data if alarm scheduling fails');
 assert.ok(schedulerPlugin.includes('.edit().remove("alarm_" + id).commit()'), 'persist reminder cancellation before reporting success');
+assert.ok(schedulerPlugin.includes('public void getPendingIds(PluginCall call)'), 'NOVA must be able to reconcile native reminder delivery state');
+assert.ok(schedulerPlugin.includes('result.put("ids", ids)'), 'native scheduler must return pending reminder IDs');
+assert.ok(alarmReceiver.includes('manager.notify(id, builder.build())'));
+assert.ok(alarmReceiver.indexOf('manager.notify(id, builder.build())') < alarmReceiver.indexOf('.edit().remove("alarm_" + id).apply()'), 'one-time reminder recovery data must only be removed after notification acceptance');
+const reminderService = await read('../src/services/reminderService.ts');
+const schedulerService = await read('../src/services/schedulerService.ts');
+assert.ok(schedulerService.includes('getPendingReminderIds()'));
+assert.ok(reminderService.includes('pending.has(nativeReminderId(reminder.id))'), 'overdue native reminders must be reconciled against Android persisted alarms');
+assert.ok(reminderService.includes('return value === 0 ? 1 : value'), 'native reminder IDs must never be zero');
+assert.ok(reminderService.includes('reminder.delivery !== \'native\''), 'only native reminders should be re-armed through Android');
+
