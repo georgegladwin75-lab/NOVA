@@ -183,6 +183,22 @@ export async function xlsxFile(sheets: unknown, filename?: unknown): Promise<Loc
   }
 
   const book = (XLSX as any).utils.book_new()
+  const usedNames = new Set<string>()
+  const uniqueSheetName = (given: unknown, index: number) => {
+    const base = String(given || `Sheet${index + 1}`)
+      .replace(/[\\\\/?*:[\\]]/g, '_')
+      .replace(/^'+|'+$/g, '')
+      .trim()
+      .slice(0, 31) || `Sheet${index + 1}`
+    let candidate = base
+    let suffix = 2
+    while (usedNames.has(candidate.toLowerCase())) {
+      const ending = ` (${suffix++})`
+      candidate = `${base.slice(0, 31 - ending.length)}${ending}`
+    }
+    usedNames.add(candidate.toLowerCase())
+    return candidate
+  }
 
   list.forEach((sheet, index) => {
     const rows = Array.isArray(sheet?.rows) ? sheet.rows : []
@@ -199,7 +215,7 @@ export async function xlsxFile(sheets: unknown, filename?: unknown): Promise<Loc
       )
     )
 
-    XLSX.utils.book_append_sheet(book, worksheet, String(sheet?.name || `Sheet${index + 1}`).slice(0, 31))
+    XLSX.utils.book_append_sheet(book, worksheet, uniqueSheetName(sheet?.name, index))
   })
 
   const data = XLSX.write(book, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
