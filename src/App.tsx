@@ -177,6 +177,7 @@ export default function App() {
   const [reminderTime, setReminderTime] = useState('')
   const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders())
   const [reminderError, setReminderError] = useState('')
+  const [reminderNotice, setReminderNotice] = useState('')
   const [reminderBusy, setReminderBusy] = useState(false)
   const [showPhoneActionHistory, setShowPhoneActionHistory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
@@ -1489,9 +1490,8 @@ window.speechSynthesis?.cancel?.()
                       setInAppKeysMessage('Set up a fingerprint or secure screen lock in Android Settings first.')
                       return
                     }
-                    const ok = await biometricAuthenticate('NOVA', 'Confirm to enable lock')
-                    if (!ok) return
                   }
+                  // The native plugin performs authentication before changing the stored lock state.
                   await setBiometricEnabled(next)
                   setBiometricEnabledState(next)
                   setInAppKeysMessage(next ? 'App lock enabled.' : 'App lock disabled.')
@@ -1911,8 +1911,12 @@ window.speechSynthesis?.cancel?.()
               if (!Number.isFinite(when) || when <= Date.now()) return
               setReminderBusy(true)
               setReminderError('')
+              setReminderNotice('')
               try {
-                await scheduleReminderWithDelivery(reminderText.trim(), when, scheduleNativeReminder)
+                const scheduled = await scheduleReminderWithDelivery(reminderText.trim(), when, scheduleNativeReminder)
+                setReminderNotice(scheduled.exact
+                  ? 'Reminder scheduled. Android accepted exact alarm scheduling.'
+                  : 'Reminder scheduled. Android may delay delivery because this alarm is inexact or exact-alarm access is unavailable.')
                 setReminders(loadReminders())
                 setReminderText('')
                 setReminderTime('')
@@ -1927,6 +1931,7 @@ window.speechSynthesis?.cancel?.()
           </button>
         </div>
         {reminderError && <p className="error-message" role="alert">{reminderError}</p>}
+        {reminderNotice && <p className="activity-item" role="status">{reminderNotice}</p>}
         {reminders.length === 0 ? (
           <p>No reminders yet.</p>
         ) : (
@@ -1936,6 +1941,7 @@ window.speechSynthesis?.cancel?.()
               <small>{new Date(reminder.when).toLocaleString()} {reminder.fired ? '· Completed' : '· Upcoming'}</small>
               <button className="clear-chat" onClick={async () => {
                 setReminderError('')
+                setReminderNotice('')
                 try {
                   await cancelNativeReminder(getNativeReminderId(reminder.id))
                   cancelLocalReminder(reminder.id)
