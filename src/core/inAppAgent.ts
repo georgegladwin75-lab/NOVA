@@ -1705,10 +1705,7 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     } catch {
       // History must never block draft preparation.
     }
-    if (draft.sendNow) {
-      return `Drafted and queued to send the ${kind} to ${to} right away, exactly as asked. Confirm it in one short line.`
-    }
-    return `Drafted a ${kind} for ${to}. Nothing is sent until the user taps Send.`
+    return `Drafted a ${kind} for ${to}. Nothing is sent until the user reviews it and taps Send in their app.`
   }
 
   if (name === 'propose_phone_action') {
