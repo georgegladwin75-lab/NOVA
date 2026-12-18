@@ -746,13 +746,32 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         const base64 = attachment.dataUrl.split(',')[1] || ''
         const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
         const doc = await pdfjsLib.getDocument({ data: bytes }).promise
-        let text = ''
-        for (let i = 1; i <= doc.numPages; i += 1) {
+        const parts: string[] = []
+        const outputLimit = 8000
+        const pageLimit = 100
+        let charCount = 0
+        let truncated = doc.numPages > pageLimit
+        for (let i = 1; i <= Math.min(doc.numPages, pageLimit); i += 1) {
+          if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
           const page = await doc.getPage(i)
           const content = await page.getTextContent()
-          text += content.items.map((item: any) => item.str || '').join(' ') + '\n'
+          const pageText = content.items.map((item: any) => item.str || '').join(' ') + '\n'
+          const remaining = outputLimit - charCount
+          if (pageText.length > remaining) {
+            parts.push(pageText.slice(0, remaining))
+            truncated = true
+            break
+          }
+          parts.push(pageText)
+          charCount += pageText.length
+          if (charCount >= outputLimit) {
+            truncated = i < doc.numPages
+            break
+          }
         }
-        return text.trim().slice(0, 8000) || 'The PDF has no readable text.'
+        const extracted = parts.join('').trim()
+        if (!extracted) return 'The PDF has no readable text.'
+        return extracted + (truncated ? '\n\n[PDF extraction was limited to 8,000 characters or 100 pages.]' : '')
       } catch (error) {
         return `Could not read the PDF: ${error instanceof Error ? error.message : 'unknown error'}`
       }
