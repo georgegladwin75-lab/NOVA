@@ -369,3 +369,29 @@ console.log('NOVA in-app core tests passed.')
   const reply = await localRoute('/api/cancel', { id: 'unknown-draft-id' }, makeDeps({}));
   assert.equal(reply.status, 404);
 }
+
+
+// Draft history stays on-device and contains outcome metadata only.
+{
+  const oldStorage = globalThis.localStorage;
+  const values = new Map();
+  globalThis.localStorage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key),
+  };
+  const { recordLocalDraftHistory } = await import('../src/core/localDraftHistory.ts');
+  recordLocalDraftHistory({ id: 'draft-history-test', kind: 'email', status: 'started', at: 1000, attachmentCount: 2 });
+  recordLocalDraftHistory({ id: 'draft-history-test', kind: 'email', status: 'handoff_ready', at: 2000, attachmentCount: 2 });
+  const history = await localRoute('/api/drafts/history?limit=1', {}, makeDeps({}), 'GET');
+  assert.equal(history.status, 200);
+  assert.equal(history.json.events.length, 1);
+  assert.equal(history.json.events[0].status, 'handoff_ready');
+  assert.equal(history.json.events[0].attachmentCount, 2);
+  assert.equal(JSON.stringify(history.json).includes('recipient'), false);
+  assert.equal(JSON.stringify(history.json).includes('subject'), false);
+  assert.equal(JSON.stringify(history.json).includes('body'), false);
+  const invalidLimit = await localRoute('/api/drafts/history?limit=201', {}, makeDeps({}), 'GET');
+  assert.equal(invalidLimit.status, 400);
+  globalThis.localStorage = oldStorage;
+}
