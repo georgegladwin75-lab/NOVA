@@ -97,6 +97,7 @@ assert.match(biometricPlugin, /onAuthenticationSucceeded[\s\S]*?onSuccess\.run\(
 const appSource = await read('../src/App.tsx');
 assert.match(appSource, /if \(!visible && biometricEnabledState\) setAppLocked\(true\)/, 'enabled app lock must re-lock when NOVA leaves the foreground');
 assert.match(appSource, /document\.addEventListener\('visibilitychange', handleVisibility\)/);
+assert.match(appSource, /\}, \[biometricEnabledState\]\)/, 'background lock listener must observe the current biometric setting, not its initial state');
 
 const permissionsPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaPermissionsPlugin.java');
 const permissionManager = await read('../src/core/permissionManager.ts');
