@@ -32,11 +32,16 @@ public class NovaSecureStoragePlugin extends Plugin {
         return false;
     }
 
-    private SecretKey getOrCreateKey() throws Exception {
+    private SecretKey getExistingKey() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         java.security.Key existing = store.getKey(KEY_ALIAS, null);
-        if (existing instanceof SecretKey) return (SecretKey) existing;
+        return existing instanceof SecretKey ? (SecretKey) existing : null;
+    }
+
+    private SecretKey getOrCreateKey() throws Exception {
+        SecretKey existing = getExistingKey();
+        if (existing != null) return existing;
 
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
@@ -67,8 +72,10 @@ public class NovaSecureStoragePlugin extends Plugin {
         byte[] encrypted = new byte[packed.length - iv.length];
         System.arraycopy(packed, 0, iv, 0, iv.length);
         System.arraycopy(packed, iv.length, encrypted, 0, encrypted.length);
+        SecretKey key = getExistingKey();
+        if (key == null) throw new IllegalStateException("Credential encryption key is missing");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
         return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
     }
 
