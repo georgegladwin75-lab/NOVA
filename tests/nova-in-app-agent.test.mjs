@@ -1324,4 +1324,28 @@ for (const testCase of [
   assert.equal(task.result.reply, 'Filename check passed.')
 }
 
+
+// Chart generation rejects oversized and non-finite input before rendering.
+{
+  for (const args of [
+    { kind: 'bar', title: 'Too many', labels: Array.from({ length: 101 }, (_, i) => String(i)), values: Array(101).fill(1) },
+    { kind: 'line', title: 'Invalid number', labels: ['A', 'B'], values: [1, Number.POSITIVE_INFINITY] },
+  ]) {
+    const started = await localRoute('/api/agent', {
+      messages: [{ role: 'user', content: 'Create this chart' }],
+    }, deps(async (_url, init) => {
+      const body = JSON.parse(init.body)
+      if (!body.messages.some((m) => m.role === 'tool')) {
+        return toolRound([['chart-limit', 'create_chart', args]])
+      }
+      const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join(' ')
+      const expected = args.labels.length > 100 ? 'limited to 100 data points' : 'finite numbers'
+      return sseResponse([event(output.includes(expected) ? 'Chart input rejected safely.' : 'Chart validation failed.'), 'data: [DONE]\\n\\n'])
+    }))
+    const task = await waitFor(started.json.taskId, 'completed')
+    assert.equal(task.result.reply, 'Chart input rejected safely.')
+    assert.deepEqual(task.result.files, [])
+  }
+}
+
 console.log('NOVA in-app agent tests passed.')
