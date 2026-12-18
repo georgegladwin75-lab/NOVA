@@ -156,8 +156,8 @@ const TOOLS = [
   fn('vault_save', 'Encrypt and store a secret locally.', { name: S, value: S, passphrase: S }, ['name', 'value', 'passphrase']),
   fn('vault_get', 'Decrypt a locally stored secret.', { name: S, passphrase: S }, ['name', 'passphrase']),
   fn('audit_log', 'Show recent NOVA actions for explainability.', {}, []),
-  fn('install_plugin', 'Install a plugin pack from JSON.', { json: S }, ['json']),
-  fn('list_plugins', 'List installed plugin packs.', {}, []),
+  fn('install_plugin', 'Save a local prompt-and-tool-hint pack from JSON. This does not install executable code, add tools, or connect an external service.', { json: S }, ['json']),
+  fn('list_plugins', 'List saved prompt-and-tool-hint packs. They do not create executable integrations.', {}, []),
   fn('run_code', 'Evaluate a safe arithmetic expression on the device.', { code: S }, ['code']),
   fn('shared_context', 'Read text shared into NOVA from another app.', {}, []),
   fn(
@@ -1591,7 +1591,7 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
   if (name === 'install_plugin') {
     const { installPack } = await import('../services/pluginPacks')
     const pack = installPack(String(args.json ?? ''))
-    return `Installed plugin pack "${pack.name}" (${pack.prompts.length} prompts, ${pack.tools.length} tools).`
+    return `Saved prompt-and-tool-hint pack "${pack.name}" (${pack.prompts.length} prompts, ${pack.tools.length} tool hints). This does not add executable tools or external connections.`
   }
 
   if (name === 'list_plugins') {
