@@ -1135,11 +1135,11 @@ function toolRound(calls) {
       const call = { index: 0, id: 'csv1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'csv-to-json' }) } }
       return sseResponse([`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`, 'data: [DONE]\\n\\n'])
     }
-    return sseResponse(['data: [DONE]\\n\\n'])
+    return sseResponse([event('File conversion complete.'), 'data: [DONE]\\n\\n'])
   }))
   const task = await waitFor(started.json.taskId, 'completed')
   const file = task.result.files[0]
-  const json = JSON.parse(Buffer.from(file.url.split(',')[1], 'base64').toString('utf8'))
+  const json = JSON.parse(await (await fetch(file.url)).text())
   assert.equal(json[0].notes, 'first line,\\r\\nsecond line')
   assert.equal(json[1].notes, 'said "hello"')
 }
@@ -1158,7 +1158,7 @@ function toolRound(calls) {
     return sseResponse(['data: [DONE]\\n\\n'])
   }))
   const task = await waitFor(started.json.taskId, 'completed')
-  const json = JSON.parse(Buffer.from(task.result.files[0].url.split(',')[1], 'base64').toString('utf8'))
+  const json = JSON.parse(await (await fetch(task.result.files[0].url)).text())
   assert.deepEqual(json, [{ name: 'Anu', city: 'Kochi' }, { name: 'Ravi', city: 'Delhi' }])
 }
 

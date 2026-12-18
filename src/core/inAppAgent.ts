@@ -844,7 +844,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   const text = attachment.text ?? ''
   if (!text.trim()) {
     if (/pdf$/i.test(attachment.mime) || /\.pdf$/i.test(attachment.name)) {
-      return 'NOVA cannot read PDF contents on the phone yet. Attach a text, CSV or JSON file instead.'
+      return 'NOVA can extract PDF text with file-read. PDF page-content editing is not supported yet; text, CSV and JSON files can be edited.'
     }
     return 'That file has no readable text on this phone. A text, CSV or JSON file works here.'
   }
