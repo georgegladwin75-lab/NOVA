@@ -1125,7 +1125,7 @@ function toolRound(calls) {
 
 // Quoted CSV fields may contain commas, escaped quotes and embedded line breaks.
 {
-  const source = 'name,notes\\r\\nAnu,"first line,\\r\\nsecond line"\\r\\nRavi,"said ""hello"""'
+  const source = 'name,notes\r\nAnu,"first line,\r\nsecond line"\r\nRavi,"said ""hello"""'
   const started = await localRoute('/api/agent', {
     messages: [{ role: 'user', content: 'Convert this CSV to JSON' }],
     attachment: { name: 'quoted.csv', mime: 'text/csv', text: source },
@@ -1133,14 +1133,14 @@ function toolRound(calls) {
     const body = JSON.parse(init.body)
     if (!body.messages.some(m => m.role === 'tool')) {
       const call = { index: 0, id: 'csv1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'csv-to-json' }) } }
-      return sseResponse([`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`, 'data: [DONE]\\n\\n'])
+      return sseResponse([`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`, 'data: [DONE]\n\n'])
     }
-    return sseResponse([event('File conversion complete.'), 'data: [DONE]\\n\\n'])
+    return sseResponse([event('File conversion complete.'), 'data: [DONE]\n\n'])
   }))
   const task = await waitFor(started.json.taskId, 'completed')
   const file = task.result.files[0]
   const json = JSON.parse(await (await fetch(file.url)).text())
-  assert.equal(json[0].notes, 'first line,\\r\\nsecond line')
+  assert.equal(json[0].notes, 'first line,\r\nsecond line')
   assert.equal(json[1].notes, 'said "hello"')
 }
 
@@ -1148,14 +1148,14 @@ function toolRound(calls) {
 {
   const started = await localRoute('/api/agent', {
     messages: [{ role: 'user', content: 'Convert this TSV to JSON' }],
-    attachment: { name: 'people.tsv', mime: 'text/tab-separated-values', text: 'name\\tcity\\nAnu\\tKochi\\nRavi\\tDelhi' },
+    attachment: { name: 'people.tsv', mime: 'text/tab-separated-values', text: 'name\tcity\nAnu\tKochi\nRavi\tDelhi' },
   }, deps(async (_url, init) => {
     const body = JSON.parse(init.body)
     if (!body.messages.some(m => m.role === 'tool')) {
       const call = { index: 0, id: 'tsv1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'tsv-to-json' }) } }
-      return sseResponse([`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`, 'data: [DONE]\\n\\n'])
+      return sseResponse([`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`, 'data: [DONE]\n\n'])
     }
-    return sseResponse(['data: [DONE]\\n\\n'])
+    return sseResponse([event('TSV conversion complete.'), 'data: [DONE]\n\n'])
   }))
   const task = await waitFor(started.json.taskId, 'completed')
   const json = JSON.parse(await (await fetch(task.result.files[0].url)).text())
@@ -1174,12 +1174,13 @@ function toolRound(calls) {
     const body = JSON.parse(init.body)
     if (!body.messages.some(m => m.role === 'tool')) {
       const call = { index: 0, id: 'missing1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read', file: 'missing.txt' }) } }
-      return sseResponse([`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`, 'data: [DONE]\\n\\n'])
+      return sseResponse([`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`, 'data: [DONE]\n\n'])
     }
     const output = body.messages.filter(m => m.role === 'tool').map(m => m.content).join(' ')
-    return sseResponse([event(output.includes('could not find an attached file') ? 'Filename check passed.' : 'WRONG FILE SELECTED'), 'data: [DONE]\\n\\n'])
+    return sseResponse([event(output.includes('could not find an attached file') ? 'Filename check passed.' : 'WRONG FILE SELECTED'), 'data: [DONE]\n\n'])
   }))
   const task = await waitFor(started.json.taskId, 'completed')
   assert.equal(task.result.reply, 'Filename check passed.')
 }
-\nconsole.log('NOVA in-app agent tests passed.')
+
+console.log('NOVA in-app agent tests passed.')
