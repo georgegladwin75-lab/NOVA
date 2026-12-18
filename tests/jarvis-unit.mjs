@@ -33,4 +33,16 @@ now+=1000; ok('refills 1 token per second at 60/min', rl.check('x').allowed&&!rl
 ok('per-tool limit is separate', rl.check('img').allowed&&rl.check('img').allowed&&!rl.check('img').allowed)
 const blocked=rl.check('img'); ok('tells how long to wait', blocked.retryAfter>=1&&blocked.retryAfter<=15, 'retryAfter='+blocked.retryAfter)
 
+// 6. Sentinel repair controls are master-only, including source/proposal reads.
+const serverSource = fs.readFileSync(here('../server.js'), 'utf8');
+const masterGuard = serverSource.slice(
+  serverSource.indexOf('function requireMasterForSentinel'),
+  serverSource.indexOf("app.post('/api/sentinel/investigate'")
+);
+ok('Sentinel repair authorization requires master identity', /req\.auth\?\.kind !== 'master'/.test(masterGuard));
+ok('Sentinel proposal listing is master-only', /app\.get\('\/api\/sentinel\/repairs', requireMasterForSentinel/.test(masterGuard));
+ok('Sentinel learning is master-only', /app\.get\('\/api\/sentinel\/learning', requireMasterForSentinel/.test(masterGuard));
+ok('Sentinel proposal detail is master-only', /app\.get\('\/api\/sentinel\/repairs\/:id', requireMasterForSentinel/.test(masterGuard));
+ok('Sentinel mutation retains explicit self-repair feature gate', /NOVA_ENABLE_SELF_REPAIR !== 'true'/.test(masterGuard));
+
 if (process.exitCode) console.log('\nSome checks failed.'); else console.log('\nAll checks passed.')
