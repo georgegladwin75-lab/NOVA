@@ -19,6 +19,9 @@ assert.ok(manifest.includes('android:allowBackup="false"'));
 assert.ok(manifest.includes('android:usesCleartextTraffic="false"'));
 assert.ok(manifest.includes('@xml/network_security_config'));
 assert.ok(manifest.includes('android:exported="false"'));
+assert.ok(!manifest.includes('android.permission.SEND_SMS'), 'NOVA must not request direct SMS-sending permission');
+assert.ok(secureStorage.includes('AndroidKeyStore'));
+
 assert.ok(network.includes('cleartextTrafficPermitted="false"'));
 assert.ok(network.includes('127.0.0.1'));
 assert.ok(gradle.includes("['NOVA_KEYSTORE_PATH', 'NOVA_KEYSTORE_PASSWORD', 'NOVA_KEY_ALIAS', 'NOVA_KEY_PASSWORD']"));
