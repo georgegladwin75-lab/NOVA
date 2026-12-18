@@ -133,6 +133,29 @@ function deps(reply) {
   assert.match(task.error, /Groq HTTP 500/)
 }
 
+// A 429 response honours Retry-After and retries the same model once.
+{
+  const models = []
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'retry after rate limit' }] },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        models.push(body.model)
+        if (models.length === 1) return new Response('rate limited', { status: 429, headers: { 'Retry-After': '0' } })
+        return sseResponse([event('Recovered after rate limit'), 'data: [DONE]\\n\\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'Recovered after rate limit')
+  assert.equal(models.length, 2)
+  assert.equal(models[0], models[1], 'retry the same model before switching')
+}
+
 // No Groq key means the app says how to fix it instead of calling out.
 {
   const started = await localRoute(
