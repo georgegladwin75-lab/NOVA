@@ -154,4 +154,6 @@ assert.ok(schedulerService.includes('getPendingReminderIds()'));
 assert.ok(reminderService.includes('pending.has(nativeReminderId(reminder.id))'), 'overdue native reminders must be reconciled against Android persisted alarms');
 assert.ok(reminderService.includes('return value === 0 ? 1 : value'), 'native reminder IDs must never be zero');
 assert.ok(reminderService.includes('reminder.delivery !== \'native\''), 'only native reminders should be re-armed through Android');
+assert.ok(reminderService.includes('export async function startReminderScheduler(): Promise<void>'), 'startup must await reminder reconciliation');
+assert.ok(app.includes('startReminderScheduler().then(() => setReminders(loadReminders()))'), 'reminder UI must refresh after startup reconciliation');
 
