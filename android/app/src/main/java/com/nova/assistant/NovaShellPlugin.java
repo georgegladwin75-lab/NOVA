@@ -92,16 +92,17 @@ public class NovaShellPlugin extends Plugin {
             return;
         }
 
+        final String displayName = safeName;
         String mime = safeOpenMime(requestedMime);
         // Opening a generated file is an external-app handoff. Require a native
         // confirmation even though the user already tapped NOVA's Open button.
         getActivity().runOnUiThread(() -> new AlertDialog.Builder(getActivity())
             .setTitle("Open file outside NOVA?")
-            .setMessage("NOVA will share this file with another app: " + safeName
+            .setMessage("NOVA will share this file with another app: " + displayName
                 + "\\nSize: " + bytes.length + " bytes"
                 + "\\n\\nOnly continue if you trust the app you choose.")
             .setNegativeButton("Cancel", (dialog, which) -> call.reject("File opening cancelled."))
-            .setPositiveButton("Continue", (dialog, which) -> writeAndOpenFile(call, safeName, mime, bytes))
+            .setPositiveButton("Continue", (dialog, which) -> writeAndOpenFile(call, displayName, mime, bytes))
             .setOnCancelListener(dialog -> call.reject("File opening cancelled."))
             .show());
     }
@@ -153,7 +154,7 @@ public class NovaShellPlugin extends Plugin {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, mime);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            getActivity().startActivity(Intent.createChooser(intent, "Open " + safeName));
+            getActivity().startActivity(Intent.createChooser(intent, "Open " + displayName));
             call.resolve();
         } catch (ActivityNotFoundException e) {
             call.reject("No app on this phone can open that file.");
