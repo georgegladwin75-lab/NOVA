@@ -23,7 +23,7 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
     public static final String EXTRA_REPEAT_MS = "nova_repeat_ms";
     private static final String CHANNEL_ID = "nova_scheduled";
 
-    public static void scheduleAlarm(Context context, int id, long triggerAt, String title, String body, long repeatMs) {
+    public static boolean scheduleAlarm(Context context, int id, long triggerAt, String title, String body, long repeatMs) {
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) throw new IllegalStateException("Alarm service unavailable.");
         Intent alarmIntent = new Intent(context, NovaAlarmReceiver.class);
@@ -35,18 +35,23 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
             context, id, alarmIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (repeatMs > 0) {
             alarmManager.setRepeating(AlarmManager.RTC_WAKEUP, triggerAt, repeatMs, pendingIntent);
+            return false; // Android repeating alarms are inexact.
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
                     alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+                    return true;
                 } else {
                     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+                    return false;
                 }
             } catch (SecurityException denied) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+                return false;
             }
         } else {
             alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+            return true;
         }
     }
 
