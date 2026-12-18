@@ -293,6 +293,8 @@ export async function localRoute(
           const encoded = match[1]
           size = Math.max(0, Math.floor(encoded.length * 3 / 4) - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0))
         }
+      } else if (size === undefined && typeof item.text === 'string') {
+        size = new TextEncoder().encode(item.text).byteLength
       }
       if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > maxAttachmentBytes) {
         return json(400, { error: 'Invalid attachment size. Each file must be 5 MB or smaller.', code: 'INVALID_ATTACHMENT_SIZE' })
