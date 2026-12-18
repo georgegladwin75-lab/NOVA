@@ -1794,7 +1794,7 @@ async function callGroq({
 
       for (const call of delta?.tool_calls || []) {
         if (!call || typeof call !== 'object') continue
-        const index = Number.isSafeInteger(call.index) ? call.index : calls.length
+        const index = typeof call.index === 'number' && Number.isSafeInteger(call.index) ? call.index : calls.length
         // Provider-controlled indexes must never create sparse, unbounded arrays.
         if (index < 0 || index >= maxToolCalls) continue
         const slot = (calls[index] ??= { id: '', name: '', arguments: '' })
