@@ -280,7 +280,8 @@ export async function localRoute(
 
     // Enforce the same 5 MB aggregate attachment budget at the in-app
     // boundary, not only in the file picker (which can be bypassed by callers).
-    const incomingAttachments = attachments?.length ? attachments : attachment ? [attachment] : []
+    // Count both API fields if a caller supplies both; never let one bypass the budget.
+    const incomingAttachments = [...(attachment ? [attachment] : []), ...(attachments ?? [])]
     const maxAttachmentBytes = 5 * 1024 * 1024
     let attachmentBytes = 0
     for (const item of incomingAttachments) {
