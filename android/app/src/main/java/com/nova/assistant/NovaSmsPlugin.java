@@ -1,5 +1,6 @@
 package com.nova.assistant;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 
@@ -14,6 +15,22 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  */
 @CapacitorPlugin(name = "NovaSms")
 public class NovaSmsPlugin extends Plugin {
+    private void confirmAndLaunch(PluginCall call, String summary, Intent intent) {
+        getActivity().runOnUiThread(() -> new AlertDialog.Builder(getActivity())
+            .setTitle("Review message handoff")
+            .setMessage(summary + "\n\nOpen the messaging app? NOVA will not send it.")
+            .setNegativeButton("Cancel", (dialog, which) -> call.reject("Message handoff cancelled."))
+            .setPositiveButton("Open app", (dialog, which) -> {
+                try {
+                    getActivity().startActivity(intent);
+                    call.resolve();
+                } catch (Exception e) {
+                    call.reject("The messaging app could not be opened.");
+                }
+            })
+            .setOnCancelListener(dialog -> call.reject("Message handoff cancelled."))
+            .show());
+    }
     @PluginMethod
     public void sendSms(PluginCall call) {
         String to = call.getString("to", "");
@@ -31,8 +48,7 @@ public class NovaSmsPlugin extends Plugin {
             Intent intent = new Intent(Intent.ACTION_SENDTO);
             intent.setData(Uri.parse("smsto:" + Uri.encode(to.trim())));
             intent.putExtra("sms_body", body);
-            getActivity().startActivity(intent);
-            call.resolve();
+            confirmAndLaunch(call, "To: " + to.trim() + "\nMessage: " + body.trim().substring(0, Math.min(240, body.trim().length())), intent);
         } catch (Exception e) {
             call.reject("The SMS composer could not be opened.");
         }
@@ -55,15 +71,13 @@ public class NovaSmsPlugin extends Plugin {
             }
             intent.setData(Uri.parse(url));
             intent.setPackage("com.whatsapp");
-            getActivity().startActivity(intent);
-            call.resolve();
+            confirmAndLaunch(call, "WhatsApp recipient: " + number + "\nMessage: " + (body == null ? "" : body.trim().substring(0, Math.min(240, body.trim().length()))), intent);
         } catch (Exception e) {
             try {
                 Intent fallback = new Intent(Intent.ACTION_VIEW,
                     Uri.parse("https://wa.me/" + (to == null ? "" : to.replaceAll("[^0-9]", "")) +
                     (body == null || body.trim().isEmpty() ? "" : "?text=" + Uri.encode(body))));
-                getActivity().startActivity(fallback);
-                call.resolve();
+                confirmAndLaunch(call, "WhatsApp recipient: " + (to == null ? "" : to.replaceAll("[^0-9]", "")) + "\nMessage: " + (body == null ? "" : body.trim().substring(0, Math.min(240, body.trim().length()))), fallback);
             } catch (Exception ignored) {
                 call.reject("WhatsApp could not be opened.");
             }
