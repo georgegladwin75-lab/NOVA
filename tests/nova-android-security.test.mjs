@@ -71,6 +71,13 @@ assert.ok((devicePlugin.match(/confirmAndLaunch\(call,/g) || []).length >= 7, 'a
 const shellPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaShellPlugin.java');
 assert.ok(shellPlugin.includes('OPEN_SCHEMES = { "http", "https", "mailto" }'));
 assert.ok(!shellPlugin.includes('"sms", "tel", "whatsapp"'), 'SMS and dialer handoffs must use their native confirmation plugins');
+assert.ok(shellPlugin.includes('Open file outside NOVA?'), 'external file opening must require native confirmation');
+assert.ok(shellPlugin.includes('safeOpenMime(requestedMime)'), 'external file MIME types must be restricted');
+assert.ok(shellPlugin.includes('Do not hand HTML, SVG, scripts, or arbitrary active content to a viewer.'));
+assert.ok(shellPlugin.includes('java.util.UUID.randomUUID()'), 'external file cache names must not overwrite prior files');
+assert.ok(shellPlugin.includes('FLAG_GRANT_READ_URI_PERMISSION'));
+assert.ok(!shellPlugin.includes('FLAG_GRANT_WRITE_URI_PERMISSION'));
+
 
 const smsPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaSmsPlugin.java');
 assert.ok(smsPlugin.includes('new AlertDialog.Builder(getActivity())'));
