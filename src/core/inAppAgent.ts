@@ -111,7 +111,7 @@ const SYSTEM_PROMPT = [
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'When the user asks to message, email or text someone, prepare a draft with send_now=false and wait for the user to approve before handing it to another app. Never treat a request to compose as approval to send.',
   'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for; set run_now=true when they clearly asked for it.',
-      'Use process_attachment for files already attached to this chat. The attachment data is passed to the tool; do not ask the user to attach the same file again. Supported jobs include image-to-PDF, image compression/conversion/resizing/cropping/rotation, PDF merge/split/read, text/CSV/JSON conversion and formatting, DOCX/XLSX/PPTX text extraction, and text find/replace. If an attachment is present, select it by its supplied name or use the first attachment. Be honest about formats and operations that are not supported.',
+      'Use process_attachment for files already attached to this chat. The attachment data is passed to the tool; do not ask the user to attach the same file again. Supported jobs include image-to-PDF, image compression/conversion/resizing/cropping/rotation, PDF merge/split/read, text/CSV/TSV/JSON conversion and formatting, DOCX/XLSX/PPTX text extraction, and text find/replace. If an attachment is present, select it by its supplied name or use the first attachment. Be honest about formats and operations that are not supported.',
   'Use calculate for math, convert_units for unit conversion, generate_password, hash_text, uuid_generate, random_number, text_stats, get_weather, create_* tools to make new files, and file-read/file-edit kinds to work on attached text or PDF files.',
   'Plan multi-step tasks, run independent tools together, verify each result, and if a tool fails try a sensible alternative or explain the next step. Never leave the user without a clear next action.',
   'Never claim you did something you did not do through a tool.',
@@ -230,7 +230,7 @@ const TOOLS = [
   ),
   fn(
     'process_attachment',
-    'Process an attachment already supplied in this chat and return the output file. Kinds: image-to-pdf, image-compress, image-convert (format png/jpeg/webp), image-resize (width), image-crop (x/y/width/height), image-rotate (degrees), pdf-merge, pdf-split (pages e.g. "1,3-5"), qr-generate (text), json-format (format pretty/minify), csv-to-json, json-to-csv, text-uppercase, text-lowercase, text-titlecase, base64-encode/decode, url-encode/decode, file-read, file-edit (find/replace). Use file/name to choose an attachment; otherwise use the first one. Never ask for an already attached file again.',
+    'Process an attachment already supplied in this chat and return the output file. Kinds: image-to-pdf, image-compress, image-convert (format png/jpeg/webp), image-resize (width), image-crop (x/y/width/height), image-rotate (degrees), pdf-merge, pdf-split (pages e.g. "1,3-5"), qr-generate (text), json-format (format pretty/minify), csv-to-json, tsv-to-json, json-to-csv, json-to-tsv, text-uppercase, text-lowercase, text-titlecase, base64-encode/decode, url-encode/decode, file-read, file-edit (find/replace). Use file/name to choose an attachment; otherwise use the first one. Never ask for an already attached file again.',
     { kind: S, file: S, name: S, quality: N, format: S, width: N, x: N, y: N, height: N, degrees: N, pages: S, text: S, find: S, replace: S },
     ['kind']
   ),
@@ -461,23 +461,48 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/** Splits a CSV line, keeping quoted commas and escaped quotes. */
-function csvRow(line: string): string[] {
-  const cells: string[] = []
+/** Parse CSV/TSV records, including quoted delimiters, escaped quotes and newlines. */
+function parseDelimitedRows(input: string, delimiter: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
   let cell = ''
   let quoted = false
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i]
+
+  for (let i = 0; i < input.length; i += 1) {
+    const char = input[i]
     if (quoted) {
-      if (char === '"' && line[i + 1] === '"') { cell += '"'; i += 1 }
-      else if (char === '"') quoted = false
-      else cell += char
-    } else if (char === '"') quoted = true
-    else if (char === ',') { cells.push(cell); cell = '' }
-    else cell += char
+      if (char === '"' && input[i + 1] === '"') {
+        cell += '"'
+        i += 1
+      } else if (char === '"') {
+        quoted = false
+      } else {
+        cell += char
+      }
+    } else if (char === '"' && cell.length === 0) {
+      quoted = true
+    } else if (char === delimiter) {
+      row.push(cell)
+      cell = ''
+    } else if (char === '\\n' || char === '\\r') {
+      row.push(cell)
+      if (row.some(value => value.length) || row.length > 1) rows.push(row)
+      row = []
+      cell = ''
+      if (char === '\\r' && input[i + 1] === '\\n') i += 1
+    } else {
+      cell += char
+    }
   }
-  cells.push(cell)
-  return cells
+
+  row.push(cell)
+  if (row.some(value => value.length) || row.length > 1) rows.push(row)
+  return rows
+}
+
+function delimitedCell(value: unknown): string {
+  const cell = value === null || value === undefined ? '' : String(value)
+  return /[",\\r\\n\\t]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell
 }
 
 function dataUrlToBytes(dataUrl: string): Uint8Array {
@@ -547,7 +572,7 @@ function unsupportedFileJobReply(kind: string): string | null {
     return 'NOVA cannot edit or trim audio on the phone yet. Use an audio editor app for that.'
   }
   if (k.includes('pdf') && !k.includes('image-to-pdf') && !k.includes('merge') && !k.includes('split')) {
-    return 'NOVA cannot read or edit PDF content on the phone yet; it can merge or split PDFs. For editing, use a PDF editor app.'
+    return 'NOVA can extract PDF text with file-read and merge or split PDF pages. Editing PDF page content is not supported on the phone yet.'
   }
   if (k.includes('unit') || (k.includes('convert') && !k.includes('image') && !k.includes('pdf') && !k.includes('csv') && !k.includes('json') && !k.includes('base64') && !k.includes('url'))) {
     return 'NOVA cannot convert units as a file job, but the convert_units tool can convert numbers directly.'
@@ -858,7 +883,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     return `Created ${file.name} with ${rows.length} row(s).`
   }
 
-  if (kind === 'json-to-csv') {
+  if (kind === 'json-to-csv' || kind === 'json-to-tsv') {
     const parsed = JSON.parse(text) as unknown
     const rows = Array.isArray(parsed) ? parsed : [parsed]
     if (!rows.length || typeof rows[0] !== 'object' || rows[0] === null) return 'That JSON is not a list of records.'
