@@ -43,6 +43,13 @@ public class NovaSecureStoragePlugin extends Plugin {
         SecretKey existing = getExistingKey();
         if (existing != null) return existing;
 
+        // Never generate a replacement key over an existing encrypted vault:
+        // doing so would make the old credentials permanently undecryptable.
+        SharedPreferences prefs = getContext().getSharedPreferences(PREFS, 0);
+        if (!prefs.getAll().isEmpty()) {
+            throw new IllegalStateException("Credential encryption key is missing");
+        }
+
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
             KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
