@@ -64,6 +64,10 @@ assert.ok(devicePlugin.includes('confirmAndLaunch(call, "Open " + key'));
 assert.ok(devicePlugin.includes('You must press Call yourself'));
 assert.ok(devicePlugin.includes('.setPositiveButton("Allow", (dialog, which) -> launch(call, intent))'), 'only the native confirmation positive button may launch a phone action');
 assert.ok((devicePlugin.match(/confirmAndLaunch\(call,/g) || []).length >= 7, 'all phone action methods must use the native confirmation gate');
+const shellPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaShellPlugin.java');
+assert.ok(shellPlugin.includes('OPEN_SCHEMES = { "http", "https", "mailto" }'));
+assert.ok(!shellPlugin.includes('"sms", "tel", "whatsapp"'), 'SMS and dialer handoffs must use their native confirmation plugins');
+
 const smsPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaSmsPlugin.java');
 assert.ok(smsPlugin.includes('new AlertDialog.Builder(getActivity())'));
 assert.ok(smsPlugin.includes('Open the messaging app? NOVA will not send it.'));
