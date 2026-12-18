@@ -89,6 +89,7 @@ export function prepareNOVAProviderMessages(provider, messages) {
 
 const STREAM_MAX_TEXT = 200000;
 const STREAM_MAX_TOOL_ARGS = 200000;
+const STREAM_MAX_TOOL_CALLS = 8;
 
 /**
  * Parses an OpenAI-compatible SSE chat-completion stream, calling onToken for
@@ -123,6 +124,7 @@ async function consumeNOVAEventStream(response, onToken) {
       for (const part of delta.tool_calls) {
         if (!part || typeof part !== 'object') continue;
         const index = Number.isInteger(part.index) ? part.index : 0;
+        if (index < 0 || (!toolCalls.has(index) && toolCalls.size >= STREAM_MAX_TOOL_CALLS)) continue;
         const current = toolCalls.get(index) || {
           id: '', type: 'function', function: { name: '', arguments: '' }
         };
