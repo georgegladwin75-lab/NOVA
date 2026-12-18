@@ -41,24 +41,31 @@ public class NovaBiometricPlugin extends Plugin {
 
     @PluginMethod
     public void setEnabled(PluginCall call) {
-        Boolean enabled = call.getBoolean("enabled", false);
-        SharedPreferences sp = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        sp.edit().putBoolean(KEY_ENABLED, Boolean.TRUE.equals(enabled)).apply();
-        call.resolve();
+        Boolean enabled = call.getBoolean("enabled");
+        if (enabled == null) {
+            call.reject("The lock setting is missing.");
+            return;
+        }
+        String action = enabled ? "enable" : "disable";
+        showAuthentication(call, "Confirm NOVA security",
+            "Authenticate to " + action + " the app lock.", () -> {
+                SharedPreferences sp = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                if (!sp.edit().putBoolean(KEY_ENABLED, enabled).commit()) {
+                    call.reject("The app lock setting could not be saved.");
+                    return;
+                }
+                call.resolve();
+            });
     }
 
-    @PluginMethod
-    public void authenticate(PluginCall call) {
-        String title = call.getString("title", "NOVA");
-        String subtitle = call.getString("subtitle", "Unlock NOVA");
+    private void showAuthentication(PluginCall call, String title, String subtitle, Runnable onSuccess) {
         FragmentActivity activity = (FragmentActivity) getActivity();
         Executor executor = ContextCompat.getMainExecutor(getContext());
-
         BiometricPrompt prompt = new BiometricPrompt(activity, executor,
             new BiometricPrompt.AuthenticationCallback() {
                 @Override
                 public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                    call.resolve();
+                    onSuccess.run();
                 }
                 @Override
                 public void onAuthenticationError(int errorCode, CharSequence errString) {
@@ -66,17 +73,21 @@ public class NovaBiometricPlugin extends Plugin {
                 }
                 @Override
                 public void onAuthenticationFailed() {
-                    // keep prompting; do nothing
+                    // Keep prompting; do nothing.
                 }
             });
-
         BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG
                 | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
             .build();
-
         prompt.authenticate(info);
+    }
+
+    @PluginMethod
+    public void authenticate(PluginCall call) {
+        showAuthentication(call, call.getString("title", "NOVA"),
+            call.getString("subtitle", "Unlock NOVA"), call::resolve);
     }
 }
