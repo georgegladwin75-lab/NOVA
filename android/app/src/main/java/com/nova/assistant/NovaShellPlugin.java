@@ -22,7 +22,7 @@ import java.util.Locale;
  */
 @CapacitorPlugin(name = "NovaShell")
 public class NovaShellPlugin extends Plugin {
-    private static final String[] OPEN_SCHEMES = { "http", "https", "mailto", "sms", "tel", "whatsapp" };
+    private static final String[] OPEN_SCHEMES = { "http", "https", "mailto" };
     private static final int MAX_OPEN_BYTES = 20 * 1024 * 1024;
 
     @PluginMethod
