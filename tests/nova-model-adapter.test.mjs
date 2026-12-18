@@ -171,4 +171,36 @@ assert.equal(toolStream.data.choices[0].message.tool_calls[0].function.name, 'we
 assert.equal(toolStream.data.choices[0].message.tool_calls[0].function.arguments, '{"query":"x"}', 'streamed tool arguments must be reassembled');
 assert.deepEqual(toolStreamTokens, [], 'tool-call deltas must not be shown as answer text');
 
+
+const excessiveToolCalls = Array.from({ length: 12 }, (_, index) => ({
+  index,
+  id: `call-${index}`,
+  type: 'function',
+  function: { name: 'web_search', arguments: '{"query":"bounded"}' }
+}));
+const excessiveToolStream = await requestNOVAChatCompletion({
+  provider: 'ollama',
+  config: { url: 'http://127.0.0.1:11434/v1/chat/completions', model: 'demo-model', key: '' },
+  messages: [{ role: 'user', content: 'bounded tools' }],
+  fetchImpl: async () => {
+    const encoder = new TextEncoder();
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => 'text/event-stream' },
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: excessiveToolCalls } }] })}\\n\\n`));
+          controller.enqueue(encoder.encode('data: [DONE]\\n\\n'));
+          controller.close();
+        }
+      }),
+      text: async () => ''
+    };
+  },
+  onToken: () => {}
+});
+assert.equal(excessiveToolStream.data.choices[0].message.tool_calls.length, 8,
+  'provider streams must not exceed NOVA execution plan tool-step limit');
+
 console.log('NOVA model adapter tests passed.');
