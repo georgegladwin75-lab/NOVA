@@ -421,6 +421,9 @@ console.log('NOVA in-app core tests passed.')
 // SMS handoff must not claim delivery when Android only opens the system composer.
 {
   const agentActions = await readFile(new URL('../src/services/agentActions.ts', import.meta.url), 'utf8')
+  const agent = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
   assert.match(agentActions, /SMS composer opened\. The message has not been sent; tap Send to finish\./)
   assert.doesNotMatch(agentActions, /spoken: 'Sent the message\.', text: 'Sent\.'/)
+  assert.match(agent, /Nothing is sent until the user reviews it and taps Send in their app\./)
+  assert.doesNotMatch(agent, /queued to send the \\?\$\{kind\}/)
 }
