@@ -23,6 +23,7 @@ export function loadReminders(): Reminder[] {
         title: typeof r.title === 'string' ? r.title : String(r.text || 'Reminder'),
         when: r.when,
         fired: r.fired === true,
+        delivery: r.delivery === 'native' ? 'native' : 'web',
       }))
     // Migrate the older chat-panel format (numeric id + text) to the shared format.
     if (JSON.stringify(raw) !== JSON.stringify(normalized)) {
