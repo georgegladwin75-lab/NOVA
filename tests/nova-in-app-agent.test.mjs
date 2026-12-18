@@ -1329,7 +1329,7 @@ for (const testCase of [
 {
   for (const args of [
     { kind: 'bar', title: 'Too many', labels: Array.from({ length: 101 }, (_, i) => String(i)), values: Array(101).fill(1) },
-    { kind: 'line', title: 'Invalid number', labels: ['A', 'B'], values: [1, Number.POSITIVE_INFINITY] },
+    { kind: 'line', title: 'Invalid number', labels: ['A', 'B'], values: [1, 'Infinity'] },
   ]) {
     const started = await localRoute('/api/agent', {
       messages: [{ role: 'user', content: 'Create this chart' }],
