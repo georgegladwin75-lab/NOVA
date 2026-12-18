@@ -58,6 +58,24 @@ public class NovaSchedulerPlugin extends Plugin {
             call.reject("id and triggerAt are required.");
             return;
         }
+        long now = System.currentTimeMillis();
+        long repeat = repeatMs == null ? 0L : repeatMs;
+        if (id <= 0) {
+            call.reject("Reminder id must be a positive integer.");
+            return;
+        }
+        if (triggerAt <= now) {
+            call.reject("Reminder time must be in the future.");
+            return;
+        }
+        if (repeat < 0L || repeat > 365L * 24L * 60L * 60L * 1000L) {
+            call.reject("Reminder repeat interval is invalid.");
+            return;
+        }
+        if (title == null || title.trim().isEmpty() || title.length() > 120 || body == null || body.length() > 500) {
+            call.reject("Reminder title or message is invalid.");
+            return;
+        }
 
         Context ctx = getContext();
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -74,7 +92,7 @@ public class NovaSchedulerPlugin extends Plugin {
             saved.put("triggerAt", triggerAt);
             saved.put("title", title);
             saved.put("body", body);
-            saved.put("repeatMs", repeatMs == null ? 0L : repeatMs);
+            saved.put("repeatMs", repeat);
 
             // Persist first: if Android kills NOVA between this write and alarm
             // registration, BOOT_COMPLETED recovery can still restore the alarm.
