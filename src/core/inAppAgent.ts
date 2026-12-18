@@ -1600,9 +1600,15 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
 
   if (name === 'create_chart') {
     const labels = Array.isArray(args.labels) ? args.labels.map((l) => String(l)) : []
-    const values = Array.isArray(args.values) ? args.values.map((v) => Number(v) || 0) : []
+    const values = Array.isArray(args.values) ? args.values.map((v) => Number(v)) : []
     if (!labels.length || labels.length !== values.length) {
       return 'A chart needs the same number of labels and values.'
+    }
+    if (labels.length > 100) {
+      return 'A chart is limited to 100 data points. Please split the data into smaller charts.'
+    }
+    if (values.some((value) => !Number.isFinite(value))) {
+      return 'Chart values must all be finite numbers.'
     }
     const kind = ['bar', 'line', 'pie'].includes(String(args.kind)) ? (String(args.kind) as 'bar' | 'line' | 'pie') : 'bar'
     const file = await chartFile(kind, String(args.title || 'Chart'), labels, values, String(args.unit || ''), args.filename)
