@@ -7,6 +7,7 @@ export type Reminder = {
   title: string
   when: number
   fired: boolean
+  delivery?: 'native' | 'web'
 }
 
 const KEY = 'nova-reminders'
@@ -58,11 +59,11 @@ function nativeReminderId(id: string): number {
   return Array.from(id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
 }
 
-function persistReminder(reminder: Reminder): Reminder {
+function persistReminder(reminder: Reminder, arm = true): Reminder {
   const reminders = loadReminders()
   reminders.push(reminder)
   saveReminders(reminders)
-  armReminder(reminder)
+  if (arm) armReminder(reminder)
   return reminder
 }
 
@@ -74,11 +75,12 @@ export function scheduleReminder(title: string, when: number): Reminder {
 export async function scheduleReminderWithDelivery(
   title: string,
   when: number,
-  deliver: (id: number, when: number, title: string, body: string) => Promise<void>,
-): Promise<Reminder> {
-  const reminder = createReminder(title, when)
-  await deliver(nativeReminderId(reminder.id), when, 'NOVA reminder', reminder.title)
-  return persistReminder(reminder)
+  deliver: (id: number, when: number, title: string, body: string) => Promise<boolean>,
+): Promise<Reminder & { exact: boolean }> {
+  const reminder = { ...createReminder(title, when), delivery: 'native' as const }
+  const exact = await deliver(nativeReminderId(reminder.id), when, 'NOVA reminder', reminder.title)
+  persistReminder(reminder, false)
+  return { ...reminder, exact }
 }
 
 export function getNativeReminderId(id: string): number {
@@ -113,7 +115,7 @@ function fire(reminder: Reminder): void {
 }
 
 export function armReminder(reminder: Reminder): void {
-  if (reminder.fired) return
+  if (reminder.fired || reminder.delivery === 'native') return
   const delay = reminder.when - Date.now()
   if (delay <= 0) {
     fire(reminder)
