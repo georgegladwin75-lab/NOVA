@@ -1,76 +1,40 @@
 package com.nova.assistant;
 
-import android.Manifest;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.telephony.SmsManager;
 
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.getcapacitor.annotation.Permission;
-import com.getcapacitor.annotation.PermissionCallback;
 
-@CapacitorPlugin(
-    name = "NovaSms",
-    permissions = {
-        @Permission(
-            alias = "sms",
-            strings = { Manifest.permission.SEND_SMS }
-        )
-    }
-)
+/**
+ * Opens the system SMS composer with a prefilled draft.
+ * NOVA never sends a paid SMS silently; the user must press Send in their SMS app.
+ */
+@CapacitorPlugin(name = "NovaSms")
 public class NovaSmsPlugin extends Plugin {
     @PluginMethod
     public void sendSms(PluginCall call) {
         String to = call.getString("to", "");
         String body = call.getString("body", "");
-        if (to == null || to.trim().isEmpty()) {
-            call.reject("A recipient number is required.");
+        if (to == null || !to.matches("^\\+?[0-9 ()-]{3,20}$")) {
+            call.reject("A valid recipient number is required.");
             return;
         }
-        if (body == null || body.trim().isEmpty()) {
-            call.reject("A message body is required.");
-            return;
-        }
-
-        if (getPermissionState("sms") != com.getcapacitor.PermissionState.GRANTED) {
-            requestPermissionForAlias("sms", call, "permissionCallback");
+        if (body == null || body.trim().isEmpty() || body.length() > 10000) {
+            call.reject("A valid message body is required.");
             return;
         }
 
-        doSend(call, to.trim(), body);
-    }
-
-    @PermissionCallback
-    private void permissionCallback(PluginCall call) {
-        if (getPermissionState("sms") == com.getcapacitor.PermissionState.GRANTED) {
-            String to = call.getString("to", "");
-            String body = call.getString("body", "");
-            doSend(call, to == null ? "" : to.trim(), body == null ? "" : body);
-        } else {
-            call.reject("SMS permission was denied.");
-        }
-    }
-
-    private void doSend(PluginCall call, String to, String body) {
         try {
-            SmsManager manager = (SmsManager) getContext().getSystemService("sms");
-            if (manager == null) {
-                call.reject("This phone cannot send SMS.");
-                return;
-            }
-            if (body.length() > 160) {
-                java.util.ArrayList<String> parts = manager.divideMessage(body);
-                manager.sendMultipartTextMessage(to, null, parts, null, null);
-            } else {
-                manager.sendTextMessage(to, null, body, null, null);
-            }
+            Intent intent = new Intent(Intent.ACTION_SENDTO);
+            intent.setData(Uri.parse("smsto:" + Uri.encode(to.trim())));
+            intent.putExtra("sms_body", body);
+            getActivity().startActivity(intent);
             call.resolve();
         } catch (Exception e) {
-            call.reject("SMS could not be sent: " + e.getMessage());
+            call.reject("The SMS composer could not be opened.");
         }
     }
 
@@ -80,7 +44,11 @@ public class NovaSmsPlugin extends Plugin {
         String body = call.getString("body", "");
         try {
             String number = to == null ? "" : to.replaceAll("[^0-9]", "");
-            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+            if (number.isEmpty()) {
+                call.reject("A valid recipient number is required.");
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW);
             String url = "https://wa.me/" + number;
             if (body != null && !body.trim().isEmpty()) {
                 url += "?text=" + Uri.encode(body);
@@ -90,15 +58,14 @@ public class NovaSmsPlugin extends Plugin {
             getActivity().startActivity(intent);
             call.resolve();
         } catch (Exception e) {
-            // Fall back to the generic browser handler if WhatsApp is not installed.
             try {
-                android.content.Intent fallback = new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        Uri.parse("https://wa.me/" + (to == null ? "" : to.replaceAll("[^0-9]", "")) +
-                                (body == null || body.trim().isEmpty() ? "" : "?text=" + Uri.encode(body))));
+                Intent fallback = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://wa.me/" + (to == null ? "" : to.replaceAll("[^0-9]", "")) +
+                    (body == null || body.trim().isEmpty() ? "" : "?text=" + Uri.encode(body))));
                 getActivity().startActivity(fallback);
                 call.resolve();
-            } catch (Exception ex) {
-                call.reject("WhatsApp could not be opened: " + ex.getMessage());
+            } catch (Exception ignored) {
+                call.reject("WhatsApp could not be opened.");
             }
         }
     }
