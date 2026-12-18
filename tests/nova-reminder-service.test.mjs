@@ -69,6 +69,26 @@ try {
   // Past reminder should be marked fired.
   assert.equal(loadReminders()[0].fired, true)
 
+  // The in-app agent must only persist reminders after Android accepts delivery.
+  const agentSource = await fs.readFile(path.resolve('src/core/inAppAgent.ts'), 'utf8')
+  const scheduleBlock = agentSource.match(/if \(name === 'schedule_reminder'\) \{([\\s\\S]*?)\n  \}/)?.[1] || ''
+  assert.match(scheduleBlock, /scheduleReminderWithDelivery/,
+    'agent reminder scheduling must use the Android-first persistence helper')
+  assert.match(scheduleBlock, /await scheduleNative\(/,
+    'native notification scheduling must be awaited')
+  assert.match(scheduleBlock, /No reminder was saved/,
+    'failed native scheduling must clearly report that no reminder was stored')
+  assert.doesNotMatch(scheduleBlock, /scheduleReminder\(String\(args\.title/,
+    'agent must not persist a reminder before native scheduling')
+
+  // Native cancellation must succeed before the local reminder is deleted.
+  const cancelBlock = agentSource.match(/if \(name === 'cancel_reminder'\) \{([\\s\\S]*?)\n  \}/)?.[1] || ''
+  assert.match(cancelBlock, /await cancelNative\(/)
+  assert.ok(cancelBlock.indexOf('await cancelNative(') < cancelBlock.indexOf('cancelReminder(target.id)'),
+    'local reminder deletion must happen after native cancellation')
+  assert.match(cancelBlock, /The reminder remains saved/,
+    'failed native cancellation must leave the reminder record intact')
+
   console.log('NOVA reminder service tests passed.')
   process.exit(0)
 } finally {
