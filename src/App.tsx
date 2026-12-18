@@ -711,7 +711,7 @@ window.speechSynthesis?.cancel?.()
 
     const fileBlock = filesToSend.length
       ? filesToSend.map(f => f.text
-          ? `\n\nAttached file: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``
+          ? `\n\nAttached file: ${f.name}${f.truncated ? ' (first 40,000 characters only; content is truncated)' : ''}\n\`\`\`\n${f.text}\n\`\`\``
           : `\n\nAttached file: ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.size / 1024))} KB). Its binary data is included with this request and is available to the process_attachment tool. Do not ask the user to attach it again.`
         ).join('')
       : ''
