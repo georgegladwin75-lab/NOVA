@@ -773,6 +773,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         if (!extracted) return 'The PDF has no readable text.'
         return extracted + (truncated ? '\n\n[PDF extraction was limited to 8,000 characters or 100 pages.]' : '')
       } catch (error) {
+        if (ctx.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error
         return `Could not read the PDF: ${error instanceof Error ? error.message : 'unknown error'}`
       }
     }
