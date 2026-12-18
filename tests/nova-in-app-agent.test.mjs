@@ -683,12 +683,12 @@ function toolRound(calls) {
         if (!body.messages.some((m) => m.role === 'tool')) {
           const call = { index: 0, id: 'longread1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
           return sseResponse([
-            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
-            'data: [DONE]\\n\\n',
+            \`data: \${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n\`,
+            'data: [DONE]\n\n',
           ])
         }
-        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
-        return sseResponse([event(output.length <= 8000 && output.includes('8,000 characters') ? 'output limit warning verified' : `MISSING: ${output.length} chars`), 'data: [DONE]\\n\\n'])
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.length <= 8000 && output.includes('8,000 characters') ? 'output limit warning verified' : \`MISSING: \${output.length} chars\`), 'data: [DONE]\n\n'])
       },
       keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
       now: () => 1000,
