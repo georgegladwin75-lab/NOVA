@@ -1492,22 +1492,23 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
   }
 
   if (name === 'schedule_reminder') {
-    const { scheduleReminder } = await import('../services/reminderService')
+    const { scheduleReminderWithDelivery } = await import('../services/reminderService')
+    const title = String(args.title ?? '').trim().slice(0, 120)
+    if (!title) return 'A reminder needs a title.'
     const whenRaw = String(args.when ?? '').trim()
     const when = /^\\d+$/.test(whenRaw)
       ? Date.now() + Number(whenRaw) * 60_000
       : Date.parse(whenRaw)
     if (!Number.isFinite(when) || when <= Date.now()) return 'Reminder time must be in the future.'
-    const reminder = scheduleReminder(String(args.title ?? 'Reminder'), when)
-    // Native Android scheduling survives the app being closed; web timers remain a fallback.
-    const nativeId = Array.from(reminder.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
     try {
       const { scheduleReminder: scheduleNative } = await import('../services/schedulerService')
-      await scheduleNative(nativeId, when, 'NOVA reminder', reminder.title)
-    } catch {
-      // The local reminder remains saved; notification delivery may require app access/permission.
+      const reminder = await scheduleReminderWithDelivery(title, when, async (nativeId, triggerAt, notificationTitle, body) => {
+        await scheduleNative(nativeId, triggerAt, notificationTitle, body)
+      })
+      return `Scheduled reminder "${reminder.title}" for ${new Date(reminder.when).toLocaleString()}.`
+    } catch (error) {
+      return `Could not schedule that reminder: ${error instanceof Error ? error.message : 'Android notification scheduling failed.'} No reminder was saved.`
     }
-    return `Scheduled reminder "${reminder.title}" for ${new Date(reminder.when).toLocaleString()}.`
   }
 
   if (name === 'list_reminders') {
@@ -1525,14 +1526,14 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const target = reminders.find((r) => requestedId && r.id === requestedId)
       || reminders.find((r) => requestedTitle && r.title.toLowerCase() === requestedTitle)
     if (!target) return 'I could not find that reminder.'
-    cancelReminder(target.id)
     const nativeId = Array.from(target.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
     try {
       const { cancelReminder: cancelNative } = await import('../services/schedulerService')
       await cancelNative(nativeId)
-    } catch {
-      // Local cancellation is already complete.
+    } catch (error) {
+      return `Could not cancel Android notification: ${error instanceof Error ? error.message : 'unknown error'}. The reminder remains saved.`
     }
+    cancelReminder(target.id)
     return `Cancelled reminder "${target.title}".`
   }
 
