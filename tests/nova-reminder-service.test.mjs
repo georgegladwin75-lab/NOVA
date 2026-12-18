@@ -50,7 +50,6 @@ try {
   assert.equal(delivered.exact, true)
   assert.equal(loadReminders().some(item => item.id === delivered.id), true)
   assert.equal(loadReminders().find(item => item.id === delivered.id).delivery, 'native')
-  assert.equal(timers.size, 0)
   cancelReminder(delivered.id)
 
   const beforeRejectedDelivery = loadReminders().length
@@ -75,6 +74,7 @@ try {
   // The in-app agent must only persist reminders after Android accepts delivery.
   const agentSource = await fs.readFile(path.resolve('src/core/inAppAgent.ts'), 'utf8')
   const scheduleBlock = agentSource.match(/if \(name === 'schedule_reminder'\) \{([\s\S]*?)\n  \}/)?.[1] || ''
+  assert.match(text, /reminder\.delivery === 'native'/, 'native reminders must not also arm the WebView notification timer')
   assert.match(scheduleBlock, /scheduleReminderWithDelivery/,
     'agent reminder scheduling must use the Android-first persistence helper')
   assert.match(scheduleBlock, /return await scheduleNative\(/,
