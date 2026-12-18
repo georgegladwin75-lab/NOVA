@@ -751,6 +751,35 @@ function toolRound(calls) {
   assert.equal(task.result.reply, 'range read verified')
 }
 
+// file-read rejects reversed and out-of-bounds ranges with clear errors.
+for (const testCase of [
+  { start: 9, end: 4, expected: 'end (4) must be greater than or equal to start (9)' },
+  { start: 50, end: 60, expected: 'beyond the available text length of 12 characters' },
+]) {
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read a selected range' }], attachment: { name: 'short.txt', mime: 'text/plain', text: 'hello world!' } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'invalid-range', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read', start: testCase.start, end: testCase.end }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
+            'data: [DONE]\\n\\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
+        return sseResponse([event(output.includes(testCase.expected) ? 'invalid range handled' : `MISSING: ${output.slice(0, 250)}`), 'data: [DONE]\\n\\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'invalid range handled')
+}
+
 // PDF text reading returns text from an attached PDF.
 {
   const { PDFDocument } = await import('pdf-lib')
