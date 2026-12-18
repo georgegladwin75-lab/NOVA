@@ -186,7 +186,7 @@ export async function xlsxFile(sheets: unknown, filename?: unknown): Promise<Loc
   const usedNames = new Set<string>()
   const uniqueSheetName = (given: unknown, index: number) => {
     const base = String(given || `Sheet${index + 1}`)
-      .replace(/[:\\\\/?*\\[\\]]/g, '_')
+      .replace(/[:\\/?*\[\]]/g, '_')
       .replace(/^'+|'+$/g, '')
       .trim()
       .slice(0, 31) || `Sheet${index + 1}`
