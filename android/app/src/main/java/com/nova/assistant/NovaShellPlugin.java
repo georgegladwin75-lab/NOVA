@@ -1,5 +1,6 @@
 package com.nova.assistant;
 
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -68,7 +69,7 @@ public class NovaShellPlugin extends Plugin {
     @PluginMethod
     public void openFile(PluginCall call) {
         String name = call.getString("name", "nova-file");
-        String mime = call.getString("mime", "application/octet-stream");
+        String requestedMime = call.getString("mime", "application/octet-stream");
         String base64 = call.getString("data", "");
         if (base64 == null || base64.isEmpty()) {
             call.reject("The file is empty.");
@@ -76,6 +77,7 @@ public class NovaShellPlugin extends Plugin {
         }
 
         String safeName = String.valueOf(name).replaceAll("[^A-Za-z0-9._-]", "_");
+        if (safeName.isEmpty() || ".".equals(safeName) || "..".equals(safeName)) safeName = "nova-file.bin";
         if (!safeName.contains(".")) safeName = safeName + ".bin";
 
         byte[] bytes;
@@ -85,18 +87,60 @@ public class NovaShellPlugin extends Plugin {
             call.reject("The file could not be read.");
             return;
         }
-        if (bytes.length > MAX_OPEN_BYTES) {
-            call.reject("That file is too large to open on this phone.");
+        if (bytes.length == 0 || bytes.length > MAX_OPEN_BYTES) {
+            call.reject(bytes.length == 0 ? "The file is empty." : "That file is too large to open on this phone.");
             return;
         }
 
+        String mime = safeOpenMime(requestedMime);
+        // Opening a generated file is an external-app handoff. Require a native
+        // confirmation even though the user already tapped NOVA's Open button.
+        getActivity().runOnUiThread(() -> new AlertDialog.Builder(getActivity())
+            .setTitle("Open file outside NOVA?")
+            .setMessage("NOVA will share this file with another app: " + safeName
+                + "\\nSize: " + bytes.length + " bytes"
+                + "\\n\\nOnly continue if you trust the app you choose.")
+            .setNegativeButton("Cancel", (dialog, which) -> call.reject("File opening cancelled."))
+            .setPositiveButton("Continue", (dialog, which) -> writeAndOpenFile(call, safeName, mime, bytes))
+            .setOnCancelListener(dialog -> call.reject("File opening cancelled."))
+            .show());
+    }
+
+    private String safeOpenMime(String requested) {
+        if (requested == null) return "application/octet-stream";
+        String mime = requested.trim().toLowerCase(Locale.ROOT);
+        switch (mime) {
+            case "text/plain":
+            case "text/markdown":
+            case "text/csv":
+            case "application/json":
+            case "application/pdf":
+            case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+            case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+            case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+            case "image/png":
+            case "image/jpeg":
+            case "image/webp":
+            case "image/gif":
+            case "audio/mpeg":
+            case "audio/wav":
+            case "audio/ogg":
+                return mime;
+            default:
+                // Do not hand HTML, SVG, scripts, or arbitrary active content to a viewer.
+                return "application/octet-stream";
+        }
+    }
+
+    private void writeAndOpenFile(PluginCall call, String safeName, String mime, byte[] bytes) {
         try {
             File dir = new File(getContext().getCacheDir(), "nova-open");
             if (!dir.exists() && !dir.mkdirs()) {
                 call.reject("Could not prepare the file.");
                 return;
             }
-            File file = new File(dir, safeName);
+            String extension = safeName.contains(".") ? safeName.substring(safeName.lastIndexOf('.')) : ".bin";
+            File file = new File(dir, "nova-" + java.util.UUID.randomUUID().toString() + extension);
             try (FileOutputStream out = new FileOutputStream(file)) {
                 out.write(bytes);
             }
@@ -107,7 +151,7 @@ public class NovaShellPlugin extends Plugin {
                 file
             );
             Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(uri, mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+            intent.setDataAndType(uri, mime);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             getActivity().startActivity(Intent.createChooser(intent, "Open " + safeName));
             call.resolve();
@@ -117,4 +161,5 @@ public class NovaShellPlugin extends Plugin {
             call.reject("Could not open the file: " + e.getMessage());
         }
     }
+}
 }
