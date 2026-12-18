@@ -1503,9 +1503,12 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     try {
       const { scheduleReminder: scheduleNative } = await import('../services/schedulerService')
       const reminder = await scheduleReminderWithDelivery(title, when, async (nativeId, triggerAt, notificationTitle, body) => {
-        await scheduleNative(nativeId, triggerAt, notificationTitle, body)
+        return await scheduleNative(nativeId, triggerAt, notificationTitle, body)
       })
-      return `Scheduled reminder "${reminder.title}" for ${new Date(reminder.when).toLocaleString()}.`
+      const deliveryNote = reminder.exact
+        ? ' Android accepted exact alarm scheduling.'
+        : ' Android may delay delivery because this alarm is inexact or exact-alarm access is unavailable.'
+      return `Scheduled reminder "${reminder.title}" for ${new Date(reminder.when).toLocaleString()}.${deliveryNote}`
     } catch (error) {
       return `Could not schedule that reminder: ${error instanceof Error ? error.message : 'Android notification scheduling failed.'} No reminder was saved.`
     }
