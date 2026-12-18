@@ -227,6 +227,7 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
   const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string; dataUrl?: string; truncated?: boolean }>>([])
+  const [isReadingAttachments, setIsReadingAttachments] = useState(false)
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
@@ -549,41 +550,43 @@ export default function App() {
       else reader.readAsDataURL(file)
     })
 
-    const [firstImage, ...extraImages] = imageFiles
-    if (firstImage) {
-      void readFile(firstImage, false).then(dataUrl => {
-        setSelectedImage(dataUrl)
+    setIsReadingAttachments(true)
+    void (async () => {
+      try {
+        const [firstImage, ...extraImages] = imageFiles
+        const otherFiles = [...extraImages, ...files.filter(file => !file.type.startsWith('image/'))]
+        const [imageData, attachments] = await Promise.all([
+          firstImage ? readFile(firstImage, false) : Promise.resolve(null),
+          Promise.all(otherFiles.map(async file => {
+            const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
+            if (textLike) {
+              const fullText = await readFile(file, true)
+              const maxChars = 40000
+              return {
+                name: file.name,
+                mime: file.type || 'text/plain',
+                size: file.size,
+                text: fullText.slice(0, maxChars),
+                ...(fullText.length > maxChars ? { truncated: true } : {}),
+              }
+            }
+            return {
+              name: file.name,
+              mime: file.type || 'application/octet-stream',
+              size: file.size,
+              dataUrl: await readFile(file, false),
+            }
+          })),
+        ])
+        if (imageData) setSelectedImage(imageData)
+        if (attachments.length) setSelectedFiles(current => [...current, ...attachments])
         setShowAttachments(false)
-      }).catch(error => alert(error instanceof Error ? error.message : 'Could not read the selected image.'))
-    }
-
-    const otherFiles = [...extraImages, ...files.filter(file => !file.type.startsWith('image/'))]
-    if (otherFiles.length) {
-      void Promise.all(otherFiles.map(async file => {
-        const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
-        if (textLike) {
-          const fullText = await readFile(file, true)
-          const maxChars = 40000
-          setSelectedFiles(current => [...current, {
-            name: file.name,
-            mime: file.type || 'text/plain',
-            size: file.size,
-            text: fullText.slice(0, maxChars),
-            ...(fullText.length > maxChars ? { truncated: true } : {}),
-          }])
-        } else {
-          const dataUrl = await readFile(file, false)
-          setSelectedFiles(current => [...current, {
-            name: file.name,
-            mime: file.type || 'application/octet-stream',
-            size: file.size,
-            dataUrl,
-          }])
-        }
-      })).then(() => setShowAttachments(false)).catch(error => {
-        alert(error instanceof Error ? error.message : 'One or more files could not be read.')
-      })
-    }
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'One or more files could not be read. Try selecting them again.')
+      } finally {
+        setIsReadingAttachments(false)
+      }
+    })()
   }
   function refreshActivity() {
     setActivities(getActivityLog())
@@ -2046,9 +2049,9 @@ window.speechSynthesis?.cancel?.()
           type="button"
           className="rx-btn send"
           onClick={() => void sendMessage()}
-          disabled={!input.trim() && !selectedImage && !selectedFiles.length}
+          disabled={isReadingAttachments || (!input.trim() && !selectedImage && !selectedFiles.length)}
         >
-          {busy ? '...' : 'Send'}
+          {isReadingAttachments ? 'Reading files…' : busy ? '...' : 'Send'}
         </button>
       </form>
       {(!securityReady || appLocked) && (
