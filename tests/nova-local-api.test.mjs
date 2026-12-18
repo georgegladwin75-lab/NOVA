@@ -95,6 +95,47 @@ const audioReply = async () =>
   assert.equal(calls[0].init.headers.Authorization, 'Bearer tvly-key')
 }
 
+// The in-app API independently enforces the aggregate attachment budget.
+{
+  const reply = await localRoute(
+    '/api/agent',
+    {
+      messages: [{ role: 'user', content: 'inspect these files' }],
+      attachments: [
+        { name: 'one.txt', mime: 'text/plain', size: 3 * 1024 * 1024, text: 'one' },
+        { name: 'two.txt', mime: 'text/plain', size: 3 * 1024 * 1024, text: 'two' },
+      ],
+    },
+    {
+      fetchImpl: async () => { throw new Error('provider must not be called') },
+      keys: { fish: '', tavily: '', voice: '', groq: 'gsk-test' },
+      now: () => 1000,
+    }
+  )
+  assert.equal(reply.status, 413)
+  assert.equal(reply.json.code, 'ATTACHMENT_LIMIT_EXCEEDED')
+}
+
+// Negative, fractional, and missing attachment sizes are rejected before a task starts.
+{
+  for (const size of [-1, 1.5, undefined]) {
+    const reply = await localRoute(
+      '/api/agent',
+      {
+        messages: [{ role: 'user', content: 'inspect this file' }],
+        attachment: { name: 'bad.bin', mime: 'application/octet-stream', ...(size === undefined ? {} : { size }), dataUrl: 'data:application/octet-stream;base64,AA==' },
+      },
+      {
+        fetchImpl: async () => { throw new Error('provider must not be called') },
+        keys: { fish: '', tavily: '', voice: '', groq: 'gsk-test' },
+        now: () => 1000,
+      }
+    )
+    assert.equal(reply.status, 400)
+    assert.equal(reply.json.code, 'INVALID_ATTACHMENT_SIZE')
+  }
+}
+
 // Without a search key the caller gets 503, like the server did.
 {
   const reply = await localRoute('/api/search', { query: 'nova ai' }, makeDeps({}))
