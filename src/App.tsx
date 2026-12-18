@@ -888,6 +888,9 @@ window.speechSynthesis?.cancel?.()
         }
 
         if (Date.now() > deadline) {
+          // Stop the in-app task too; otherwise it could keep using provider
+          // tokens after the UI has already given up waiting.
+          requestCancellation()
           throw new Error('This task took too long. Please try again.')
         }
 
@@ -914,11 +917,14 @@ window.speechSynthesis?.cancel?.()
           statusPayload = await statusResponse.json()
         } catch (error) {
           if (retryPoll()) continue
+          requestCancellation()
           throw error
         }
 
         if (!statusResponse.ok) {
           if (isRetryablePollStatus(statusResponse.status) && retryPoll()) continue
+          // A permanent polling error must not leave the background task running.
+          requestCancellation()
           throw new Error(statusPayload.error || 'Could not retrieve task progress.')
         }
 
