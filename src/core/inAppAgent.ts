@@ -1760,6 +1760,10 @@ async function callGroq({
   let buffer = ''
   let reply = ''
   const calls: ToolCall[] = []
+  const maxReplyChars = 200000
+  const maxToolCalls = 8
+  const maxToolArgumentChars = 200000
+  const maxToolNameChars = 200
 
   const consume = (line: string) => {
     const trimmed = line.trim()
@@ -1781,16 +1785,27 @@ async function callGroq({
 
       const delta = event.choices?.[0]?.delta
       if (typeof delta?.content === 'string' && delta.content) {
-        reply += delta.content
-        onDelta(reply)
+        const remaining = maxReplyChars - reply.length
+        if (remaining > 0) {
+          reply += delta.content.slice(0, remaining)
+          onDelta(reply)
+        }
       }
 
       for (const call of delta?.tool_calls || []) {
-        const index = typeof call.index === 'number' ? call.index : calls.length
+        if (!call || typeof call !== 'object') continue
+        const index = Number.isSafeInteger(call.index) ? call.index : calls.length
+        // Provider-controlled indexes must never create sparse, unbounded arrays.
+        if (index < 0 || index >= maxToolCalls) continue
         const slot = (calls[index] ??= { id: '', name: '', arguments: '' })
-        if (call.id) slot.id = call.id
-        if (call.function?.name) slot.name = call.function.name
-        if (call.function?.arguments) slot.arguments += call.function.arguments
+        if (typeof call.id === 'string' && call.id) slot.id = call.id.slice(0, 200)
+        if (typeof call.function?.name === 'string' && call.function.name) {
+          slot.name = call.function.name.slice(0, maxToolNameChars)
+        }
+        if (typeof call.function?.arguments === 'string') {
+          const room = maxToolArgumentChars - slot.arguments.length
+          if (room > 0) slot.arguments += call.function.arguments.slice(0, room)
+        }
       }
     } catch {
       // A keep-alive or a partial line: the rest arrives with the next chunk.
