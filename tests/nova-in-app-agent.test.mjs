@@ -905,12 +905,12 @@ for (const testCase of [
         if (!body.messages.some((m) => m.role === 'tool')) {
           const call = { index: 0, id: 'pdf-limit', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
           return sseResponse([
-            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
-            'data: [DONE]\\n\\n',
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
           ])
         }
-        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
-        return sseResponse([event(output.includes('Page 100 readable text') && output.includes('limited to 8,000 characters or 100 pages') && !output.includes('Page 101 readable text') ? 'bounded' : `MISSING: ${output.slice(-300)}`), 'data: [DONE]\\n\\n'])
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes('Page 100 readable text') && output.includes('limited to 8,000 characters or 100 pages') && !output.includes('Page 101 readable text') ? 'bounded' : `MISSING: ${output.slice(-300)}`), 'data: [DONE]\n\n'])
       },
       keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
       now: () => 1000,
