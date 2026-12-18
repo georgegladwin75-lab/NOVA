@@ -20,6 +20,7 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
     public static final String EXTRA_TITLE = "nova_title";
     public static final String EXTRA_BODY = "nova_body";
     public static final String EXTRA_ID = "nova_id";
+    public static final String EXTRA_REPEAT_MS = "nova_repeat_ms";
     private static final String CHANNEL_ID = "nova_scheduled";
 
     public static void scheduleAlarm(Context context, int id, long triggerAt, String title, String body, long repeatMs) {
@@ -29,6 +30,7 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
         alarmIntent.putExtra(EXTRA_ID, id);
         alarmIntent.putExtra(EXTRA_TITLE, title);
         alarmIntent.putExtra(EXTRA_BODY, body);
+        alarmIntent.putExtra(EXTRA_REPEAT_MS, repeatMs);
         PendingIntent pendingIntent = PendingIntent.getBroadcast(
             context, id, alarmIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (repeatMs > 0) {
@@ -57,13 +59,23 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
                 try {
                     JSONObject alarm = new JSONObject((String) entry.getValue());
                     long triggerAt = alarm.getLong("triggerAt");
-                    if (triggerAt <= System.currentTimeMillis()) {
-                        prefs.edit().remove(entry.getKey()).apply();
-                        continue;
+                    long repeatMs = Math.max(0L, alarm.optLong("repeatMs", 0L));
+                    long now = System.currentTimeMillis();
+                    if (triggerAt <= now) {
+                        if (repeatMs > 0L) {
+                            long elapsed = now - triggerAt;
+                            long intervals = (elapsed / repeatMs) + 1L;
+                            triggerAt = Math.addExact(triggerAt, Math.multiplyExact(intervals, repeatMs));
+                        } else {
+                            // The alarm was still persisted, so it had not fired before shutdown.
+                            // Deliver it shortly after boot instead of silently deleting it.
+                            triggerAt = now + 1000L;
+                        }
+                        alarm.put("triggerAt", triggerAt);
+                        prefs.edit().putString(entry.getKey(), alarm.toString()).apply();
                     }
                     scheduleAlarm(context, alarm.getInt("id"), triggerAt,
-                        alarm.optString("title", "NOVA reminder"), alarm.optString("body", ""),
-                        alarm.optLong("repeatMs", 0L));
+                        alarm.optString("title", "NOVA reminder"), alarm.optString("body", ""), repeatMs);
                 } catch (Exception ignored) {
                     prefs.edit().remove(entry.getKey()).apply();
                 }
@@ -74,6 +86,11 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
         String title = intent.getStringExtra(EXTRA_TITLE);
         String body = intent.getStringExtra(EXTRA_BODY);
         int id = intent.getIntExtra(EXTRA_ID, 0);
+        long repeatMs = Math.max(0L, intent.getLongExtra(EXTRA_REPEAT_MS, 0L));
+        if (repeatMs <= 0L) {
+            context.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE)
+                .edit().remove("alarm_" + id).apply();
+        }
         if (title == null || title.isEmpty()) title = "NOVA reminder";
 
         NotificationManager manager =
