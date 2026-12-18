@@ -78,6 +78,9 @@ assert.ok(shellPlugin.includes('java.util.UUID.randomUUID()'), 'external file ca
 assert.ok(shellPlugin.includes('maxEncodedLength'), 'reject oversized base64 before decoding it into memory');
 assert.ok(shellPlugin.includes('name.length() > 120'), 'bound external file display names');
 assert.ok(shellPlugin.includes('requestedMime.length() <= 128'), 'bound untrusted MIME input');
+const fileOpenHelper = shellPlugin.slice(shellPlugin.indexOf('private void writeAndOpenFile'));
+assert.ok(fileOpenHelper.includes('"Open " + safeName'), 'chooser must use the sanitized display name');
+assert.ok(!fileOpenHelper.includes('displayName'), 'native file helper must not reference an out-of-scope variable');
 assert.ok(shellPlugin.includes('FLAG_GRANT_READ_URI_PERMISSION'));
 assert.ok(!shellPlugin.includes('FLAG_GRANT_WRITE_URI_PERMISSION'));
 
