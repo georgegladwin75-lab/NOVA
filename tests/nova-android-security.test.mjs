@@ -140,7 +140,7 @@ assert.ok(alarmReceiver.includes('now + 1000L'));
 assert.ok(alarmReceiver.includes('EXTRA_REPEAT_MS, repeatMs'));
 assert.ok(alarmReceiver.includes('getLongExtra(EXTRA_REPEAT_MS, 0L)'));
 assert.ok(alarmReceiver.includes('.remove("alarm_" + id)'));
-assert.ok(schedulerPlugin.includes('NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeatMs == null ? 0L : repeatMs)'));
+assert.ok(schedulerPlugin.includes('NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeat)'), 'only the validated repeat interval may reach AlarmManager');
 assert.ok(schedulerPlugin.includes('putString(recordKey, saved.toString()).commit()'), 'persist reminder recovery data before arming Android alarm');
 assert.ok(schedulerPlugin.includes('prefs.edit().remove(recordKey).commit()'), 'remove recovery data if alarm scheduling fails');
 assert.ok(schedulerPlugin.includes('.edit().remove("alarm_" + id).commit()'), 'persist reminder cancellation before reporting success');
