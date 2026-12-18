@@ -693,11 +693,12 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   if (kind === 'file-read' || kind === 'read-file' || kind === 'read') {
     if (attachment.text) {
       const outputLimit = 8000
-      const wasOutputLimited = attachment.text.length > outputLimit
       const warnings = []
-      if (wasOutputLimited) warnings.push('This tool can return at most 8,000 characters at a time. The returned text is only the beginning of the file; request a specific section or smaller range to inspect more.')
+      if (attachment.text.length > outputLimit) warnings.push('This tool can return at most 8,000 characters at a time. The returned text is only the beginning of the file; request a specific section or smaller range to inspect more.')
       if (attachment.truncated) warnings.push('The attachment was also truncated to its first 40,000 characters before upload. Content beyond that was not provided to NOVA.')
-      return attachment.text.slice(0, outputLimit) + (warnings.length ? '\n\n[WARNING: ' + warnings.join(' ') + ']' : '')
+      const warning = warnings.length ? '\n\n[WARNING: ' + warnings.join(' ') + ']' : ''
+      const contentLimit = Math.max(0, outputLimit - warning.length)
+      return attachment.text.slice(0, contentLimit) + warning
     }
     if (attachment.dataUrl && attachment.mime === 'application/pdf') {
       try {
