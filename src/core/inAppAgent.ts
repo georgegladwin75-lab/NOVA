@@ -425,6 +425,7 @@ export type Attachment = {
   size?: number
   text?: string
   dataUrl?: string
+  truncated?: boolean
 }
 
 type ToolContext = {
@@ -690,7 +691,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   const base = fileBase(attachment.name)
 
   if (kind === 'file-read' || kind === 'read-file' || kind === 'read') {
-    if (attachment.text) return attachment.text.slice(0, 8000)
+    if (attachment.text) return attachment.text.slice(0, 8000) + (attachment.truncated ? '\n\n[WARNING: This attachment was truncated to its first 40,000 characters before upload. The remaining content was not provided to NOVA.]' : '')
     if (attachment.dataUrl && attachment.mime === 'application/pdf') {
       try {
         const pdfjsLib = await import('pdfjs-dist')

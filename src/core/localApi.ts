@@ -254,6 +254,8 @@ export async function localRoute(
             mime: value.mime.slice(0, 120),
             ...(typeof value.size === 'number' ? { size: value.size } : {}),
             ...(typeof value.text === 'string' ? { text: value.text.slice(0, 40000) } : {}),
+              ...(value.truncated === true ? { truncated: true } : {}),
+            ...(value.truncated === true ? { truncated: true } : {}),
             ...(typeof value.dataUrl === 'string' ? { dataUrl: value.dataUrl } : {}),
           }
         })()

@@ -226,7 +226,7 @@ export default function App() {
   const [showAttachments, setShowAttachments] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
-  const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string; dataUrl?: string }>>([])
+  const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string; dataUrl?: string; truncated?: boolean }>>([])
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
@@ -520,65 +520,71 @@ export default function App() {
     event.target.value = ''
     if (!files.length) return
 
-    for (const file of files) {
-      if (file.size > 30 * 1024 * 1024) {
-        alert(`${file.name} must be smaller than 30 MB.`)
-        return
-      }
+    const MAX_FILE_BYTES = 10 * 1024 * 1024
+    const MAX_BATCH_BYTES = 20 * 1024 * 1024
+    const oversized = files.find(file => file.size > MAX_FILE_BYTES)
+    if (oversized) {
+      alert(`${oversized.name} is larger than NOVA's 10 MB per-file limit. Choose a smaller file.`)
+      return
+    }
+    if (files.reduce((total, file) => total + file.size, 0) > MAX_BATCH_BYTES) {
+      alert('The selected files exceed NOVA\'s 20 MB total attachment limit. Attach fewer or smaller files.')
+      return
     }
 
-    const imageFiles = files.filter(f => f.type.startsWith('image/'))
+    const imageFiles = files.filter(file => file.type.startsWith('image/'))
     if (imageFiles.some(file => file.size > 5 * 1024 * 1024)) {
       alert('Each image must be smaller than 5 MB.')
       return
     }
+
+    const readFile = (file: File, asText: boolean) => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onerror = () => reject(new Error(`Could not read ${file.name}. Try selecting it again.`))
+      reader.onabort = () => reject(new Error(`Reading ${file.name} was cancelled.`))
+      reader.onload = () => typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error(`NOVA could not decode ${file.name}.`))
+      if (asText) reader.readAsText(file)
+      else reader.readAsDataURL(file)
+    })
+
     const [firstImage, ...extraImages] = imageFiles
     if (firstImage) {
-      const reader = new FileReader()
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setSelectedImage(reader.result)
-          setShowAttachments(false)
-        }
-      }
-      reader.readAsDataURL(firstImage)
+      void readFile(firstImage, false).then(dataUrl => {
+        setSelectedImage(dataUrl)
+        setShowAttachments(false)
+      }).catch(error => alert(error instanceof Error ? error.message : 'Could not read the selected image.'))
     }
 
-    // Keep additional images and all non-image documents as agent attachments.
-    const otherFiles = [...extraImages, ...files.filter(f => !f.type.startsWith('image/'))]
+    const otherFiles = [...extraImages, ...files.filter(file => !file.type.startsWith('image/'))]
     if (otherFiles.length) {
-      void Promise.all(otherFiles.map(file => new Promise<void>((resolve) => {
+      void Promise.all(otherFiles.map(async file => {
         const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
         if (textLike) {
-          const reader = new FileReader()
-          reader.onload = () => {
-            setSelectedFiles(current => [...current, {
-              name: file.name,
-              mime: file.type || 'text/plain',
-              size: file.size,
-              text: (typeof reader.result === 'string' ? reader.result : '').slice(0, 40000),
-            }])
-            resolve()
-          }
-          reader.readAsText(file)
+          const fullText = await readFile(file, true)
+          const maxChars = 40000
+          setSelectedFiles(current => [...current, {
+            name: file.name,
+            mime: file.type || 'text/plain',
+            size: file.size,
+            text: fullText.slice(0, maxChars),
+            ...(fullText.length > maxChars ? { truncated: true } : {}),
+          }])
         } else {
-          const reader = new FileReader()
-          reader.onload = () => {
-            setSelectedFiles(current => [...current, {
-              name: file.name,
-              mime: file.type || 'application/octet-stream',
-              size: file.size,
-              ...(typeof reader.result === 'string' ? { dataUrl: reader.result } : {}),
-            }])
-            resolve()
-          }
-          reader.readAsDataURL(file)
+          const dataUrl = await readFile(file, false)
+          setSelectedFiles(current => [...current, {
+            name: file.name,
+            mime: file.type || 'application/octet-stream',
+            size: file.size,
+            dataUrl,
+          }])
         }
-      })))
-      setShowAttachments(false)
+      })).then(() => setShowAttachments(false)).catch(error => {
+        alert(error instanceof Error ? error.message : 'One or more files could not be read.')
+      })
     }
   }
-
   function refreshActivity() {
     setActivities(getActivityLog())
   }
@@ -716,6 +722,7 @@ window.speechSynthesis?.cancel?.()
           mime: f.mime,
           size: f.size,
           ...(f.text ? { text: f.text } : {}),
+          ...(f.truncated ? { truncated: true } : {}),
           ...(f.dataUrl ? { dataUrl: f.dataUrl } : {}),
         }))
       : undefined
