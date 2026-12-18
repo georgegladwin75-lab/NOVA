@@ -521,15 +521,15 @@ export default function App() {
     event.target.value = ''
     if (!files.length) return
 
-    const MAX_FILE_BYTES = 10 * 1024 * 1024
-    const MAX_BATCH_BYTES = 20 * 1024 * 1024
+    const MAX_FILE_BYTES = 5 * 1024 * 1024
+    const MAX_BATCH_BYTES = 5 * 1024 * 1024
     const oversized = files.find(file => file.size > MAX_FILE_BYTES)
     if (oversized) {
-      alert(`${oversized.name} is larger than NOVA's 10 MB per-file limit. Choose a smaller file.`)
+      alert(`${oversized.name} is larger than NOVA's 5 MB per-file limit. Choose a smaller file.`)
       return
     }
     if (files.reduce((total, file) => total + file.size, 0) > MAX_BATCH_BYTES) {
-      alert('The selected files exceed NOVA\'s 20 MB total attachment limit. Attach fewer or smaller files.')
+      alert('The selected files exceed NOVA\'s 5 MB total attachment limit. Attach fewer or smaller files.')
       return
     }
 
