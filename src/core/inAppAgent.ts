@@ -605,8 +605,12 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   if (!list.length) return 'The user has not attached a file in this chat. Ask them to attach it first.'
   const requested = typeof args.file === 'string' ? args.file : (typeof args.name === 'string' ? args.name : '')
   const attachment = requested
-    ? (list.find(a => a.name === requested) || list[0])
+    ? list.find(a => a.name === requested)
     : list[0]
+  if (requested && !attachment) {
+    return `I could not find an attached file named ${requested}. Available files: ${list.map(a => a.name).join(', ')}.`
+  }
+  if (!attachment) return 'No attachment is available.'
 
   const base = fileBase(attachment.name)
 
@@ -870,14 +874,14 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     return `Created ${file.name} (${body.length} characters).`
   }
 
-  if (kind === 'csv-to-json') {
-    const lines = text.split(/\r?\n/).filter((line) => line.trim())
-    if (lines.length < 2) return 'That CSV needs a header row and at least one data row.'
-    const header = csvRow(lines[0])
-    const rows = lines.slice(1).map((line) => {
-      const cells = csvRow(line)
-      return Object.fromEntries(header.map((key, index) => [key.trim() || `column${index + 1}`, cells[index] ?? '']))
-    })
+  if (kind === 'csv-to-json' || kind === 'tsv-to-json') {
+    const delimiter = kind === 'tsv-to-json' || /\.tsv$/i.test(attachment.name) ? '\t' : ','
+    const records = parseDelimitedRows(text, delimiter).filter(row => row.some(value => value.trim()))
+    if (records.length < 2) return `That ${delimiter === '\t' ? 'TSV' : 'CSV'} needs a header row and at least one data row.`
+    const header = records[0]
+    const rows = records.slice(1).map(cells =>
+      Object.fromEntries(header.map((key, index) => [key.trim() || `column${index + 1}`, cells[index] ?? '']))
+    )
     const file = await textFile(`${base}.json`, JSON.stringify(rows, null, 2))
     ctx.files.push(file)
     return `Created ${file.name} with ${rows.length} row(s).`
@@ -888,12 +892,10 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     const rows = Array.isArray(parsed) ? parsed : [parsed]
     if (!rows.length || typeof rows[0] !== 'object' || rows[0] === null) return 'That JSON is not a list of records.'
     const keys = [...new Set(rows.flatMap((row) => Object.keys(row as Record<string, unknown>)))]
-    const escape = (value: unknown) => {
-      const cell = value === null || value === undefined ? '' : String(value)
-      return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell
-    }
-    const csv = [keys.join(','), ...rows.map((row) => keys.map((key) => escape((row as Record<string, unknown>)[key])).join(','))].join('\n')
-    const file = await textFile(`${base}.csv`, csv)
+    const delimiter = kind === 'json-to-tsv' ? '\t' : ','
+    const output = [keys.map(delimitedCell).join(delimiter), ...rows.map((row) => keys.map((key) => delimitedCell((row as Record<string, unknown>)[key])).join(delimiter))].join('\n')
+    const extension = delimiter === '\t' ? 'tsv' : 'csv'
+    const file = await textFile(`${base}.${extension}`, output)
     ctx.files.push(file)
     return `Created ${file.name} with ${rows.length} row(s).`
   }
