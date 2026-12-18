@@ -1645,9 +1645,20 @@ app.get('/api/sentinel/history', async (req, res) => {
 });
 
 // ---------- SENTINEL safe repair API ----------
-// Self-repair can overwrite server and app source files. It is OFF unless you set NOVA_ENABLE_SELF_REPAIR=true,
-// and should only be turned on for your own development machine, never a public server.
+// Repair proposals expose source code and can overwrite project files. Keep all
+// repair inspection and mutation master-only; the feature flag is an additional
+// safety gate, not an authorization mechanism.
+function requireMasterForSentinel(req, res, next) {
+  if (req.auth?.kind !== 'master') {
+    return res.status(403).json({ error: 'Only the master device can access SENTINEL repair controls.' });
+  }
+  next();
+}
+
 function requireSelfRepair(req, res, next) {
+  if (req.auth?.kind !== 'master') {
+    return res.status(403).json({ error: 'Only the master device can approve or run SENTINEL repairs.' });
+  }
   if (process.env.NOVA_ENABLE_SELF_REPAIR !== 'true') {
     return res.status(403).json({
       error: 'Self-repair is turned off. Set NOVA_ENABLE_SELF_REPAIR=true on your own development machine to use it.'
@@ -1656,15 +1667,15 @@ function requireSelfRepair(req, res, next) {
   next();
 }
 
-app.get('/api/sentinel/repairs', (req, res) => {
+app.get('/api/sentinel/repairs', requireMasterForSentinel, (req, res) => {
   res.json({ proposals: listRepairProposals() });
 });
 
-app.get('/api/sentinel/learning', async (req, res) => {
+app.get('/api/sentinel/learning', requireMasterForSentinel, async (req, res) => {
   res.json({ learning: await getSentinelLearning(50) });
 });
 
-app.get('/api/sentinel/repairs/:id', (req, res) => {
+app.get('/api/sentinel/repairs/:id', requireMasterForSentinel, (req, res) => {
   const proposal = getRepairProposal(req.params.id);
   if (!proposal) return res.status(404).json({ error: 'Repair proposal not found.' });
   res.json({ proposal });
