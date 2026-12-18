@@ -230,8 +230,8 @@ const TOOLS = [
   ),
   fn(
     'process_attachment',
-    'Process an attachment already supplied in this chat and return the output file. Kinds: image-to-pdf, image-compress, image-convert (format png/jpeg/webp), image-resize (width), image-crop (x/y/width/height), image-rotate (degrees), pdf-merge, pdf-split (pages e.g. "1,3-5"), qr-generate (text), json-format (format pretty/minify), csv-to-json, tsv-to-json, json-to-csv, json-to-tsv, text-uppercase, text-lowercase, text-titlecase, base64-encode/decode, url-encode/decode, file-read, file-edit (find/replace). Use file/name to choose an attachment; otherwise use the first one. Never ask for an already attached file again.',
-    { kind: S, file: S, name: S, quality: N, format: S, width: N, x: N, y: N, height: N, degrees: N, pages: S, text: S, find: S, replace: S },
+    'Process an attachment already supplied in this chat and return the output file. Kinds: image-to-pdf, image-compress, image-convert (format png/jpeg/webp), image-resize (width), image-crop (x/y/width/height), image-rotate (degrees), pdf-merge, pdf-split (pages e.g. "1,3-5"), qr-generate (text), json-format (format pretty/minify), csv-to-json, tsv-to-json, json-to-csv, json-to-tsv, text-uppercase, text-lowercase, text-titlecase, base64-encode/decode, url-encode/decode, file-read (optional start/end character offsets; start is inclusive and end is exclusive), file-edit (find/replace). Use file/name to choose an attachment; otherwise use the first one. Never ask for an already attached file again.',
+    { kind: S, file: S, name: S, start: N, end: N, quality: N, format: S, width: N, x: N, y: N, height: N, degrees: N, pages: S, text: S, find: S, replace: S },
     ['kind']
   ),
   fn(
@@ -693,12 +693,20 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   if (kind === 'file-read' || kind === 'read-file' || kind === 'read') {
     if (attachment.text) {
       const outputLimit = 8000
+      const source = attachment.text
+      const requestedStart = Number.isInteger(args.start) && Number(args.start) >= 0 ? Number(args.start) : 0
+      const requestedEnd = Number.isInteger(args.end) && Number(args.end) >= requestedStart ? Number(args.end) : source.length
+      const start = Math.min(requestedStart, source.length)
+      const end = Math.min(requestedEnd, source.length)
+      const selected = source.slice(start, end)
       const warnings = []
-      if (attachment.text.length > outputLimit) warnings.push('This tool can return at most 8,000 characters at a time. The returned text is only the beginning of the file; request a specific section or smaller range to inspect more.')
+      if (start > 0) warnings.push(`This excerpt starts at character ${start}; earlier content was not included.`)
+      if (end < source.length) warnings.push(`More content remains after character ${end}. Request another range using start=${end} and a later end.`)
+      if (selected.length > outputLimit) warnings.push('This tool can return at most 8,000 characters at a time. Request a smaller range.')
       if (attachment.truncated) warnings.push('The attachment was also truncated to its first 40,000 characters before upload. Content beyond that was not provided to NOVA.')
       const warning = warnings.length ? '\n\n[WARNING: ' + warnings.join(' ') + ']' : ''
       const contentLimit = Math.max(0, outputLimit - warning.length)
-      return attachment.text.slice(0, contentLimit) + warning
+      return selected.slice(0, contentLimit) + warning
     }
     if (attachment.dataUrl && attachment.mime === 'application/pdf') {
       try {
