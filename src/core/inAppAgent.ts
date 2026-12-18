@@ -484,12 +484,12 @@ function parseDelimitedRows(input: string, delimiter: string): string[][] {
     } else if (char === delimiter) {
       row.push(cell)
       cell = ''
-    } else if (char === '\\n' || char === '\\r') {
+    } else if (char === '\n' || char === '\r') {
       row.push(cell)
       if (row.some(value => value.length) || row.length > 1) rows.push(row)
       row = []
       cell = ''
-      if (char === '\\r' && input[i + 1] === '\\n') i += 1
+      if (char === '\r' && input[i + 1] === '\n') i += 1
     } else {
       cell += char
     }
@@ -502,7 +502,7 @@ function parseDelimitedRows(input: string, delimiter: string): string[][] {
 
 function delimitedCell(value: unknown): string {
   const cell = value === null || value === undefined ? '' : String(value)
-  return /[",\\r\\n\\t]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell
+  return /[",\r\n\t]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell
 }
 
 function dataUrlToBytes(dataUrl: string): Uint8Array {
