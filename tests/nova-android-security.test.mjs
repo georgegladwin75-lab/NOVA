@@ -79,3 +79,21 @@ assert.ok(permissionManager.includes('requestDevicePermission'));
 assert.ok(permissionManager.includes('if (Capacitor.isNativePlatform())'));
 assert.ok(permissionManager.includes("return (await nativePermissions.getStatuses())[name]"));
 assert.ok(app.includes('requestDevicePermission(name)'));
+
+
+// Scheduled reminders must survive reboot, including reminders whose due time
+// elapsed while the phone was powered off.
+const alarmReceiver = await read('../android/app/src/main/java/com/nova/assistant/NovaAlarmReceiver.java');
+const schedulerPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaSchedulerPlugin.java');
+assert.ok(manifest.includes('android.intent.action.BOOT_COMPLETED'));
+assert.ok(manifest.includes('android.permission.RECEIVE_BOOT_COMPLETED'));
+assert.ok(alarmReceiver.includes('Intent.ACTION_BOOT_COMPLETED'));
+assert.ok(alarmReceiver.includes('getSharedPreferences("nova_alarms"'));
+assert.ok(alarmReceiver.includes('long repeatMs = Math.max(0L, alarm.optLong("repeatMs", 0L))'));
+assert.ok(alarmReceiver.includes('Math.multiplyExact(intervals, repeatMs)'));
+assert.ok(alarmReceiver.includes('alarm.put("triggerAt", triggerAt)'));
+assert.ok(alarmReceiver.includes('now + 1000L'));
+assert.ok(alarmReceiver.includes('EXTRA_REPEAT_MS, repeatMs'));
+assert.ok(alarmReceiver.includes('getLongExtra(EXTRA_REPEAT_MS, 0L)'));
+assert.ok(alarmReceiver.includes('.remove("alarm_" + id)'));
+assert.ok(schedulerPlugin.includes('NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeatMs == null ? 0L : repeatMs)'));
