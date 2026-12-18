@@ -116,6 +116,27 @@ const audioReply = async () =>
   assert.equal(reply.json.code, 'ATTACHMENT_LIMIT_EXCEEDED')
 }
 
+// A single attachment cannot bypass the aggregate budget when an attachment list is also supplied.
+{
+  const reply = await localRoute(
+    '/api/agent',
+    {
+      messages: [{ role: 'user', content: 'inspect both attachments' }],
+      attachment: { name: 'primary.bin', mime: 'application/octet-stream', size: 3 * 1024 * 1024 },
+      attachments: [
+        { name: 'extra.bin', mime: 'application/octet-stream', size: 3 * 1024 * 1024 },
+      ],
+    },
+    {
+      fetchImpl: async () => { throw new Error('provider must not be called') },
+      keys: { fish: '', tavily: '', voice: '', groq: 'gsk-test' },
+      now: () => 1000,
+    }
+  )
+  assert.equal(reply.status, 413)
+  assert.equal(reply.json.code, 'ATTACHMENT_LIMIT_EXCEEDED')
+}
+
 // A primary image may omit size because its decoded length is derived from its data URL.
 {
   const reply = await localRoute(
