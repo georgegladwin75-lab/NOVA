@@ -765,12 +765,12 @@ for (const testCase of [
         if (!body.messages.some((m) => m.role === 'tool')) {
           const call = { index: 0, id: 'invalid-range', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read', start: testCase.start, end: testCase.end }) } }
           return sseResponse([
-            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
-            'data: [DONE]\\n\\n',
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
           ])
         }
-        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
-        return sseResponse([event(output.includes(testCase.expected) ? 'invalid range handled' : `MISSING: ${output.slice(0, 250)}`), 'data: [DONE]\\n\\n'])
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.includes(testCase.expected) ? 'invalid range handled' : `MISSING: ${output.slice(0, 250)}`), 'data: [DONE]\n\n'])
       },
       keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
       now: () => 1000,
