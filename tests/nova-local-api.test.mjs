@@ -137,6 +137,24 @@ const audioReply = async () =>
   assert.equal(reply.json.code, 'ATTACHMENT_LIMIT_EXCEEDED')
 }
 
+// Oversized extracted text is rejected, not silently truncated before validation.
+{
+  const reply = await localRoute(
+    '/api/agent',
+    {
+      messages: [{ role: 'user', content: 'inspect this text file' }],
+      attachment: { name: 'large.txt', mime: 'text/plain', text: 'x'.repeat(40001) },
+    },
+    {
+      fetchImpl: async () => { throw new Error('provider must not be called') },
+      keys: { fish: '', tavily: '', voice: '', groq: 'gsk-test' },
+      now: () => 1000,
+    }
+  )
+  assert.equal(reply.status, 400)
+  assert.equal(reply.json.code, 'ATTACHMENT_TEXT_TOO_LARGE')
+}
+
 // A primary image may omit size because its decoded length is derived from its data URL.
 {
   const reply = await localRoute(
