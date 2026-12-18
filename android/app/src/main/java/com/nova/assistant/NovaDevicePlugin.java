@@ -18,9 +18,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Phone actions for NOVA. The app only calls these AFTER the user said yes or tapped "Do it".
- * Alarms and timers are set quietly. Calendar events open the calendar form so the user presses Save.
- * Calls only open the dialer. Apps can only be opened from the fixed list below.
+ * Phone actions require a native Android confirmation even after NOVA's in-app approval.
+ * Calendar events open the calendar form so the user presses Save. Calls only open the dialer.
+ * Apps can only be opened from the fixed list below.
  */
 @CapacitorPlugin(name = "NovaDevice")
 public class NovaDevicePlugin extends Plugin {
