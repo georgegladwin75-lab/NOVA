@@ -188,12 +188,12 @@ function deps(reply) {
             function: { name: 'web_search', arguments: JSON.stringify({ query: 'must not run' }) },
           })
           return sseResponse([
-            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls } }] })}\\n\\n`,
-            'data: [DONE]\\n\\n',
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls } }] })}\n\n`,
+            'data: [DONE]\n\n',
           ])
         }
         const count = body.messages.filter((message) => message.role === 'tool').length
-        return sseResponse([event(`Processed ${count} bounded tool results.`), 'data: [DONE]\\n\\n'])
+        return sseResponse([event(`Processed ${count} bounded tool results.`), 'data: [DONE]\n\n'])
       },
       keys: { groq: 'gsk-test', fish: '', tavily: 'tvly-test', voice: '' },
       now: () => 1000,
