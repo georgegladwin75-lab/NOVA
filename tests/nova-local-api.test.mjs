@@ -116,6 +116,28 @@ const audioReply = async () =>
   assert.equal(reply.json.code, 'ATTACHMENT_LIMIT_EXCEEDED')
 }
 
+// A primary image may omit size because its decoded length is derived from its data URL.
+{
+  const reply = await localRoute(
+    '/api/agent',
+    {
+      messages: [{ role: 'user', content: 'describe this image' }],
+      attachment: { name: 'image.png', mime: 'image/png', dataUrl: 'data:image/png;base64,AA==' },
+    },
+    {
+      fetchImpl: async () => new Response('unavailable', { status: 500 }),
+      keys: { fish: '', tavily: '', voice: '', groq: 'gsk-test' },
+      now: () => 1000,
+    }
+  )
+  assert.equal(reply.status, 200, 'a valid data URL without a size field is accepted')
+  await localRoute(`/api/agent/tasks/${reply.json.taskId}/cancel`, {}, {
+    fetchImpl: async () => new Response('', { status: 200 }),
+    keys: { fish: '', tavily: '', voice: '', groq: 'gsk-test' },
+    now: () => 1000,
+  })
+}
+
 // Negative, fractional, and missing attachment sizes are rejected before a task starts.
 {
   for (const size of [-1, 1.5, undefined]) {
@@ -123,7 +145,7 @@ const audioReply = async () =>
       '/api/agent',
       {
         messages: [{ role: 'user', content: 'inspect this file' }],
-        attachment: { name: 'bad.bin', mime: 'application/octet-stream', ...(size === undefined ? {} : { size }), dataUrl: 'data:application/octet-stream;base64,AA==' },
+        attachment: { name: 'bad.bin', mime: 'application/octet-stream', ...(size === undefined ? {} : { size }) },
       },
       {
         fetchImpl: async () => { throw new Error('provider must not be called') },
