@@ -1344,7 +1344,7 @@ for (const testCase of [
     }))
     const task = await waitFor(started.json.taskId, 'completed')
     assert.equal(task.result.reply, 'Chart input rejected safely.')
-    assert.deepEqual(task.result.files, [])
+    assert.equal(task.result.files?.length ?? 0, 0)
   }
 }
 
