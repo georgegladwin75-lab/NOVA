@@ -92,10 +92,6 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
         String body = intent.getStringExtra(EXTRA_BODY);
         int id = intent.getIntExtra(EXTRA_ID, 0);
         long repeatMs = Math.max(0L, intent.getLongExtra(EXTRA_REPEAT_MS, 0L));
-        if (repeatMs <= 0L) {
-            context.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE)
-                .edit().remove("alarm_" + id).apply();
-        }
         if (title == null || title.isEmpty()) title = "NOVA reminder";
 
         NotificationManager manager =
@@ -119,6 +115,15 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
             .setAutoCancel(true)
             .setContentIntent(pi);
 
-        manager.notify(id, builder.build());
+        try {
+            manager.notify(id, builder.build());
+            // Retire one-time recovery data only after Android accepts the notification.
+            if (repeatMs <= 0L) {
+                context.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE)
+                    .edit().remove("alarm_" + id).apply();
+            }
+        } catch (SecurityException denied) {
+            // Keep the record so NOVA can report/recover an undelivered reminder.
+        }
     }
 }
