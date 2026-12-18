@@ -395,3 +395,24 @@ console.log('NOVA in-app core tests passed.')
   assert.equal(invalidLimit.status, 400);
   globalThis.localStorage = oldStorage;
 }
+
+
+// Phone-only UI contract: panels must not expose controls for APIs that return 501.
+{
+  const securityPanel = await readFile(new URL('../src/components/SecurityPanel.tsx', import.meta.url), 'utf8');
+  const sentinelPanel = await readFile(new URL('../src/components/SentinelPanel.tsx', import.meta.url), 'utf8');
+  const claimPanel = await readFile(new URL('../src/components/ClaimReviewPanel.tsx', import.meta.url), 'utf8');
+  const messageExtras = await readFile(new URL('../src/components/MessageExtras.tsx', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(securityPanel, /apiFetch|\/api\/security\//,
+    'phone-only security UI must not call remote identity or audit endpoints');
+  assert.doesNotMatch(sentinelPanel, /apiFetch|\/api\/sentinel\//,
+    'phone-only Sentinel UI must not offer server-only repository repair controls');
+  assert.doesNotMatch(claimPanel, /apiFetch|\/api\/knowledge\/reviews|\/api\/agent\/tasks\//,
+    'phone-only evidence UI must not claim persistent review-journal actions');
+  assert.doesNotMatch(messageExtras, /\/api\/file-link/,
+    'local generated files must not request legacy server file links');
+  assert.match(messageExtras, /isLocalFileUrl/,
+    'generated phone files must use the local file-opening path');
+}
+
