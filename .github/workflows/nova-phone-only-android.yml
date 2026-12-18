@@ -47,6 +47,12 @@ jobs:
       - name: Install server tool dependencies required by tests
         run: npm ci --prefix server
 
+      - name: Audit root JavaScript dependencies
+        run: npm audit --audit-level=high
+
+      - name: Audit in-app agent dependencies
+        run: npm audit --prefix server --audit-level=high
+
       - name: Run NOVA core and agent tests
         run: npm run test:nova
 
