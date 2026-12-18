@@ -688,7 +688,7 @@ function toolRound(calls) {
           ])
         }
         const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
-        return sseResponse([event(output.length >= 8000 && output.includes('8,000 characters') ? 'output limit warning verified' : `MISSING: ${output.length} chars`), 'data: [DONE]\\n\\n'])
+        return sseResponse([event(output.length <= 8000 && output.includes('8,000 characters') ? 'output limit warning verified' : `MISSING: ${output.length} chars`), 'data: [DONE]\\n\\n'])
       },
       keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
       now: () => 1000,
