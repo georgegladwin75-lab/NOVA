@@ -133,14 +133,15 @@ export function armReminder(reminder: Reminder): void {
   timers.set(reminder.id, timer)
 }
 
-export function startReminderScheduler(): void {
+export async function startReminderScheduler(): Promise<void> {
   const reminders = loadReminders()
   for (const reminder of reminders) armReminder(reminder)
 
   // Reconcile Android's durable alarm records with NOVA's local reminder list.
   // A missing native record for an overdue one-time reminder means Android
   // accepted its notification; a still-present record is not assumed delivered.
-  void import('./schedulerService').then(async ({ scheduleReminder, getPendingReminderIds }) => {
+  try {
+    const { scheduleReminder, getPendingReminderIds } = await import('./schedulerService')
     const pendingIds = await getPendingReminderIds().catch(() => null)
     let current = loadReminders()
 
@@ -167,5 +168,7 @@ export function startReminderScheduler(): void {
       if (reminder.fired || reminder.when <= Date.now() || reminder.delivery !== 'native') continue
       await scheduleReminder(nativeReminderId(reminder.id), reminder.when, 'NOVA reminder', reminder.title).catch(() => undefined)
     }
-  }).catch(() => undefined)
+  } catch {
+    // The native scheduler may be unavailable on web builds; local reminders remain usable.
+  }
 }
