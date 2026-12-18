@@ -66,20 +66,30 @@ public class NovaSchedulerPlugin extends Plugin {
             return;
         }
 
+        SharedPreferences prefs = ctx.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE);
+        String recordKey = "alarm_" + id;
         try {
-            boolean exact = NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeatMs == null ? 0L : repeatMs);
             JSONObject saved = new JSONObject();
             saved.put("id", id);
             saved.put("triggerAt", triggerAt);
             saved.put("title", title);
             saved.put("body", body);
             saved.put("repeatMs", repeatMs == null ? 0L : repeatMs);
-            ctx.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE)
-                .edit().putString("alarm_" + id, saved.toString()).apply();
+
+            // Persist first: if Android kills NOVA between this write and alarm
+            // registration, BOOT_COMPLETED recovery can still restore the alarm.
+            if (!prefs.edit().putString(recordKey, saved.toString()).commit()) {
+                call.reject("Reminder could not be saved on this phone.");
+                return;
+            }
+
+            boolean exact = NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeatMs == null ? 0L : repeatMs);
             JSObject result = new JSObject();
             result.put("exact", exact);
             call.resolve(result);
         } catch (Exception e) {
+            // Do not leave a recovery record for an alarm that failed to arm.
+            prefs.edit().remove(recordKey).commit();
             call.reject("Reminder alarm could not be scheduled: " + e.getMessage());
         }
     }
