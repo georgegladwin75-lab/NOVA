@@ -55,6 +55,15 @@ assert.ok(!deviceKeys.includes('localStorage.setItem'));
 assert.ok(!deviceKeys.includes('localStorage.getItem(STORAGE_KEYS'));
 assert.ok(localApi.includes('keys = await getDeviceKeys()'));
 assert.ok(!localApi.includes('getDeviceKey('));
+const smsPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaSmsPlugin.java');
+const fileProviderPaths = await read('../android/app/src/main/res/xml/file_paths.xml');
+assert.ok(smsPlugin.includes('Intent.ACTION_SENDTO'));
+assert.ok(smsPlugin.includes('sms_body'));
+assert.ok(!smsPlugin.includes('SmsManager'));
+assert.ok(!smsPlugin.includes('requestPermissionForAlias'));
+assert.ok(fileProviderPaths.includes('<cache-path name="nova_cache" path="nova-open/"'));
+assert.ok(!fileProviderPaths.includes('<external-path'), 'FileProvider must not expose broad external storage');
+
 console.log('NOVA Android privacy and phone-only runtime tests passed.');
 
 const permissionsPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaPermissionsPlugin.java');
