@@ -4,7 +4,7 @@ import { apiFetch } from '../services/api'
 type DraftHistoryEvent = {
   id: string
   kind: 'email' | 'sms' | 'whatsapp'
-  status: 'started' | 'sent' | 'handoff_ready' | 'failed' | 'interrupted'
+  status: 'started' | 'sent' | 'handoff_ready' | 'failed' | 'interrupted' | 'cancelled'
   at: number
   attachmentCount: number
 }
@@ -64,7 +64,7 @@ export default function DraftHistoryPanel() {
       {!loading && !message && timeline.length === 0 && <p>No recorded actions yet.</p>}
       {timeline.map(event => {
         const status = event.category === 'message'
-          ? ({ started: 'STARTED', sent: 'SENT', handoff_ready: 'HANDOFF READY · NOT SENT', failed: 'FAILED', interrupted: 'OUTCOME UNKNOWN' } as const)[event.status]
+          ? ({ started: 'STARTED', sent: 'SENT', handoff_ready: 'HANDOFF READY · NOT SENT', failed: 'FAILED', interrupted: 'OUTCOME UNKNOWN', cancelled: 'CANCELLED' } as const)[event.status]
           : ({ approved: 'APPROVED', started: 'STARTED', completed: 'COMPLETED', failed: 'FAILED', handoff_ready: 'HANDOFF READY', interrupted: 'OUTCOME UNKNOWN · NOT RETRIED' } as const)[event.status]
         return (
           <article className="activity-item" key={`${event.category}-${event.id}-${event.status}-${event.at}`}>
