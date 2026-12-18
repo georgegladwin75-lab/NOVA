@@ -424,6 +424,16 @@ function toolRound(calls) {
 
   const rejected = await localRoute('/api/approve', { id: draft.id, approvalToken: 'wrong' }, deps(async () => sseResponse([])))
   assert.equal(rejected.status, 404)
+
+  const { listLocalDraftHistory } = await import('../src/core/localDraftHistory.ts')
+  const handoffHistory = listLocalDraftHistory({ limit: 100 }).filter(event => event.id === draft.id)
+  assert.deepEqual(handoffHistory.map(event => event.status), ['handoff_ready', 'started'])
+  assert.equal(handoffHistory[0].attachmentCount, 0)
+
+  const cancelled = await localRoute('/api/cancel', { id: draft.id }, deps(async () => sseResponse([])))
+  assert.equal(cancelled.status, 200)
+  const finalHistory = listLocalDraftHistory({ limit: 100 }).filter(event => event.id === draft.id)
+  assert.deepEqual(finalHistory.map(event => event.status), ['cancelled', 'handoff_ready', 'started'])
 }
 
 // Phone actions are approved and reported on the device; no server is contacted.
