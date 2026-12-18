@@ -1,6 +1,7 @@
 import { getDeviceKeys } from './deviceKeys.ts'
 import { cancelChatTask, cancelDraft, chatTaskPayload, draftHandoff, getChatTask, startChatTask } from './inAppAgent.ts'
 import { logTtsTiming } from '../services/ttsTiming.ts'
+import { listLocalDraftHistory } from './localDraftHistory.ts'
 import { authorizePhoneAction, advancePhoneAction, listPhoneActionHistory } from './phoneActionHistory.ts'
 
 /**
@@ -387,6 +388,20 @@ export async function localRoute(
 
   if (route === '/api/phone-actions/history' && method === 'GET') {
     return json(200, { events: listPhoneActionHistory() })
+  }
+
+  if (route === '/api/drafts/history' && method === 'GET') {
+    const query = path.includes('?') ? new URLSearchParams(path.slice(path.indexOf('?') + 1)) : new URLSearchParams()
+    const rawLimit = query.get('limit')
+    const limit = rawLimit === null ? 100 : Number(rawLimit)
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+      return json(400, { error: 'limit must be an integer from 1 to 200.' })
+    }
+    try {
+      return json(200, { events: listLocalDraftHistory({ limit }) })
+    } catch {
+      return json(503, { error: 'Outbound action history is temporarily unavailable.' })
+    }
   }
 
   return null
