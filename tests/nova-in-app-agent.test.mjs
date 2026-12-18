@@ -156,6 +156,54 @@ function deps(reply) {
   assert.equal(models[0], models[1], 'retry the same model before switching')
 }
 
+// Provider-controlled tool indexes cannot expand the in-app agent beyond eight calls.
+{
+  let groqRounds = 0
+  let searchCalls = 0
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'run bounded searches' }] },
+    {
+      fetchImpl: async (url, init) => {
+        if (String(url).includes('tavily.com/search')) {
+          searchCalls += 1
+          return new Response(JSON.stringify({ results: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        groqRounds += 1
+        const body = JSON.parse(init.body)
+        if (groqRounds === 1) {
+          const tool_calls = Array.from({ length: 12 }, (_, index) => ({
+            index,
+            id: `bounded-${index}`,
+            type: 'function',
+            function: { name: 'web_search', arguments: JSON.stringify({ query: `query ${index}` }) },
+          }))
+          tool_calls.push({
+            index: 999999,
+            id: 'sparse-index',
+            type: 'function',
+            function: { name: 'web_search', arguments: JSON.stringify({ query: 'must not run' }) },
+          })
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls } }] })}\\n\\n`,
+            'data: [DONE]\\n\\n',
+          ])
+        }
+        const count = body.messages.filter((message) => message.role === 'tool').length
+        return sseResponse([event(`Processed ${count} bounded tool results.`), 'data: [DONE]\\n\\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: 'tvly-test', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(searchCalls, 8, 'only the first eight valid tool indexes may execute')
+  assert.equal(task.result.reply, 'Processed 8 bounded tool results.')
+}
+
 // No Groq key means the app says how to fix it instead of calling out.
 {
   const started = await localRoute(
