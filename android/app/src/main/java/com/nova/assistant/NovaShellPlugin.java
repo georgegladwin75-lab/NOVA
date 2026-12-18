@@ -165,7 +165,7 @@ public class NovaShellPlugin extends Plugin {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, mime);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            getActivity().startActivity(Intent.createChooser(intent, "Open " + displayName));
+            getActivity().startActivity(Intent.createChooser(intent, "Open " + safeName));
             call.resolve();
         } catch (ActivityNotFoundException e) {
             call.reject("No app on this phone can open that file.");
