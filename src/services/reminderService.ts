@@ -57,7 +57,9 @@ function createReminder(title: string, when: number): Reminder {
 }
 
 function nativeReminderId(id: string): number {
-  return Array.from(id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
+  const value = Array.from(id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
+  // Android rejects zero request IDs. Preserve all existing non-zero mappings.
+  return value === 0 ? 1 : value
 }
 
 function persistReminder(reminder: Reminder, arm = true): Reminder {
@@ -134,12 +136,36 @@ export function armReminder(reminder: Reminder): void {
 export function startReminderScheduler(): void {
   const reminders = loadReminders()
   for (const reminder of reminders) armReminder(reminder)
-  // Re-register pending reminders with Android after app upgrades or process restarts.
-  void import('./schedulerService').then(async ({ scheduleReminder }) => {
-    for (const reminder of reminders) {
-      if (reminder.fired || reminder.when <= Date.now()) continue
-      const id = Array.from(reminder.id).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7) % 2147483647
-      await scheduleReminder(id, reminder.when, 'NOVA reminder', reminder.title).catch(() => undefined)
+
+  // Reconcile Android's durable alarm records with NOVA's local reminder list.
+  // A missing native record for an overdue one-time reminder means Android
+  // accepted its notification; a still-present record is not assumed delivered.
+  void import('./schedulerService').then(async ({ scheduleReminder, getPendingReminderIds }) => {
+    const pendingIds = await getPendingReminderIds().catch(() => null)
+    let current = loadReminders()
+
+    if (pendingIds !== null) {
+      const pending = new Set(pendingIds)
+      let changed = false
+      current = current.map((reminder) => {
+        if (
+          reminder.delivery === 'native' &&
+          !reminder.fired &&
+          reminder.when <= Date.now() &&
+          !pending.has(nativeReminderId(reminder.id))
+        ) {
+          changed = true
+          return { ...reminder, fired: true }
+        }
+        return reminder
+      })
+      if (changed) saveReminders(current)
+    }
+
+    // Re-arm future reminders after process restarts or app upgrades.
+    for (const reminder of current) {
+      if (reminder.fired || reminder.when <= Date.now() || reminder.delivery !== 'native') continue
+      await scheduleReminder(nativeReminderId(reminder.id), reminder.when, 'NOVA reminder', reminder.title).catch(() => undefined)
     }
   }).catch(() => undefined)
 }
