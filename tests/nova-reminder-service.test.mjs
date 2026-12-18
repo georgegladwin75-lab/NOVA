@@ -71,7 +71,7 @@ try {
 
   // The in-app agent must only persist reminders after Android accepts delivery.
   const agentSource = await fs.readFile(path.resolve('src/core/inAppAgent.ts'), 'utf8')
-  const scheduleBlock = agentSource.match(/if \(name === 'schedule_reminder'\) \{([\\s\\S]*?)\n  \}/)?.[1] || ''
+  const scheduleBlock = agentSource.match(/if \(name === 'schedule_reminder'\) \{([\s\S]*?)\n  \}/)?.[1] || ''
   assert.match(scheduleBlock, /scheduleReminderWithDelivery/,
     'agent reminder scheduling must use the Android-first persistence helper')
   assert.match(scheduleBlock, /await scheduleNative\(/,
@@ -82,7 +82,7 @@ try {
     'agent must not persist a reminder before native scheduling')
 
   // Native cancellation must succeed before the local reminder is deleted.
-  const cancelBlock = agentSource.match(/if \(name === 'cancel_reminder'\) \{([\\s\\S]*?)\n  \}/)?.[1] || ''
+  const cancelBlock = agentSource.match(/if \(name === 'cancel_reminder'\) \{([\s\S]*?)\n  \}/)?.[1] || ''
   assert.match(cancelBlock, /await cancelNative\(/)
   assert.ok(cancelBlock.indexOf('await cancelNative(') < cancelBlock.indexOf('cancelReminder(target.id)'),
     'local reminder deletion must happen after native cancellation')
