@@ -108,8 +108,9 @@ public class NovaSchedulerPlugin extends Plugin {
             ctx, id, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (am != null) am.cancel(pi);
         pi.cancel();
-        ctx.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE)
-            .edit().remove("alarm_" + id).apply();
-        call.resolve();
+        boolean removed = ctx.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE)
+            .edit().remove("alarm_" + id).commit();
+        if (removed) call.resolve();
+        else call.reject("Reminder cancellation could not be saved on this phone.");
     }
 }
