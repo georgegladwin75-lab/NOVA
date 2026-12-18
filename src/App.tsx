@@ -274,7 +274,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    startReminderScheduler()
+    void startReminderScheduler().then(() => setReminders(loadReminders()))
     const shared = captureSharedContext()
     if (shared) setInput((current) => current || shared)
   }, [])
