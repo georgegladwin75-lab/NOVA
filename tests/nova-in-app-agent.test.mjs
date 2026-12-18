@@ -671,6 +671,32 @@ function toolRound(calls) {
   assert.equal(task.result.reply, 'ok')
 }
 
+// file-read explicitly warns when the selected text attachment was truncated.
+{
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read partial file' }], attachment: { name: 'large.txt', mime: 'text/plain', text: 'first part', truncated: true } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'truncated1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
+            'data: [DONE]\\n\\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
+        return sseResponse([event(output.includes('first part') && output.includes('truncated') ? 'warning verified' : `MISSING: ${output}`), 'data: [DONE]\\n\\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'warning verified')
+}
+
 // PDF text reading returns text from an attached PDF.
 {
   const { PDFDocument } = await import('pdf-lib')
