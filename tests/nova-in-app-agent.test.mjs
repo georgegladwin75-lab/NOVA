@@ -1019,8 +1019,11 @@ function toolRound(calls) {
   assert.equal(task.result.files.length, 1)
   assert.equal(task.result.files[0].name, 'doc-edited.docx')
   const savedDocxRes = await fetch(task.result.files[0].url)
-  const savedDocxText = await savedDocxRes.text()
-  assert.ok(savedDocxText.includes('NOVA'))
+  const savedDocxBytes = new Uint8Array(await savedDocxRes.arrayBuffer())
+  const mammoth = await import('mammoth')
+  const savedDocxText = await mammoth.extractRawText({ arrayBuffer: savedDocxBytes.buffer })
+  assert.ok(savedDocxText.value.includes('NOVA'))
+  assert.ok(!savedDocxText.value.includes('hello world'))
 }
 
 // file-edit saves edited text back as XLSX.
@@ -1055,8 +1058,11 @@ function toolRound(calls) {
   assert.equal(task.result.reply, 'ok')
   assert.equal(task.result.files[0].name, 'book-edited.xlsx')
   const savedXlsxRes = await fetch(task.result.files[0].url)
-  const savedXlsxText = await savedXlsxRes.text()
-  assert.ok(savedXlsxText.includes('NOVA'))
+  const savedXlsxBytes = new Uint8Array(await savedXlsxRes.arrayBuffer())
+  const savedWorkbook = XLSX.read(savedXlsxBytes, { type: 'array' })
+  const savedSheet = savedWorkbook.Sheets[savedWorkbook.SheetNames[0]]
+  assert.equal(savedSheet.B1.v, 'NOVA')
+  assert.equal(savedSheet.A1.v, 'hello')
 }
 
 // file-edit saves edited text back as PPTX.
@@ -1092,8 +1098,11 @@ function toolRound(calls) {
   assert.equal(task.result.files[0].name, 'deck-edited.pptx')
   const JSZip = (await import('jszip')).default
   const savedPptxRes = await fetch(task.result.files[0].url)
-  const savedPptxText = await savedPptxRes.text()
-  assert.ok(savedPptxText.includes('NOVA'))
+  const savedPptxBytes = new Uint8Array(await savedPptxRes.arrayBuffer())
+  const savedPptx = await JSZip.loadAsync(savedPptxBytes)
+  const slideXml = await savedPptx.file('ppt/slides/slide1.xml').async('text')
+  assert.ok(slideXml.includes('NOVA'))
+  assert.ok(!slideXml.includes('hello world'))
 }
 
 // plan_task creates a numbered plan.

@@ -583,6 +583,80 @@ function unsupportedFileJobReply(kind: string): string | null {
   return null
 }
 
+function xmlEscapeText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+}
+
+function xmlDecodeText(value: string): string {
+  return value.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+}
+
+async function editOfficeAttachment(attachment: Attachment, base: string, find: string, replacement: string): Promise<{ file: LocalFile; count: number } | null> {
+  if (!attachment.dataUrl) return null
+  const bytes = dataUrlToBytes(attachment.dataUrl)
+
+  if (attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name)) {
+    const mammoth = await import('mammoth')
+    const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+    const extracted = await mammoth.extractRawText({ arrayBuffer })
+    const original = extracted.value || ''
+    const count = original.split(find).length - 1
+    if (!count) return { file: null as unknown as LocalFile, count: 0 }
+    const edited = original.split(find).join(replacement)
+    const { Document, Packer, Paragraph } = await import('docx')
+    const paragraphs = edited.split(/\r?\n/).map(line => new Paragraph({ text: line }))
+    const blob = await Packer.toBlob(new Document({ sections: [{ children: paragraphs }] }))
+    return { file: await binaryFile(`${base}-edited.docx`, blob), count }
+  }
+
+  if (attachment.mime.includes('spreadsheetml') || /\.xlsx$/i.test(attachment.name)) {
+    const XLSX = await import('xlsx')
+    const workbook = XLSX.read(bytes, { type: 'array' })
+    let count = 0
+    for (const sheetName of workbook.SheetNames) {
+      const sheet = workbook.Sheets[sheetName]
+      for (const address of Object.keys(sheet)) {
+        if (address.startsWith('!')) continue
+        const cell = sheet[address]
+        if (typeof cell?.v === 'string' && cell.v.includes(find)) {
+          const occurrences = cell.v.split(find).length - 1
+          cell.v = cell.v.split(find).join(replacement)
+          count += occurrences
+        }
+      }
+    }
+    if (!count) return { file: null as unknown as LocalFile, count: 0 }
+    const output = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
+    return { file: await binaryFile(`${base}-edited.xlsx`, new Blob([output], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), count }
+  }
+
+  if (attachment.mime.includes('presentationml') || /\.pptx$/i.test(attachment.name)) {
+    const JSZip = (await import('jszip')).default
+    const zip = await JSZip.loadAsync(bytes)
+    let count = 0
+    const slides = Object.keys(zip.files).filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+    for (const slideName of slides) {
+      const entry = zip.files[slideName]
+      let xml = await entry.async('text')
+      xml = xml.replace(/(<a:t(?:\s[^>]*)?>)([\s\S]*?)(<\/a:t>)/g, (_match, open, raw, close) => {
+        const value = xmlDecodeText(raw)
+        const occurrences = value.split(find).length - 1
+        if (occurrences) {
+          count += occurrences
+          return open + xmlEscapeText(value.split(find).join(replacement)) + close
+        }
+        return open + raw + close
+      })
+      zip.file(slideName, xml)
+    }
+    if (!count) return { file: null as unknown as LocalFile, count: 0 }
+    const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' })
+    return { file: await binaryFile(`${base}-edited.pptx`, blob), count }
+  }
+
+  return null
+}
+
 async function processAttachment(kind: string, args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
@@ -856,12 +930,27 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     const find = String(args.find ?? args.search ?? args.old ?? '')
     const replace = String(args.replace ?? args.replacement ?? args.new ?? '')
     if (!find) return 'Editing needs "find" text to replace.'
+
+    const isDocx = attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name)
+    const isXlsx = attachment.mime.includes('spreadsheetml') || /\.xlsx$/i.test(attachment.name)
+    const isPptx = attachment.mime.includes('presentationml') || /\.pptx$/i.test(attachment.name)
+    if (isDocx || isXlsx || isPptx) {
+      try {
+        const edited = await editOfficeAttachment(attachment, base, find, replace)
+        if (!edited) return 'This Office file could not be edited because its original file data is unavailable.'
+        if (!edited.count) return 'That text was not found in the Office document.'
+        ctx.files.push(edited.file)
+        return `Created ${edited.file.name} with ${edited.count} replacement(s). The document structure was retained where supported; DOCX formatting is rebuilt as plain paragraphs.`
+      } catch (error) {
+        return `Could not edit the Office file: ${error instanceof Error ? error.message : 'unknown error'}`
+      }
+    }
+
     const count = text.split(find).length - 1
     if (!count) return 'That text was not found in the file.'
     const out = text.split(find).join(replace)
     const ext = attachment.name.match(/\.[a-z0-9]{1,8}$/i)?.[0] || '.txt'
     const file = await textFile(`${base}-edited${ext}`, out)
-
     ctx.files.push(file)
     return `Created ${file.name} with ${count} replacement(s).`
   }
