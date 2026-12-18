@@ -45,4 +45,13 @@ ok('Sentinel learning is master-only', /app\.get\('\/api\/sentinel\/learning', r
 ok('Sentinel proposal detail is master-only', /app\.get\('\/api\/sentinel\/repairs\/:id', requireMasterForSentinel/.test(masterGuard));
 ok('Sentinel mutation retains explicit self-repair feature gate', /NOVA_ENABLE_SELF_REPAIR !== 'true'/.test(masterGuard));
 
+// 7. Sentinel rollback must preserve changes made after a repair was applied.
+const repairSource = fs.readFileSync(here('../server/sentinel-repair.js'), 'utf8');
+const rollbackBody = repairSource.slice(
+  repairSource.indexOf('export async function rollbackRepair'),
+  repairSource.indexOf('function runSafeCommand', repairSource.indexOf('export async function rollbackRepair'))
+);
+ok('Sentinel rollback checks the current file before restoring backup', /current !== item\.proposed/.test(rollbackBody));
+ok('Sentinel rollback reports a conflict instead of overwriting newer work', /Rollback stopped: the target file changed after the repair/.test(rollbackBody));
+
 if (process.exitCode) console.log('\nSome checks failed.'); else console.log('\nAll checks passed.')
