@@ -291,7 +291,7 @@ export default function App() {
 
     document.addEventListener('visibilitychange', handleVisibility)
     return () => document.removeEventListener('visibilitychange', handleVisibility)
-  }, [])
+  }, [biometricEnabledState])
 
   useEffect(() => {
     let active = true
