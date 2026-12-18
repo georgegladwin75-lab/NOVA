@@ -90,6 +90,10 @@ assert.match(biometricSetBlock, /showAuthentication\(/, 'native biometric settin
 assert.match(biometricSetBlock, /Authenticate to /);
 assert.match(biometricPlugin, /onAuthenticationSucceeded[\s\S]*?onSuccess\.run\(\)/);
 
+const appSource = await read('../src/App.tsx');
+assert.match(appSource, /if \(!visible && biometricEnabledState\) setAppLocked\(true\)/, 'enabled app lock must re-lock when NOVA leaves the foreground');
+assert.match(appSource, /document\.addEventListener\('visibilitychange', handleVisibility\)/);
+
 const permissionsPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaPermissionsPlugin.java');
 const permissionManager = await read('../src/core/permissionManager.ts');
 assert.ok(permissionsPlugin.includes('Manifest.permission.RECORD_AUDIO'));
