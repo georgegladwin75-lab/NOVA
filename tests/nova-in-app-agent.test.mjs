@@ -1348,4 +1348,26 @@ for (const testCase of [
   }
 }
 
+
+// Workbooks with more than the supported sheet count are rejected instead of silently losing sheets.
+{
+  const sheets = Array.from({ length: 9 }, (_, index) => ({
+    name: `Sheet${index + 1}`,
+    rows: [['value'], [index + 1]],
+  }))
+  const started = await localRoute('/api/agent', {
+    messages: [{ role: 'user', content: 'Create a workbook with all nine sheets' }],
+  }, deps(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (!body.messages.some((m) => m.role === 'tool')) {
+      return toolRound([['xlsx-limit', 'create_xlsx', { filename: 'all-sheets', sheets }]])
+    }
+    const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join(' ')
+    return sseResponse([event(output.includes('limited to 8 sheets') ? 'Workbook limit explained.' : 'Workbook limit was not enforced.'), 'data: [DONE]\\n\\n'])
+  }))
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'Workbook limit explained.')
+  assert.equal(task.result.files?.length ?? 0, 0)
+}
+
 console.log('NOVA in-app agent tests passed.')
