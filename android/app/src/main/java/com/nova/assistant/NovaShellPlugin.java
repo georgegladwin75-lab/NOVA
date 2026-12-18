@@ -50,7 +50,7 @@ public class NovaShellPlugin extends Plugin {
             }
         }
         if (!allowed) {
-            call.reject("NOVA can only open web, mail, SMS, phone and WhatsApp links.");
+            call.reject("NOVA can only open web and mail links here. Use the dedicated confirmed phone actions for calls and messages.");
             return;
         }
 
