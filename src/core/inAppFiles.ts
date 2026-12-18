@@ -178,10 +178,13 @@ export async function xlsxFile(sheets: unknown, filename?: unknown): Promise<Loc
   const XLSX = await import('xlsx')
   const list = Array.isArray(sheets) ? (sheets as SheetSpec[]) : []
   if (!list.length) throw new Error('A spreadsheet needs at least one sheet')
+  if (list.length > 8) {
+    throw new Error('A spreadsheet is limited to 8 sheets. Split the data into multiple workbooks to keep every sheet.')
+  }
 
   const book = (XLSX as any).utils.book_new()
 
-  list.slice(0, 8).forEach((sheet, index) => {
+  list.forEach((sheet, index) => {
     const rows = Array.isArray(sheet?.rows) ? sheet.rows : []
     const clean = rows.map((row) => (Array.isArray(row) ? row : [row]))
     const worksheet = XLSX.utils.aoa_to_sheet(
