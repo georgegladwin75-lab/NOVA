@@ -284,7 +284,16 @@ export async function localRoute(
     const maxAttachmentBytes = 5 * 1024 * 1024
     let attachmentBytes = 0
     for (const item of incomingAttachments) {
-      const size = item.size
+      let size = item.size
+      // The primary image attachment is supplied as a data URL and historically
+      // has no separate size field. Derive its decoded byte count safely.
+      if (size === undefined && typeof item.dataUrl === 'string') {
+        const match = item.dataUrl.match(/^data:[^;,]+;base64,([a-z0-9+/]*={0,2})$/i)
+        if (match) {
+          const encoded = match[1]
+          size = Math.max(0, Math.floor(encoded.length * 3 / 4) - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0))
+        }
+      }
       if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > maxAttachmentBytes) {
         return json(400, { error: 'Invalid attachment size. Each file must be 5 MB or smaller.', code: 'INVALID_ATTACHMENT_SIZE' })
       }
