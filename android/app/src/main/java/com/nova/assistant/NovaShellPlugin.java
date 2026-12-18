@@ -71,12 +71,22 @@ public class NovaShellPlugin extends Plugin {
         String name = call.getString("name", "nova-file");
         String requestedMime = call.getString("mime", "application/octet-stream");
         String base64 = call.getString("data", "");
+        if (name != null && name.length() > 120) {
+            call.reject("The file name is too long.");
+            return;
+        }
         if (base64 == null || base64.isEmpty()) {
             call.reject("The file is empty.");
             return;
         }
 
-        String safeName = String.valueOf(name).replaceAll("[^A-Za-z0-9._-]", "_");
+        long maxEncodedLength = ((MAX_OPEN_BYTES + 2L) / 3L) * 4L;
+        if (base64.length() > maxEncodedLength) {
+            call.reject("That file is too large to open on this phone.");
+            return;
+        }
+
+        String safeName = (name == null ? "nova-file" : name.trim()).replaceAll("[^A-Za-z0-9._-]", "_");
         if (safeName.isEmpty() || ".".equals(safeName) || "..".equals(safeName)) safeName = "nova-file.bin";
         if (!safeName.contains(".")) safeName = safeName + ".bin";
 
@@ -93,7 +103,8 @@ public class NovaShellPlugin extends Plugin {
         }
 
         final String displayName = safeName;
-        String mime = safeOpenMime(requestedMime);
+        String mime = requestedMime != null && requestedMime.length() <= 128
+            ? safeOpenMime(requestedMime) : "application/octet-stream";
         // Opening a generated file is an external-app handoff. Require a native
         // confirmation even though the user already tapped NOVA's Open button.
         getActivity().runOnUiThread(() -> new AlertDialog.Builder(getActivity())
