@@ -884,6 +884,42 @@ for (const testCase of [
   assert.equal(task.result.reply, 'ok')
 }
 
+// PDF extraction is bounded by page count and reports when the limit is reached.
+{
+  const { PDFDocument, StandardFonts } = await import('pdf-lib')
+  const pdfDoc = await PDFDocument.create()
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica)
+  for (let i = 0; i < 101; i += 1) {
+    const page = pdfDoc.addPage()
+    page.drawText(`Page ${i + 1} readable text`, { x: 40, y: 750, font })
+  }
+  const pdfBytes = await pdfDoc.save()
+  const pdfDataUrl = `data:application/pdf;base64,${Buffer.from(pdfBytes).toString('base64')}`
+
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read large pdf' }], attachment: { name: 'large.pdf', mime: 'application/pdf', dataUrl: pdfDataUrl } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'pdf-limit', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
+            'data: [DONE]\\n\\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
+        return sseResponse([event(output.includes('Page 100 readable text') && output.includes('limited to 8,000 characters or 100 pages') && !output.includes('Page 101 readable text') ? 'bounded' : `MISSING: ${output.slice(-300)}`), 'data: [DONE]\\n\\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'bounded')
+}
+
 // generate_password runs on the phone.
 {
   const started = await localRoute(
