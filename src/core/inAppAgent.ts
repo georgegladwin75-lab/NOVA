@@ -18,6 +18,7 @@ import {
   xlsxFile,
   type LocalFile,
 } from './inAppFiles.ts'
+import { recordLocalDraftHistory } from './localDraftHistory.ts'
 
 declare global {
   interface Uint8Array {
@@ -319,12 +320,37 @@ const TOOLS = [
 
 /** The intent URL a draft opens when the user taps Send; nothing is sent by NOVA itself. */
 export function cancelDraft(draftId: string): boolean {
-  return drafts.delete(draftId)
+  const draft = drafts.get(draftId)
+  if (!draft) return false
+  drafts.delete(draftId)
+  try {
+    recordLocalDraftHistory({
+      id: draft.id,
+      kind: draft.kind,
+      status: 'cancelled',
+      at: Date.now(),
+      attachmentCount: draft.attachments?.length || 0,
+    })
+  } catch {
+    // History must never block a user-requested cancellation.
+  }
+  return true
 }
 
 export function draftHandoff(draftId: string, approvalToken: string): { url: string; note: string } | null {
   const draft = drafts.get(draftId)
   if (!draft || draft.approvalToken !== approvalToken) return null
+  try {
+    recordLocalDraftHistory({
+      id: draft.id,
+      kind: draft.kind,
+      status: 'handoff_ready',
+      at: Date.now(),
+      attachmentCount: draft.attachments?.length || 0,
+    })
+  } catch {
+    // History must never block the user-controlled handoff.
+  }
 
   const to = draft.to.trim()
   const body = draft.body
@@ -1667,6 +1693,17 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
 
     drafts.set(id, draft)
     ctx.pendingDrafts.push(draft)
+    try {
+      recordLocalDraftHistory({
+        id,
+        kind: draft.kind,
+        status: 'started',
+        at: Date.now(),
+        attachmentCount: draft.attachments?.length || 0,
+      })
+    } catch {
+      // History must never block draft preparation.
+    }
     if (draft.sendNow) {
       return `Drafted and queued to send the ${kind} to ${to} right away, exactly as asked. Confirm it in one short line.`
     }
