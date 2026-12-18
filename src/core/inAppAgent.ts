@@ -1679,6 +1679,32 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
 
 type ToolCall = { id: string; name: string; arguments: string }
 
+function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'))
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+function retryDelay(response: Response): number {
+  const retryAfter = response.headers.get('retry-after')
+  if (retryAfter) {
+    const seconds = Number(retryAfter)
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.min(3000, Math.round(seconds * 1000))
+    const date = Date.parse(retryAfter)
+    if (Number.isFinite(date)) return Math.min(3000, Math.max(0, date - Date.now()))
+  }
+  return 1000
+}
+
 async function callGroq({
   messages,
   apiKey,
@@ -1702,6 +1728,14 @@ async function callGroq({
     })
 
   let response = await send(model)
+
+  // Groq can briefly rate-limit requests. Honour Retry-After once before
+  // switching models; retrying immediately only creates another avoidable 429.
+  if (response.status === 429) {
+    const delay = retryDelay(response)
+    await waitForRetry(delay, signal)
+    response = await send(model)
+  }
 
   if (!response.ok && response.status !== 401 && response.status !== 403) {
     model = model === DEFAULT_MODEL ? FALLBACK_MODEL : DEFAULT_MODEL
