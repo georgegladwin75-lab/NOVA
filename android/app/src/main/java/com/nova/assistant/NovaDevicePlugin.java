@@ -1,5 +1,6 @@
 package com.nova.assistant;
 
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -37,6 +38,22 @@ public class NovaDevicePlugin extends Plugin {
         APPS.put("messages", "com.google.android.apps.messaging");
     }
 
+    /**
+     * Native confirmation is intentional defense in depth: WebView JavaScript can
+     * invoke Capacitor plugins directly, so the React approval screen alone is
+     * not a sufficient gate for phone side effects.
+     */
+    private void confirmAndLaunch(PluginCall call, String summary, Intent intent) {
+        getActivity().runOnUiThread(() -> new AlertDialog.Builder(getActivity())
+            .setTitle("Confirm phone action")
+            .setMessage(summary + "\n\nAllow NOVA to continue?")
+            .setNegativeButton("Cancel", (dialog, which) ->
+                call.reject("Phone action cancelled."))
+            .setPositiveButton("Allow", (dialog, which) -> launch(call, intent))
+            .setOnCancelListener(dialog -> call.reject("Phone action cancelled."))
+            .show());
+    }
+
     private void launch(PluginCall call, Intent intent) {
         try {
             getActivity().startActivity(intent);
@@ -44,7 +61,7 @@ public class NovaDevicePlugin extends Plugin {
         } catch (ActivityNotFoundException e) {
             call.reject("No app on this phone can do that.");
         } catch (Exception e) {
-            call.reject("Could not do that: " + e.getMessage());
+            call.reject("Could not do that.");
         }
     }
 
@@ -61,7 +78,7 @@ public class NovaDevicePlugin extends Plugin {
         intent.putExtra(AlarmClock.EXTRA_MINUTES, minutes.intValue());
         intent.putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("message", "NOVA"));
         intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
-        launch(call, intent);
+        confirmAndLaunch(call, String.format(java.util.Locale.ROOT, "Set an alarm for %02d:%02d", hour, minutes), intent);
     }
 
     @PluginMethod
@@ -75,7 +92,7 @@ public class NovaDevicePlugin extends Plugin {
         intent.putExtra(AlarmClock.EXTRA_LENGTH, seconds.intValue());
         intent.putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("message", "NOVA"));
         intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
-        launch(call, intent);
+        confirmAndLaunch(call, "Start a timer for " + seconds + " seconds", intent);
     }
 
     @PluginMethod
@@ -94,7 +111,7 @@ public class NovaDevicePlugin extends Plugin {
         intent.putExtra(CalendarContract.Events.TITLE, title);
         intent.putExtra(CalendarContract.Events.EVENT_LOCATION, call.getString("location", ""));
         intent.putExtra(CalendarContract.Events.DESCRIPTION, call.getString("description", ""));
-        launch(call, intent);
+        confirmAndLaunch(call, "Open calendar to add: " + title, intent);
     }
 
     @PluginMethod
@@ -104,15 +121,15 @@ public class NovaDevicePlugin extends Plugin {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
-            launch(call, intent);
+            confirmAndLaunch(call, "Open the file picker", intent);
             return;
         }
         if ("camera".equals(key)) {
-            launch(call, new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+            confirmAndLaunch(call, "Open the camera", new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
             return;
         }
         if ("settings".equals(key)) {
-            launch(call, new Intent(Settings.ACTION_SETTINGS));
+            confirmAndLaunch(call, "Open Android settings", new Intent(Settings.ACTION_SETTINGS));
             return;
         }
         String packageName = APPS.get(key);
@@ -125,7 +142,7 @@ public class NovaDevicePlugin extends Plugin {
             call.reject("That app is not installed.");
             return;
         }
-        launch(call, intent);
+        confirmAndLaunch(call, "Open " + key, intent);
     }
 
     @PluginMethod
@@ -135,6 +152,6 @@ public class NovaDevicePlugin extends Plugin {
             call.reject("That phone number is not valid.");
             return;
         }
-        launch(call, new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))));
+        confirmAndLaunch(call, "Open the phone dialer for " + number + ". You must press Call yourself.", new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))));
     }
 }
