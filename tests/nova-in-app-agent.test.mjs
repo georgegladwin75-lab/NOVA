@@ -724,6 +724,33 @@ function toolRound(calls) {
   assert.equal(task.result.reply, 'warning verified')
 }
 
+// file-read supports a later character range instead of getting stuck at the first 8,000 characters.
+{
+  const longText = 'A'.repeat(8000) + 'B'.repeat(4000)
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read the next section' }], attachment: { name: 'long.txt', mime: 'text/plain', text: longText } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'range-read-1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read', start: 8000, end: 11000 }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+        return sseResponse([event(output.startsWith('B'.repeat(100)) && output.includes('starts at character 8000') && output.includes('More content remains') ? 'range read verified' : `MISSING: ${output.slice(0, 250)}`), 'data: [DONE]\n\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'range read verified')
+}
+
 // PDF text reading returns text from an attached PDF.
 {
   const { PDFDocument } = await import('pdf-lib')
