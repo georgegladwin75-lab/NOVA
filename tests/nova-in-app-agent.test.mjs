@@ -671,6 +671,33 @@ function toolRound(calls) {
   assert.equal(task.result.reply, 'ok')
 }
 
+// file-read warns when its own 8,000-character tool output limit clips a longer attachment.
+{
+  const longText = 'A'.repeat(9000)
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'read long file' }], attachment: { name: 'long.txt', mime: 'text/plain', text: longText } },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          const call = { index: 0, id: 'longread1', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) } }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
+            'data: [DONE]\\n\\n',
+          ])
+        }
+        const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\\n')
+        return sseResponse([event(output.length >= 8000 && output.includes('8,000 characters') ? 'output limit warning verified' : `MISSING: ${output.length} chars`), 'data: [DONE]\\n\\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'output limit warning verified')
+}
+
 // file-read explicitly warns when the selected text attachment was truncated.
 {
   const started = await localRoute(
