@@ -43,11 +43,14 @@ try {
   // Android delivery must succeed before the reminder is persisted as scheduled.
   const { scheduleReminderWithDelivery } = await import(pathToFileURL(path.join(directory, 'reminderService.js')))
   let deliveryArgs
-  const delivered = await scheduleReminderWithDelivery('Medicine', Date.now() + 90_000, async (...args) => { deliveryArgs = args })
+  const delivered = await scheduleReminderWithDelivery('Medicine', Date.now() + 90_000, async (...args) => { deliveryArgs = args; return true })
   assert.equal(deliveryArgs[1], delivered.when)
   assert.equal(deliveryArgs[2], 'NOVA reminder')
   assert.equal(deliveryArgs[3], 'Medicine')
+  assert.equal(delivered.exact, true)
   assert.equal(loadReminders().some(item => item.id === delivered.id), true)
+  assert.equal(loadReminders().find(item => item.id === delivered.id).delivery, 'native')
+  assert.equal(timers.size, 0)
   cancelReminder(delivered.id)
 
   const beforeRejectedDelivery = loadReminders().length
@@ -74,8 +77,9 @@ try {
   const scheduleBlock = agentSource.match(/if \(name === 'schedule_reminder'\) \{([\s\S]*?)\n  \}/)?.[1] || ''
   assert.match(scheduleBlock, /scheduleReminderWithDelivery/,
     'agent reminder scheduling must use the Android-first persistence helper')
-  assert.match(scheduleBlock, /await scheduleNative\(/,
+  assert.match(scheduleBlock, /return await scheduleNative\(/,
     'native notification scheduling must be awaited')
+  assert.match(scheduleBlock, /may delay delivery/, 'agent must explain inexact alarm delivery')
   assert.match(scheduleBlock, /No reminder was saved/,
     'failed native scheduling must clearly report that no reminder was stored')
   assert.doesNotMatch(scheduleBlock, /scheduleReminder\(String\(args\.title/,
