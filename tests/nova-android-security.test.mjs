@@ -80,6 +80,12 @@ assert.ok(!fileProviderPaths.includes('<external-path'), 'FileProvider must not 
 
 console.log('NOVA Android privacy and phone-only runtime tests passed.');
 
+const biometricPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaBiometricPlugin.java');
+const biometricSetBlock = biometricPlugin.match(/public void setEnabled\(PluginCall call\) \{([\s\S]*?)\n    \}/)?.[1] || '';
+assert.match(biometricSetBlock, /showAuthentication\(/, 'native biometric setting changes must require authentication');
+assert.match(biometricSetBlock, /Authenticate to /);
+assert.match(biometricPlugin, /onAuthenticationSucceeded[\s\S]*?onSuccess\.run\(\)/);
+
 const permissionsPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaPermissionsPlugin.java');
 const permissionManager = await read('../src/core/permissionManager.ts');
 assert.ok(permissionsPlugin.includes('Manifest.permission.RECORD_AUDIO'));
@@ -93,6 +99,8 @@ assert.ok(permissionManager.includes('requestDevicePermission'));
 assert.ok(permissionManager.includes('if (Capacitor.isNativePlatform())'));
 assert.ok(permissionManager.includes("return (await nativePermissions.getStatuses())[name]"));
 assert.ok(app.includes('requestDevicePermission(name)'));
+assert.ok(app.includes('reminderNotice'));
+assert.ok(app.includes('Android may delay delivery because this alarm is inexact'));
 
 
 // Scheduled reminders must survive reboot, including reminders whose due time
