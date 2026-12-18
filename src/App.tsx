@@ -283,6 +283,9 @@ export default function App() {
     const handleVisibility = () => {
       const visible = document.visibilityState === 'visible'
       setAppForeground(visible)
+      // Re-lock whenever the WebView leaves the foreground; the existing lock gate
+      // will require native biometric/device-credential authentication on return.
+      if (!visible && biometricEnabledState) setAppLocked(true)
       if (visible) window.dispatchEvent(new Event('online'))
     }
 
