@@ -101,7 +101,7 @@ public class NovaSchedulerPlugin extends Plugin {
                 return;
             }
 
-            boolean exact = NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeatMs == null ? 0L : repeatMs);
+            boolean exact = NovaAlarmReceiver.scheduleAlarm(ctx, id, triggerAt, title, body, repeat);
             JSObject result = new JSObject();
             result.put("exact", exact);
             call.resolve(result);
