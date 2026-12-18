@@ -352,6 +352,11 @@ export function draftHandoff(draftId: string, approvalToken: string): { url: str
 function cleanTasks(now = Date.now()) {
   for (const [id, task] of tasks) {
     if (now - task.createdAt > TASK_TTL_MS) {
+      controllers.get(id)?.abort()
+      if (task.status === 'running') {
+        task.status = 'cancelled'
+        task.partial = ''
+      }
       tasks.delete(id)
       controllers.delete(id)
     }
@@ -360,6 +365,11 @@ function cleanTasks(now = Date.now()) {
   while (tasks.size > MAX_TASKS) {
     const oldest = [...tasks.values()].sort((a, b) => a.createdAt - b.createdAt)[0]
     if (!oldest) break
+    controllers.get(oldest.id)?.abort()
+    if (oldest.status === 'running') {
+      oldest.status = 'cancelled'
+      oldest.partial = ''
+    }
     tasks.delete(oldest.id)
     controllers.delete(oldest.id)
   }
