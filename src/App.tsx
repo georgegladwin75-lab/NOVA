@@ -2162,8 +2162,8 @@ window.speechSynthesis?.cancel?.()
         </button>
       </form>
       {(!securityReady || appLocked) && (
-        <div className="rx-scrim" style={{ zIndex: 9999 }}>
-          <section className="activity-panel" style={{ margin: 'auto', maxWidth: 320 }}>
+        <div className="rx-scrim rx-security-gate" style={{ zIndex: 9999 }}>
+          <section className="activity-panel security-gate-panel">
             <h3>{!securityReady ? 'Checking security…' : securityCheckError ? 'Security check failed' : 'NOVA is locked'}</h3>
             <p>{!securityReady ? 'Please wait while NOVA checks the device lock setting.' : securityCheckError || 'Use your fingerprint or device PIN to unlock.'}</p>
             {securityReady && securityCheckError ? (
