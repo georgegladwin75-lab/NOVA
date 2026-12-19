@@ -156,6 +156,22 @@ function deps(reply) {
   assert.equal(models[0], models[1], 'retry the same model before switching')
 }
 
+// A persistent 429 is reported as a concise, attachment-safe retry message, not raw provider JSON.
+{
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'convert the attached PDF to Word' }] },
+    deps(async () => new Response(JSON.stringify({
+      error: { message: 'Rate limit reached on tokens per minute (TPM): Limit 8000, Used 4460, Requested 5000' },
+    }), { status: 429, headers: { 'Content-Type': 'application/json' } }))
+  )
+  const task = await waitFor(started.json.taskId, 'failed')
+  assert.match(task.error, /temporarily at its token limit/)
+  assert.match(task.error, /attachment is still selected/)
+  assert.match(task.error, /do not need to attach the file again/)
+  assert.doesNotMatch(task.error, /org_[a-z0-9]+|Requested 5000|Groq HTTP 429/)
+}
+
 // Image messages retain their data URL and are routed to Groq's vision model.
 {
   let requestBody = null
