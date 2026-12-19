@@ -29,6 +29,7 @@ import 'katex/dist/katex.min.css'
 import { useEffect, useRef, useState } from 'react'
 import { listenOnce, listenNativeLive } from './services/voiceService'
 import { startReminderScheduler, loadReminders, scheduleReminderWithDelivery, cancelReminder as cancelLocalReminder, getNativeReminderId, type Reminder } from './services/reminderService'
+import { listFollowUps, completeFollowUp, removeFollowUp, type FollowUp } from './services/followUpService'
 import { captureSharedContext } from './services/sharedContext'
 import {
   addWakeWordListener,
@@ -177,6 +178,7 @@ export default function App() {
   const [reminderText, setReminderText] = useState('')
   const [reminderTime, setReminderTime] = useState('')
   const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders())
+  const [followUps, setFollowUps] = useState<FollowUp[]>(() => listFollowUps())
   const [reminderError, setReminderError] = useState('')
   const [reminderNotice, setReminderNotice] = useState('')
   const [reminderBusy, setReminderBusy] = useState(false)
@@ -284,6 +286,13 @@ export default function App() {
     const shared = captureSharedContext()
     if (shared) setInput((current) => current || shared)
   }, [])
+
+  useEffect(() => {
+    if (showReminders) {
+      setReminders(loadReminders())
+      setFollowUps(listFollowUps())
+    }
+  }, [showReminders])
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -1964,6 +1973,28 @@ window.speechSynthesis?.cancel?.()
           >
             {reminderBusy ? 'Scheduling…' : 'Schedule'}
           </button>
+        </div>
+        <div className="activity-item">
+          <strong>Follow-ups ({followUps.filter(item => item.status === 'open').length} open)</strong>
+          <p>Tasks NOVA is scheduled to remind you about.</p>
+          {followUps.length === 0 ? <small>No follow-ups saved yet. Ask NOVA to remind you to check back on a task.</small> : followUps.map(item => (
+            <div className="activity-item" key={item.id}>
+              <span>{item.title}</span>
+              <small>{new Date(item.dueAt).toLocaleString()} · {item.status === 'completed' ? 'Completed' : 'Upcoming'}</small>
+              {item.context && <small>{item.context}</small>}
+              {item.status === 'open' && <button className="clear-chat" onClick={() => {
+                completeFollowUp(item.id)
+                setFollowUps(listFollowUps())
+              }}>Mark complete</button>}
+              <button className="clear-chat" onClick={async () => {
+                try {
+                  await cancelNativeReminder(getNativeReminderId(item.reminderId))
+                } catch { /* the follow-up record can still be removed locally */ }
+                removeFollowUp(item.id)
+                setFollowUps(listFollowUps())
+              }}>Remove</button>
+            </div>
+          ))}
         </div>
         {reminderError && <p className="error-message" role="alert">{reminderError}</p>}
         {reminderNotice && <p className="activity-item" role="status">{reminderNotice}</p>}
