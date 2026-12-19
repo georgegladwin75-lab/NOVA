@@ -71,10 +71,22 @@ assert.throws(() => followUps.createFollowUp({ title: 'Past', dueAt: Date.now() 
 // Proactive prioritisation: overdue first, due next, upcoming last; no duplicate
 // reminder cards, completed items, or distant future items.
 const now = Date.now()
-const overdue = followUps.createFollowUp({ title: 'Overdue task', dueAt: now - 120_000, reminderId: 'r-overdue' })
 const due = followUps.createFollowUp({ title: 'Due task', dueAt: now + 20_000, reminderId: 'r-due' })
-followUps.createFollowUp({ title: 'Duplicate reminder entry', dueAt: now + 30_000, reminderId: 'r-due' })
-followUps.createFollowUp({ title: 'Tomorrow plus', dueAt: now + 48 * 60 * 60 * 1000, reminderId: 'r-later' })
+const overdue = {
+  id: 'fu-overdue-fixture', title: 'Overdue task', dueAt: now - 120_000,
+  context: '', status: 'open', reminderId: 'r-overdue', createdAt: now - 180_000
+}
+const duplicate = {
+  ...due, id: 'fu-duplicate-fixture', title: 'Duplicate reminder entry',
+  dueAt: now + 30_000
+}
+const distant = {
+  ...due, id: 'fu-distant-fixture', title: 'Tomorrow plus',
+  dueAt: now + 48 * 60 * 60 * 1000, reminderId: 'r-later'
+}
+// Seed persisted historical records directly: the public creation API correctly
+// rejects past deadlines, while imported/previously scheduled records can age.
+localStorage.setItem('nova-follow-ups', JSON.stringify([overdue, due, duplicate, distant]))
 const overview = followUps.getFollowUpOverview(now)
 assert.equal(overview.overdue, 1)
 assert.equal(overview.due, 1)
