@@ -102,6 +102,16 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID, "NOVA scheduled", NotificationManager.IMPORTANCE_DEFAULT);
             manager.createNotificationChannel(channel);
+            NotificationChannel existing = manager.getNotificationChannel(CHANNEL_ID);
+            if (existing == null || existing.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                // The user disabled this notification channel. Keep the one-time
+                // recovery record instead of pretending a notification was delivered.
+                return;
+            }
+        }
+        if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            // App-level notification permission is disabled; retain recovery data.
+            return;
         }
 
         Intent open = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
