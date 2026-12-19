@@ -215,6 +215,11 @@ export default function App() {
   }, [])
 
   const confirmingRef = useRef(false)
+  const pendingConfirmationRef = useRef<
+    | { kind: 'draft'; item: AgentDraft; handled: boolean }
+    | { kind: 'action'; item: AgentAction; handled: boolean }
+    | null
+  >(null)
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({})
   const [muted, setMuted] = useState(false)
   const mutedRef = useRef(false)
@@ -695,6 +700,24 @@ export default function App() {
 
   async function sendMessage(text = input, imageOverride?: string) {
     const content = text.trim()
+    const pending = pendingConfirmationRef.current
+    if (pending && content) {
+      const verdict = classifyAnswer(content)
+      if (verdict === 'yes' || verdict === 'no') {
+        pending.handled = true
+        pendingConfirmationRef.current = null
+        const result = pending.kind === 'draft'
+          ? await resolveDraft(pending.item, verdict === 'yes' ? 'send' : 'cancel')
+          : await resolveAction(pending.item, verdict === 'yes' ? 'run' : 'cancel')
+        const userMessage: Message = { id: createId(), role: 'user', content }
+        const assistantMessage: Message = { id: createId(), role: 'assistant', content: result }
+        setMessages(current => [...current, userMessage, assistantMessage].slice(-40))
+        setInput('')
+        showReply(assistantMessage)
+        await speakNow(result)
+        return
+      }
+    }
     const imageToSend = imageOverride ?? selectedImage
     const filesToSend = selectedFiles
     if (!content && !imageToSend && !filesToSend.length) return
@@ -1112,6 +1135,8 @@ window.speechSynthesis?.cancel?.()
     confirmingRef.current = true
     try {
       for (const draft of drafts) {
+        const pending = { kind: 'draft' as const, item: draft, handled: false }
+        pendingConfirmationRef.current = pending
         await speakNow(describeDraft(draft))
         for (let attempt = 0; attempt < 3; attempt++) {
           let heard = ''
@@ -1123,16 +1148,20 @@ window.speechSynthesis?.cancel?.()
           } finally {
             setListening(false)
           }
+          if (pending.handled || pendingConfirmationRef.current !== pending) break
           const verdict = classifyAnswer(heard)
           if (verdict === 'yes') {
+            pendingConfirmationRef.current = null
             await speakNow(await resolveDraft(draft, 'send'))
             break
           }
           if (verdict === 'no') {
+            pendingConfirmationRef.current = null
             await speakNow(await resolveDraft(draft, 'cancel'))
             break
           }
           if (verdict === 'edit') {
+            pendingConfirmationRef.current = null
             await resolveDraft(draft, 'cancel')
             confirmingRef.current = false
             void sendMessage(
@@ -1192,12 +1221,18 @@ window.speechSynthesis?.cancel?.()
     confirmingRef.current = true
     try {
       for (const action of actions) {
+        const pending = { kind: 'action' as const, item: action, handled: false }
+        pendingConfirmationRef.current = pending
         const { verdict, heard } = await askVoiceVerdict(`${action.summary}. Shall I do it?`)
+        if (pending.handled || pendingConfirmationRef.current !== pending) continue
         if (verdict === 'yes') {
+          pendingConfirmationRef.current = null
           await speakNow(await resolveAction(action, 'run'))
         } else if (verdict === 'no') {
+          pendingConfirmationRef.current = null
           await speakNow(await resolveAction(action, 'cancel'))
         } else if (verdict === 'edit') {
+          pendingConfirmationRef.current = null
           await resolveAction(action, 'cancel')
           confirmingRef.current = false
           void sendMessage(`Change this proposed action (${action.summary}). The user said: ${heard}`)
