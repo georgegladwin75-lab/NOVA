@@ -156,6 +156,34 @@ function deps(reply) {
   assert.equal(models[0], models[1], 'retry the same model before switching')
 }
 
+// Image messages retain their data URL and are routed to Groq's vision model.
+{
+  let requestBody = null
+  const started = await localRoute(
+    '/api/agent',
+    {
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: 'What is in this photo?' },
+          { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,ZmFrZQ==' } },
+        ],
+      }],
+    },
+    deps(async (_url, init) => {
+      requestBody = JSON.parse(init.body)
+      return sseResponse([event('A photo'), 'data: [DONE]\\n\\n'])
+    })
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.model, 'qwen/qwen3.8-27b')
+  assert.equal(requestBody.model, 'qwen/qwen3.8-27b')
+  assert.deepEqual(requestBody.messages[1].content[1], {
+    type: 'image_url',
+    image_url: { url: 'data:image/jpeg;base64,ZmFrZQ==', detail: 'auto' },
+  })
+}
+
 // Provider-controlled tool indexes cannot expand the in-app agent beyond eight calls.
 {
   let groqRounds = 0

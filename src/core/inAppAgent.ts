@@ -461,7 +461,7 @@ function buildMessages(messages: unknown[], memories: string[]) {
       }
       return { role: message.role, content: textOf(message.content).slice(0, 4000) }
     })
-    .filter((message) => Array.isArray(message.content) ? message.content.length > 0 : message.content.trim().length > 0)
+    .filter((message) => Array.isArray(message.content) ? message.content.length > 0 : typeof message.content === 'string' && message.content.trim().length > 0)
 
   const memoryBlock = memories.length
     ? `What you remember about this user: ${memories.slice(0, 12).join('; ')}.`
