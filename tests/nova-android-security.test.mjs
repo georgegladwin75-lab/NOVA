@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-const [manifest, network, gradle, app, api, releaseScript, mainActivity, secureStorage, deviceKeys, localApi] = await Promise.all([
+const [manifest, network, gradle, app, api, releaseScript, mainActivity, secureStorage, deviceKeys, localApi, indexHtml] = await Promise.all([
   read('../android/app/src/main/AndroidManifest.xml'),
   read('../android/app/src/main/res/xml/network_security_config.xml'),
   read('../android/app/build.gradle'),
@@ -13,6 +13,7 @@ const [manifest, network, gradle, app, api, releaseScript, mainActivity, secureS
   read('../android/app/src/main/java/com/nova/assistant/NovaSecureStoragePlugin.java'),
   read('../src/core/deviceKeys.ts'),
   read('../src/core/localApi.ts'),
+  read('../index.html'),
 ]);
 
 assert.ok(manifest.includes('android:allowBackup="false"'));
@@ -21,6 +22,10 @@ assert.ok(manifest.includes('@xml/network_security_config'));
 assert.ok(manifest.includes('android:exported="false"'));
 assert.ok(!manifest.includes('android.permission.SEND_SMS'), 'NOVA must not request direct SMS-sending permission');
 assert.ok(secureStorage.includes('AndroidKeyStore'));
+assert.match(indexHtml, /http-equiv="Content-Security-Policy"/);
+assert.match(indexHtml, /script-src 'self'/, 'app shell must not permit inline or remote scripts');
+assert.match(indexHtml, /object-src 'none'/, 'app shell must disable embedded object content');
+assert.match(indexHtml, /base-uri 'self'/, 'app shell must prevent hostile base URL overrides');
 
 assert.ok(network.includes('cleartextTrafficPermitted="false"'));
 assert.ok(network.includes('127.0.0.1'));
