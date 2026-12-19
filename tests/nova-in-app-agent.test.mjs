@@ -199,7 +199,7 @@ function deps(reply) {
   assert.match(requestBody.messages[0].content, /Do not use tools/)
   assert.deepEqual(requestBody.messages[1].content[1], {
     type: 'image_url',
-    image_url: { url: 'data:image/jpeg;base64,ZmFrZQ==', detail: 'low' },
+    image_url: { url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jv5sAAAAASUVORK5CYII=', detail: 'low' },
   })
 }
 
