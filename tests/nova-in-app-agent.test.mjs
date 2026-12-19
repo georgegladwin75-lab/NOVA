@@ -203,6 +203,57 @@ function deps(reply) {
   })
 }
 
+// Mixed image + document requests keep visual context and still run attachment tools.
+{
+  const seen = []
+  const started = await localRoute(
+    '/api/agent',
+    {
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Look at this picture and compare it with the attached notes file.' },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jv5sAAAAASUVORK5CYII=' } },
+        ],
+      }],
+      attachment: { name: 'notes.txt', mime: 'text/plain', text: 'The notes describe a red bicycle.' },
+    },
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        seen.push(body)
+        if (seen.length === 1) {
+          assert.equal(body.model, 'qwen/qwen3.8-27b')
+          assert.equal(body.tools, undefined)
+          return sseResponse([event('The picture shows a red bicycle.', 'qwen/qwen3.8-27b'), 'data: [DONE]\\n\\n'])
+        }
+        assert.notEqual(body.model, 'qwen/qwen3.8-27b', 'the document/tool phase must use the text model')
+        assert.ok(Array.isArray(body.tools), 'the text phase must include agent tools')
+        assert.ok(!JSON.stringify(body.messages).includes('image_url'), 'image bytes must not be sent to the text model')
+        if (!body.messages.some((message) => message.role === 'tool')) {
+          const call = {
+            index: 0,
+            id: 'mixed-file-read',
+            type: 'function',
+            function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read', file: 'notes.txt' }) },
+          }
+          return sseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
+            'data: [DONE]\\n\\n',
+          ])
+        }
+        const output = body.messages.filter((message) => message.role === 'tool').map((message) => message.content).join('\\n')
+        return sseResponse([event(output.includes('red bicycle') ? 'The image and notes match.' : 'Document text missing.'), 'data: [DONE]\\n\\n'])
+      },
+      keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+      now: () => 1000,
+    }
+  )
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(seen.length, 3, 'vision analysis, attachment tool round, and final response')
+  assert.equal(task.result.reply, 'The image and notes match.')
+}
+ 
 // Provider-controlled tool indexes cannot expand the in-app agent beyond eight calls.
 {
   let groqRounds = 0
