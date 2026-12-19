@@ -105,17 +105,7 @@ public class NovaShellPlugin extends Plugin {
         final String displayName = safeName;
         String mime = requestedMime != null && requestedMime.length() <= 128
             ? safeOpenMime(requestedMime) : "application/octet-stream";
-        // Opening a generated file is an external-app handoff. Require a native
-        // confirmation even though the user already tapped NOVA's Open button.
-        getActivity().runOnUiThread(() -> new AlertDialog.Builder(getActivity())
-            .setTitle("Open file outside NOVA?")
-            .setMessage("NOVA will share this file with another app: " + displayName
-                + "\nSize: " + bytes.length + " bytes"
-                + "\n\nOnly continue if you trust the app you choose.")
-            .setNegativeButton("Cancel", (dialog, which) -> call.reject("File opening cancelled."))
-            .setPositiveButton("Continue", (dialog, which) -> writeAndOpenFile(call, displayName, mime, bytes))
-            .setOnCancelListener(dialog -> call.reject("File opening cancelled."))
-            .show());
+        // The user explicitly requested Open in NOVA. Launch Android's safe MIME chooser directly.\n        writeAndOpenFile(call, displayName, mime, bytes);
     }
 
     private String safeOpenMime(String requested) {
