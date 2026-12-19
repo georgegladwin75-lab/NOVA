@@ -1338,7 +1338,7 @@ for (const testCase of [
     '<c r="C1" t="inlineStr"><is><t>inline world</t></is></c><c r="D1" t="str"><f>CONCAT("formula ","world")</f><v>formula world</v></c></row>'
   ))
   const prepared = await originalZip.generateAsync({ type: 'nodebuffer' })
-  const dataUrl = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + Buffer.from(buf).toString('base64')
+  const dataUrl = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + Buffer.from(prepared).toString('base64')
   const started = await localRoute('/api/agent', { messages: [{ role: 'user', content: 'edit shared string xlsx' }], attachment: { name: 'shared.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', dataUrl, text: 'hello,shared world' } }, {
     fetchImpl: async (_url, init) => {
       const body = JSON.parse(init.body)
