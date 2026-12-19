@@ -1872,6 +1872,49 @@ function retryDelay(response: Response): number {
   return 1000
 }
 
+
+/** Reduce vision input tokens: send only the newest image question and a small JPEG. */
+async function prepareVisionMessages(messages: { role: string; content: unknown }[]) {
+  const latestUser = [...messages].reverse().find((message) =>
+    message.role === 'user' && Array.isArray(message.content) &&
+    message.content.some((part) => Boolean(part && typeof part === 'object' && (part as { type?: unknown }).type === 'image_url'))
+  )
+  if (!latestUser || !Array.isArray(latestUser.content)) return messages.slice(-2)
+
+  const parts: { type: string; text?: string; image_url?: { url: string; detail: string } }[] = []
+  for (const raw of latestUser.content) {
+    if (!raw || typeof raw !== 'object') continue
+    const part = raw as { type?: unknown; text?: unknown; image_url?: { url?: unknown } }
+    if (part.type === 'text' && typeof part.text === 'string') {
+      parts.push({ type: 'text', text: part.text.slice(0, 1500) })
+    } else if (part.type === 'image_url' && typeof part.image_url?.url === 'string' && !parts.some((item) => item.type === 'image_url')) {
+      let optimized = part.image_url.url
+      try {
+        const image = await loadImage(optimized)
+        const scale = Math.min(1, 768 / Math.max(image.naturalWidth, image.naturalHeight))
+        const width = Math.max(1, Math.round(image.naturalWidth * scale))
+        const height = Math.max(1, Math.round(image.naturalHeight * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const context = canvas.getContext('2d')
+        if (context) {
+          context.drawImage(image, 0, 0, width, height)
+          optimized = canvas.toDataURL('image/jpeg', 0.62)
+        }
+      } catch {
+        // Preserve the original if WebView image decoding is unavailable.
+      }
+      parts.push({ type: 'image_url', image_url: { url: optimized, detail: 'low' } })
+    }
+  }
+  if (!parts.some((part) => part.type === 'image_url')) return messages.slice(-2)
+  return [
+    { role: 'system', content: 'You are NOVA. Answer the user\'s question about the supplied image accurately and concisely. If unclear, say so. Do not use tools.' },
+    { role: 'user', content: parts },
+  ]
+}
+
 async function callGroq({
   messages,
   apiKey,
@@ -1892,7 +1935,8 @@ async function callGroq({
     fetchImpl(GROQ_URL, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: chosen, messages, tools: TOOLS, stream: true, temperature: 0.6 }),
+      // Vision requests omit the large general-agent tool schema to save TPM.
+      body: JSON.stringify({ model: chosen, messages, ...(!vision ? { tools: TOOLS } : {}), stream: true, temperature: 0.6 }),
       signal,
     })
 
@@ -2117,8 +2161,11 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           task.progress.push({ message: 'NOVA is thinking about the results...' })
         }
 
+        const requestMessages = hasVisionInput
+          ? await prepareVisionMessages(conversation)
+          : conversation
         const answer = await callGroq({
-          messages: conversation,
+          messages: requestMessages,
           apiKey,
           fetchImpl,
           signal: controller.signal,

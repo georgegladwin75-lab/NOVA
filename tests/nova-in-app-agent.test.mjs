@@ -194,9 +194,12 @@ function deps(reply) {
   const task = await waitFor(started.json.taskId, 'completed')
   assert.equal(task.result.model, 'qwen/qwen3.8-27b')
   assert.equal(requestBody.model, 'qwen/qwen3.8-27b')
+  assert.equal(requestBody.tools, undefined, 'vision requests omit the general-agent tool schema')
+  assert.equal(requestBody.messages.length, 2, 'vision requests send only the latest image question')
+  assert.match(requestBody.messages[0].content, /Do not use tools/)
   assert.deepEqual(requestBody.messages[1].content[1], {
     type: 'image_url',
-    image_url: { url: 'data:image/jpeg;base64,ZmFrZQ==', detail: 'auto' },
+    image_url: { url: 'data:image/jpeg;base64,ZmFrZQ==', detail: 'low' },
   })
 }
 
