@@ -1319,6 +1319,39 @@ for (const testCase of [
   assert.equal(savedSheet.A1.v, 'hello')
 }
 
+// Shared-string XLSX cells are edited without rebuilding the workbook package.
+{
+  const XLSX = await import('xlsx')
+  const wb = XLSX.utils.book_new()
+  const ws = XLSX.utils.aoa_to_sheet([['hello', 'shared world']])
+  XLSX.utils.book_append_sheet(wb, ws, 'Shared')
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx', bookSST: true })
+  const JSZip = (await import('jszip')).default
+  const originalZip = await JSZip.loadAsync(buf)
+  assert.ok(originalZip.file('xl/sharedStrings.xml'), 'fixture must use shared strings')
+  const dataUrl = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + Buffer.from(buf).toString('base64')
+  const started = await localRoute('/api/agent', { messages: [{ role: 'user', content: 'edit shared string xlsx' }], attachment: { name: 'shared.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', dataUrl, text: 'hello,shared world' } }, {
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body)
+      if (!body.messages.some((m) => m.role === 'tool')) {
+        const call = { index: 0, id: 'shared-edit', type: 'function', function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-edit', find: 'world', replace: 'NOVA' }) } }
+        return sseResponse(['data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] }) + '\n\n', 'data: [DONE]\n\n'])
+      }
+      const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
+      return sseResponse([event(output.includes('shared-edited.xlsx') ? 'ok' : 'MISSING: ' + output.slice(0, 200)), 'data: [DONE]\n\n'])
+    },
+    keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
+    now: () => 1000,
+  })
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ok')
+  const saved = new Uint8Array(await (await fetch(task.result.files[0].url)).arrayBuffer())
+  const editedZip = await JSZip.loadAsync(saved)
+  const sharedXml = await editedZip.file('xl/sharedStrings.xml').async('text')
+  assert.ok(sharedXml.includes('shared NOVA'))
+  const workbook = XLSX.read(saved, { type: 'array' })
+  assert.equal(workbook.Sheets.Shared.B1.v, 'shared NOVA')
+}
 // file-edit saves edited text back as PPTX.
 {
   const pptxgen = (await import('pptxgenjs')).default
