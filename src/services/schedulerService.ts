@@ -5,6 +5,7 @@ interface NovaSchedulerPlugin {
   schedule(options: { id: number; triggerAt: number; title?: string; body?: string; repeatMs?: number }): Promise<{ exact: boolean }>
   cancel(options: { id: number }): Promise<void>
   getPendingIds(): Promise<{ ids: number[] }>
+  getBlockedIds(): Promise<{ ids: number[] }>
 }
 
 const scheduler = registerPlugin<NovaSchedulerPlugin>('NovaScheduler')
@@ -28,4 +29,12 @@ export async function getPendingReminderIds(): Promise<number[] | null> {
 export async function cancelReminder(id: number): Promise<void> {
   if (!Capacitor.isNativePlatform()) return
   await scheduler.cancel({ id })
+}
+
+export async function getBlockedReminderIds(): Promise<number[]> {
+  if (!Capacitor.isNativePlatform()) return []
+  const result = await scheduler.getBlockedIds()
+  return Array.isArray(result.ids)
+    ? result.ids.filter((id) => Number.isSafeInteger(id) && id > 0)
+    : []
 }

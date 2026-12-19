@@ -55,6 +55,7 @@ assert.equal(shared.consumeSharedContext(), '')
 
 console.log('NOVA follow-up feature tests passed.')
 
+const reminderService = await import('../src/services/reminderService.ts')
 const followUps = await import('../src/services/followUpService.ts')
 const dueAt = Date.now() + 60_000
 const followUp = followUps.createFollowUp({ title: 'Check project build', dueAt, context: 'Wait for CI', reminderId: 'r-test' })
@@ -99,3 +100,16 @@ assert.equal(followUps.getFollowUpOverview(now).overdue, 0)
 assert.equal(followUps.getFollowUpOverview(now).items.length, 1)
 
 console.log('NOVA follow-up prioritisation tests passed.')
+
+const nativeReminder = { id: 'r-native-test', title: 'Test notification', when: Date.now() - 1000, fired: false, delivery: 'native' }
+const nativeId = reminderService.getNativeReminderId(nativeReminder.id)
+const blockedState = reminderService.reconcileNativeReminderStates([nativeReminder], [], [nativeId], Date.now())
+assert.equal(blockedState[0].fired, false, 'blocked notification must not be marked delivered')
+assert.equal(blockedState[0].deliveryStatus, 'blocked')
+const deliveredState = reminderService.reconcileNativeReminderStates([nativeReminder], [], [], Date.now())
+assert.equal(deliveredState[0].fired, true)
+assert.equal(deliveredState[0].deliveryStatus, 'delivered')
+const pendingState = reminderService.reconcileNativeReminderStates([nativeReminder], [nativeId], [], Date.now())
+assert.equal(pendingState[0].fired, false)
+assert.equal(pendingState[0].deliveryStatus, 'scheduled')
+console.log('NOVA native reminder delivery reconciliation tests passed.')

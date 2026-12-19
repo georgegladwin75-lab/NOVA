@@ -55,6 +55,22 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
         }
     }
 
+    private static void markBlocked(Context context, int id, String reason) {
+        if (id <= 0) return;
+        SharedPreferences prefs = context.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE);
+        String key = "alarm_" + id;
+        String raw = prefs.getString(key, null);
+        if (raw == null) return;
+        try {
+            JSONObject record = new JSONObject(raw);
+            record.put("state", "blocked");
+            record.put("blockedReason", reason);
+            prefs.edit().putString(key, record.toString()).apply();
+        } catch (Exception ignored) {
+            // Keep the original recovery record if its metadata cannot be updated.
+        }
+    }
+
     @Override
     public void onReceive(Context context, Intent intent) {
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
@@ -96,7 +112,10 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
 
         NotificationManager manager =
             (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) return;
+        if (manager == null) {
+            markBlocked(context, id, "notification_service_unavailable");
+            return;
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
@@ -104,13 +123,14 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
             manager.createNotificationChannel(channel);
             NotificationChannel existing = manager.getNotificationChannel(CHANNEL_ID);
             if (existing == null || existing.getImportance() == NotificationManager.IMPORTANCE_NONE) {
-                // The user disabled this notification channel. Keep the one-time
-                // recovery record instead of pretending a notification was delivered.
+                // Record the blocked state; do not mistake a fired alarm for a delivered notification.
+                markBlocked(context, id, "channel_disabled");
                 return;
             }
         }
         if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-            // App-level notification permission is disabled; retain recovery data.
+            // Record the blocked state so NOVA can surface the delivery failure.
+            markBlocked(context, id, "notifications_disabled");
             return;
         }
 
@@ -133,7 +153,8 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
                     .edit().remove("alarm_" + id).apply();
             }
         } catch (SecurityException denied) {
-            // Keep the record so NOVA can report/recover an undelivered reminder.
+            // Keep an explicit blocked state so NOVA can report the undelivered reminder.
+            markBlocked(context, id, "notification_security_exception");
         }
     }
 }

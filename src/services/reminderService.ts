@@ -8,6 +8,7 @@ export type Reminder = {
   when: number
   fired: boolean
   delivery?: 'native' | 'web'
+  deliveryStatus?: 'scheduled' | 'delivered' | 'blocked'
 }
 
 const KEY = 'nova-reminders'
@@ -24,6 +25,7 @@ export function loadReminders(): Reminder[] {
         when: r.when,
         fired: r.fired === true,
         delivery: r.delivery === 'native' ? 'native' : 'web',
+        deliveryStatus: r.deliveryStatus === 'blocked' || r.deliveryStatus === 'delivered' || r.deliveryStatus === 'scheduled' ? r.deliveryStatus : undefined,
       }))
     // Migrate the older chat-panel format (numeric id + text) to the shared format.
     if (JSON.stringify(raw) !== JSON.stringify(normalized)) {
@@ -133,6 +135,31 @@ export function armReminder(reminder: Reminder): void {
   timers.set(reminder.id, timer)
 }
 
+/** Reconcile durable Android alarm state without treating a blocked notification as delivered. */
+export function reconcileNativeReminderStates(
+  reminders: Reminder[],
+  pendingIds: number[],
+  blockedIds: number[],
+  now = Date.now(),
+): Reminder[] {
+  const pending = new Set(pendingIds)
+  const blocked = new Set(blockedIds)
+  return reminders.map((reminder) => {
+    if (reminder.delivery !== 'native' || reminder.fired) return reminder
+    const nativeId = nativeReminderId(reminder.id)
+    if (blocked.has(nativeId)) {
+      return { ...reminder, deliveryStatus: 'blocked' }
+    }
+    if (pending.has(nativeId)) {
+      return { ...reminder, deliveryStatus: 'scheduled' }
+    }
+    if (reminder.when <= now) {
+      return { ...reminder, fired: true, deliveryStatus: 'delivered' }
+    }
+    return reminder
+  })
+}
+
 export async function startReminderScheduler(): Promise<void> {
   const reminders = loadReminders()
   for (const reminder of reminders) armReminder(reminder)
@@ -141,31 +168,22 @@ export async function startReminderScheduler(): Promise<void> {
   // A missing native record for an overdue one-time reminder means Android
   // accepted its notification; a still-present record is not assumed delivered.
   try {
-    const { scheduleReminder, getPendingReminderIds } = await import('./schedulerService')
+    const { scheduleReminder, getPendingReminderIds, getBlockedReminderIds } = await import('./schedulerService')
     const pendingIds = await getPendingReminderIds().catch(() => null)
+    const blockedIds = await getBlockedReminderIds().catch(() => [])
     let current = loadReminders()
 
     if (pendingIds !== null) {
-      const pending = new Set(pendingIds)
-      let changed = false
-      current = current.map((reminder) => {
-        if (
-          reminder.delivery === 'native' &&
-          !reminder.fired &&
-          reminder.when <= Date.now() &&
-          !pending.has(nativeReminderId(reminder.id))
-        ) {
-          changed = true
-          return { ...reminder, fired: true }
-        }
-        return reminder
-      })
-      if (changed) saveReminders(current)
+      const reconciled = reconcileNativeReminderStates(current, pendingIds, blockedIds)
+      if (JSON.stringify(reconciled) !== JSON.stringify(current)) {
+        current = reconciled
+        saveReminders(current)
+      }
     }
 
     // Re-arm future reminders after process restarts or app upgrades.
     for (const reminder of current) {
-      if (reminder.fired || reminder.when <= Date.now() || reminder.delivery !== 'native') continue
+      if (reminder.fired || reminder.deliveryStatus === 'blocked' || reminder.when <= Date.now() || reminder.delivery !== 'native') continue
       await scheduleReminder(nativeReminderId(reminder.id), reminder.when, 'NOVA reminder', reminder.title).catch(() => undefined)
     }
   } catch {

@@ -124,9 +124,34 @@ public class NovaSchedulerPlugin extends Plugin {
             try {
                 JSONObject record = new JSONObject((String) entry.getValue());
                 int id = record.getInt("id");
-                if (id > 0) ids.put(id);
+                if (id > 0) {
+                    Intent alarmIntent = new Intent(getContext(), NovaAlarmReceiver.class);
+                    PendingIntent pending = PendingIntent.getBroadcast(
+                        getContext(), id, alarmIntent,
+                        PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+                    if (pending != null) ids.put(id);
+                }
             } catch (Exception ignored) {
                 // Malformed records are not reported as pending.
+            }
+        }
+        JSObject result = new JSObject();
+        result.put("ids", ids);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void getBlockedIds(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("nova_alarms", Context.MODE_PRIVATE);
+        JSArray ids = new JSArray();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (!entry.getKey().startsWith("alarm_") || !(entry.getValue() instanceof String)) continue;
+            try {
+                JSONObject record = new JSONObject((String) entry.getValue());
+                int id = record.getInt("id");
+                if (id > 0 && "blocked".equals(record.optString("state", ""))) ids.put(id);
+            } catch (Exception ignored) {
+                // Malformed records are ignored and never surfaced as blocked.
             }
         }
         JSObject result = new JSObject();
