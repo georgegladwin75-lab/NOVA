@@ -182,7 +182,7 @@ function deps(reply) {
         role: 'user',
         content: [
           { type: 'text', text: 'What is in this photo?' },
-          { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,ZmFrZQ==' } },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jv5sAAAAASUVORK5CYII=' } },
         ],
       }],
     },

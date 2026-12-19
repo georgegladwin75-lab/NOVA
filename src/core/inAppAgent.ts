@@ -2124,9 +2124,29 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         return item?.role === 'user'
       })
       const latestRequest = textOf((latestUserText as { content?: unknown } | undefined)?.content).trim()
+      // File operations must be routed to the on-device processor before any
+      // vision-model request. The composer may send image bytes inside the
+      // message content instead of the separate attachment field.
       const asksImageToPdf =
-        /(?:image|photo|picture|pic).{0,50}\bpdf\b|\bpdf\b.{0,50}(?:image|photo|picture|pic)|\bpdf\s*(?:aakku|akku|aakk|make|convert|create)\b/i.test(latestRequest)
-      const attachedImages = attachedFiles.filter((file) => file.mime.startsWith('image/') && !!file.dataUrl)
+        /\bpdf\b/i.test(latestRequest) &&
+        /\b(convert|make|create|save|export|into|to|aakku|akku|aakk)\b/i.test(latestRequest)
+      const messageImages: Attachment[] = messages.flatMap((message, messageIndex) => {
+        if (messageIndex !== messages.length - 1 || !message || typeof message !== 'object') return []
+        const content = (message as { content?: unknown }).content
+        if (!Array.isArray(content)) return []
+        return content.flatMap((part, index) => {
+          if (!part || typeof part !== 'object') return []
+          const imageUrl = (part as { type?: unknown; image_url?: { url?: unknown } }).image_url?.url
+          if ((part as { type?: unknown }).type !== 'image_url' || typeof imageUrl !== 'string' ||
+              !/^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(imageUrl)) return []
+          const mime = /^data:([^;,]+)/i.exec(imageUrl)?.[1] || 'image/jpeg'
+          return [{ name: `attached-image-${index + 1}.${mime.split('/')[1] === 'jpeg' ? 'jpg' : mime.split('/')[1]}`, mime, dataUrl: imageUrl }]
+        })
+      })
+      const attachedImages = [
+        ...attachedFiles.filter((file) => file.mime.startsWith('image/') && !!file.dataUrl),
+        ...messageImages,
+      ]
 
       if (asksImageToPdf && attachedImages.length) {
         task.progress.push({ message: 'Converting the attached image to PDF on this phone...' })
