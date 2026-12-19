@@ -141,11 +141,11 @@ public class NovaWakeWordService extends Service {
                             Intent b = new Intent(ACTION_DETECTED);
                             b.putExtra(EXTRA_KEYWORD, "Hey NOVA");
                             sendBroadcast(b);
-                            // Also launch the app.
-                            Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
-                            if (open != null) {
-                                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                                startActivity(open);
+                            // Do not launch an Activity from the background service.
+                            // Update the ongoing notification; the user opens NOVA by tapping it.
+                            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                            if (manager != null) {
+                                manager.notify(NOTIF_ID, buildNotification("Hey NOVA detected — tap to open."));
                             }
                         }
                         spotter.reset(stream);
