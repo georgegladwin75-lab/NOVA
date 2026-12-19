@@ -441,7 +441,7 @@ function buildMessages(messages: unknown[], memories: string[]) {
     .slice(-24)
     .map((message) => {
       if (Array.isArray(message.content)) {
-        const parts = message.content.slice(0, 8).flatMap((raw) => {
+        const parts = message.content.slice(0, 8).flatMap<{ type: string; text?: string; image_url?: { url: string; detail: string } }>((raw) => {
           if (!raw || typeof raw !== 'object') return []
           const part = raw as { type?: unknown; text?: unknown; image_url?: { url?: unknown } }
           if (part.type === 'text' && typeof part.text === 'string') {
@@ -698,7 +698,7 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
         // A formula cell can have t="str" for its cached result. Never edit
         // that cached value: the formula and its result belong to the workbook.
         if (/<(?:\w+:)?f\b/.test(body)) return open + body + close
-        const updatedBody = body.replace(/(<(?:\w+:)?v(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?v>)/g, (_valueMatch, valueOpen, raw, valueClose) => {
+        const updatedBody = body.replace(/(<(?:\w+:)?v(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?v>)/g, (_valueMatch: string, valueOpen: string, raw: string, valueClose: string) => {
           const value = xmlDecodeText(raw)
           const occurrences = value.split(find).length - 1
           if (!occurrences) return valueOpen + raw + valueClose
