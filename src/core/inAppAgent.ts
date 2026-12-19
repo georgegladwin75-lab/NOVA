@@ -694,21 +694,18 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
     for (const partName of textParts) {
       const entry = zip.files[partName]
       let xml = await entry.async('text')
-      xml = xml.replace(/(<(?:\w+:)?t(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?t>)/g, (_match, open, raw, close) => {
-        const value = xmlDecodeText(raw)
-        const occurrences = value.split(find).length - 1
-        if (!occurrences) return open + raw + close
-        count += occurrences
-        return open + xmlEscapeText(value.split(find).join(replacement)) + close
-      })
-      // Some XLSX writers store plain strings as <c t="str"><v>...</v></c>.
-      // Restrict this fallback to string cells so numeric values/formulas are untouched.
-      xml = xml.replace(/(<(?:\\w+:)?c\\b[^>]*\\bt="str"[^>]*>[\\s\\S]*?<v(?:\\s[^>]*)?>)([\\s\\S]*?)(<\\/(?:\\w+:)?v>[\\s\\S]*?<\\/(?:\\w+:)?c>)/g, (_match, open, raw, close) => {
-        const value = xmlDecodeText(raw)
-        const occurrences = value.split(find).length - 1
-        if (!occurrences) return open + raw + close
-        count += occurrences
-        return open + xmlEscapeText(value.split(find).join(replacement)) + close
+      xml = xml.replace(/(<(?:\w+:)?c\b(?=[^>]*\bt="str")[^>]*>)([\s\S]*?)(<\/(?:\w+:)?c>)/g, (_match, open, body, close) => {
+        // A formula cell can have t="str" for its cached result. Never edit
+        // that cached value: the formula and its result belong to the workbook.
+        if (/<(?:\w+:)?f\b/.test(body)) return open + body + close
+        const updatedBody = body.replace(/(<(?:\w+:)?v(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?v>)/g, (_valueMatch, valueOpen, raw, valueClose) => {
+          const value = xmlDecodeText(raw)
+          const occurrences = value.split(find).length - 1
+          if (!occurrences) return valueOpen + raw + valueClose
+          count += occurrences
+          return valueOpen + xmlEscapeText(value.split(find).join(replacement)) + valueClose
+        })
+        return open + updatedBody + close
       })
       zip.file(partName, xml)
     }
