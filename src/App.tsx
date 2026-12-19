@@ -17,6 +17,7 @@ import { issueLocalPhoneActionApproval } from './core/localPhoneActionApproval'
 import { scheduleReminder as scheduleNativeReminder, cancelReminder as cancelNativeReminder } from './services/schedulerService'
 import { isBiometricAvailable, isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
 import MessageExtras from './components/MessageExtras'
+import AgentWorkflowMonitor from './components/AgentWorkflowMonitor'
 import PhoneActionHistoryPanel from './components/PhoneActionHistoryPanel'
 import CameraPanel from './components/CameraPanel'
 import NovaRing, { type RingState } from './components/NovaRing'
@@ -1684,11 +1685,7 @@ window.speechSynthesis?.cancel?.()
                   <p>{agentProgress || 'Working on your request...'}</p>
                 )}
                 {agentProgressSteps.length > 0 && (
-                  <ol className="rx-progress-steps">
-                    {agentProgressSteps.map((step, index) => (
-                      <li key={`${index}-${step}`}>{step}</li>
-                    ))}
-                  </ol>
+                  <AgentWorkflowMonitor steps={agentProgressSteps} busy={busy} responding={Boolean(liveReply)} />
                 )}
                 <button
                   type="button"
