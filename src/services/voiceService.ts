@@ -53,7 +53,7 @@ export async function listenOnce(language = 'en-IN'): Promise<string> {
       language,
       maxResults: 1,
       partialResults: false,
-      popup: true,
+      popup: false,
     })
 
     const spoken = result.matches?.[0]?.trim()
