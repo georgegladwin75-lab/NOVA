@@ -196,7 +196,9 @@ assert.ok(alarmReceiver.indexOf('manager.notify(id, builder.build())') < alarmRe
 const reminderService = await read('../src/services/reminderService.ts');
 const schedulerService = await read('../src/services/schedulerService.ts');
 assert.ok(schedulerService.includes('getPendingReminderIds()'));
-assert.ok(reminderService.includes('pending.has(nativeReminderId(reminder.id))'), 'overdue native reminders must be reconciled against Android persisted alarms');
+assert.ok(reminderService.includes('reconcileNativeReminderStates(current, pendingIds, blockedIds)'), 'overdue native reminders must be reconciled against Android alarm state');
+assert.ok(reminderService.includes("deliveryStatus === 'blocked'"), 'blocked Android notifications must not be silently re-armed or marked delivered');
+assert.ok(schedulerService.includes('getBlockedReminderIds()'), 'NOVA must read blocked native reminder IDs');
 assert.ok(reminderService.includes('return value === 0 ? 1 : value'), 'native reminder IDs must never be zero');
 assert.ok(reminderService.includes('reminder.delivery !== \'native\''), 'only native reminders should be re-armed through Android');
 assert.ok(reminderService.includes('export async function startReminderScheduler(): Promise<void>'), 'startup must await reminder reconciliation');
