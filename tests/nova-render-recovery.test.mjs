@@ -12,6 +12,6 @@ assert.match(main, /<AppErrorBoundary><App \/><\/AppErrorBoundary>/, 'the root a
 assert.match(boundary, /componentDidCatch/, 'render errors are logged')
 assert.match(boundary, /Reload NOVA/, 'the user gets a visible recovery action')
 assert.match(app, /rx-scrim rx-security-gate/, 'the startup lock uses its dedicated gate layout')
-assert.match(css, /\.rx-app \.security-gate-panel[\\s\\S]*?height: auto/, 'the startup lock is a centered dialog, not a full-screen panel')
+assert.match(css, /\.rx-app \.security-gate-panel[\s\S]*?height: auto/, 'the startup lock is a centered dialog, not a full-screen panel')
 assert.match(biometric, /setTimeout\([\s\S]*?8000/, 'native lock checks have a finite timeout')
 console.log('NOVA startup and render recovery checks passed.')
