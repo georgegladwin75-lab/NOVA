@@ -39,10 +39,14 @@ assert.ok(!api.includes('const baseUrl = getApiBaseUrl()'));
 for (const secret of ['NOVA_KEYSTORE_BASE64', 'NOVA_KEYSTORE_PASSWORD', 'NOVA_KEY_ALIAS', 'NOVA_KEY_PASSWORD']) {
   assert.ok(releaseScript.includes(secret), 'release script must consume ' + secret);
 }
-assert.ok(releaseScript.includes('--backend-url') && releaseScript.includes('required'));
-assert.ok(releaseScript.includes('/api/status'));
-assert.ok(releaseScript.includes('body?.online !== true'));
-assert.ok(releaseScript.includes('npm audit --audit-level=low'));
+assert.ok(releaseScript.includes('phone-only'), 'release script must describe the phone-only runtime');
+assert.ok(!releaseScript.includes('--backend-url'), 'phone-only release must not require a public backend URL');
+assert.ok(!releaseScript.includes('/api/status'), 'phone-only release must not probe a remote backend');
+assert.ok(releaseScript.includes('npm run test:nova'));
+assert.ok(releaseScript.includes('npm run test:security'));
+assert.ok(releaseScript.includes('unset VITE_API_BASE_URL'), 'phone-only release must not inject a remote API base URL');
+assert.ok(releaseScript.includes('assembleRelease'));
+assert.ok(releaseScript.includes('apksigner') && releaseScript.includes('zipalign'));
 assert.ok(mainActivity.includes('registerPlugin(NovaSecureStoragePlugin.class)'));
 assert.ok(secureStorage.includes('AndroidKeyStore'));
 assert.ok(secureStorage.includes('AES/GCM/NoPadding'));
