@@ -35,6 +35,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaBiometricPlugin.class);
         registerPlugin(NovaSecureStoragePlugin.class);
         registerPlugin(NovaPermissionsPlugin.class);
+        registerPlugin(NovaOcrPlugin.class);
         super.onCreate(savedInstanceState);
 
         applySystemBars();

@@ -19,6 +19,7 @@ import {
   type LocalFile,
 } from './inAppFiles.ts'
 import { recordLocalDraftHistory } from './localDraftHistory.ts'
+import { recognizeImageDataUrl } from '../services/ocrService.ts'
 
 declare global {
   interface Uint8Array {
@@ -795,14 +796,47 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
             break
           }
         }
-        const extracted = parts.join('').trim()
-        if (!extracted) return 'The PDF has no readable text.'
-        return extracted + (truncated ? '\n\n[PDF extraction was limited to 8,000 characters or 100 pages.]' : '')
+        let extracted = parts.join('').trim()
+        let ocrNote = ''
+        if (!extracted) {
+          const ocrParts: string[] = []
+          const ocrPageLimit = Math.min(doc.numPages, 20)
+          for (let pageNumber = 1; pageNumber <= ocrPageLimit; pageNumber += 1) {
+            if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+            const page = await doc.getPage(pageNumber)
+            const viewport = page.getViewport({ scale: 1.5 })
+            const canvas = document.createElement('canvas')
+            canvas.width = Math.ceil(viewport.width)
+            canvas.height = Math.ceil(viewport.height)
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('Could not prepare a PDF page for OCR.')
+            await page.render({ canvasContext: context, viewport }).promise
+            const imageData = canvas.toDataURL('image/jpeg', 0.82)
+            const pageText = await recognizeImageDataUrl(imageData)
+            if (pageText) ocrParts.push(`[Page ${pageNumber}]\n${pageText}`)
+            canvas.width = 1
+            canvas.height = 1
+          }
+          extracted = ocrParts.join('\n\n').slice(0, outputLimit)
+          if (doc.numPages > ocrPageLimit) ocrNote = ` OCR was limited to the first ${ocrPageLimit} pages.`
+          if (!extracted) return 'This PDF has no selectable text and OCR did not detect readable text in the scanned pages.'
+          ocrNote = ` Extracted text using on-device OCR from ${ocrParts.length} page(s).${ocrNote}`
+        }
+        return extracted + (truncated ? '\n\n[PDF extraction was limited to 8,000 characters or 100 pages.]' : '') + (ocrNote ? `\n\n[${ocrNote.trim()}]` : '')
       } catch (error) {
         if (ctx.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error
         return `Could not read the PDF: ${error instanceof Error ? error.message : 'unknown error'}`
       }
     }
+    if (attachment.dataUrl && attachment.mime.startsWith('image/')) {
+      try {
+        const extracted = await recognizeImageDataUrl(attachment.dataUrl)
+        return extracted || 'On-device OCR did not detect readable text in this image.'
+      } catch (error) {
+        return `Could not run on-device image OCR: ${error instanceof Error ? error.message : 'unknown error'}`
+      }
+    }
+
     if (attachment.dataUrl && (attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name))) {
       try {
         const mammoth = await import('mammoth')
