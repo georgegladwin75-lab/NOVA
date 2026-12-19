@@ -174,4 +174,3 @@ public class NovaShellPlugin extends Plugin {
         }
     }
 }
-}
