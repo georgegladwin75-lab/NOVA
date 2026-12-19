@@ -9,6 +9,14 @@ export type FollowUp = {
   createdAt: number
   completedAt?: number
 }
+export type FollowUpPriority = 'overdue' | 'due' | 'upcoming'
+export type PrioritizedFollowUp = FollowUp & { priority: FollowUpPriority }
+export type FollowUpOverview = {
+  items: PrioritizedFollowUp[]
+  overdue: number
+  due: number
+  upcoming: number
+}
 const KEY = 'nova-follow-ups'
 function storage(): Storage | null {
   try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null }
@@ -26,6 +34,37 @@ export function listFollowUps(): FollowUp[] {
     ).sort((a,b) => a.dueAt - b.dueAt)
   } catch { return [] }
 }
+
+/**
+ * Produce a deterministic, deduplicated view for the proactive assistant UI.
+ * Completed items are excluded. An item is overdue when its deadline has
+ * passed, due during the current minute, and upcoming within the horizon.
+ */
+export function getFollowUpOverview(now = Date.now(), upcomingWindowMs = 24 * 60 * 60 * 1000): FollowUpOverview {
+  const unique = new Map<string, FollowUp>()
+  for (const item of listFollowUps()) {
+    if (item.status !== 'open') continue
+    const existing = unique.get(item.reminderId)
+    if (!existing || item.dueAt < existing.dueAt) unique.set(item.reminderId, item)
+  }
+  const items: PrioritizedFollowUp[] = [...unique.values()]
+    .filter(item => item.dueAt <= now + upcomingWindowMs)
+    .map(item => ({
+      ...item,
+      priority: item.dueAt < now ? 'overdue' as const : item.dueAt <= now + 60_000 ? 'due' as const : 'upcoming' as const,
+    }))
+    .sort((a, b) => {
+      const rank = { overdue: 0, due: 1, upcoming: 2 }
+      return rank[a.priority] - rank[b.priority] || a.dueAt - b.dueAt
+    })
+  return {
+    items,
+    overdue: items.filter(item => item.priority === 'overdue').length,
+    due: items.filter(item => item.priority === 'due').length,
+    upcoming: items.filter(item => item.priority === 'upcoming').length,
+  }
+}
+
 function save(items: FollowUp[]): void {
   const store = storage()
   if (store) store.setItem(KEY, JSON.stringify(items.slice(-250)))

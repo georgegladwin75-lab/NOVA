@@ -67,3 +67,23 @@ assert.equal(followUps.removeFollowUp(followUp.id), true)
 assert.equal(followUps.listFollowUps().length, 0)
 assert.throws(() => followUps.createFollowUp({ title: '', dueAt, reminderId: 'x' }), /title/)
 assert.throws(() => followUps.createFollowUp({ title: 'Past', dueAt: Date.now() - 1, reminderId: 'x' }), /future/)
+
+// Proactive prioritisation: overdue first, due next, upcoming last; no duplicate
+// reminder cards, completed items, or distant future items.
+const now = Date.now()
+const overdue = followUps.createFollowUp({ title: 'Overdue task', dueAt: now - 120_000, reminderId: 'r-overdue' })
+const due = followUps.createFollowUp({ title: 'Due task', dueAt: now + 20_000, reminderId: 'r-due' })
+followUps.createFollowUp({ title: 'Duplicate reminder entry', dueAt: now + 30_000, reminderId: 'r-due' })
+followUps.createFollowUp({ title: 'Tomorrow plus', dueAt: now + 48 * 60 * 60 * 1000, reminderId: 'r-later' })
+const overview = followUps.getFollowUpOverview(now)
+assert.equal(overview.overdue, 1)
+assert.equal(overview.due, 1)
+assert.equal(overview.upcoming, 0)
+assert.deepEqual(overview.items.map(item => item.id), [overdue.id, due.id])
+assert.equal(overview.items[0].priority, 'overdue')
+assert.equal(overview.items[1].priority, 'due')
+followUps.completeFollowUp(overdue.id)
+assert.equal(followUps.getFollowUpOverview(now).overdue, 0)
+assert.equal(followUps.getFollowUpOverview(now).items.length, 1)
+
+console.log('NOVA follow-up prioritisation tests passed.')
