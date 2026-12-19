@@ -84,6 +84,12 @@ assert.ok(!fileOpenHelper.includes('displayName'), 'native file helper must not 
 assert.ok(shellPlugin.includes('private String safeExtension(String mime)'), 'exported file extension must be derived from allowlisted MIME');
 assert.ok(shellPlugin.includes('default: return ".bin";'), 'unknown and active content must use a neutral extension');
 assert.ok(shellPlugin.includes('safeExtension(mime)'), 'untrusted filename extension must not control exported file type');
+const wakePlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaWakeWordPlugin.java');
+const wakeService = await read('../android/app/src/main/java/com/nova/assistant/NovaWakeWordService.java');
+assert.ok(wakePlugin.includes('ContextCompat.RECEIVER_NOT_EXPORTED'), 'wake-word event receiver must not be exported');
+assert.ok(!wakeService.includes('startActivity(open)'), 'background wake-word service must not launch activities directly');
+assert.ok(wakeService.includes('Hey NOVA detected — tap to open.'), 'wake-word detection should notify the user instead of launching the app');
+
 
 assert.ok(shellPlugin.includes('FLAG_GRANT_READ_URI_PERMISSION'));
 assert.ok(!shellPlugin.includes('FLAG_GRANT_WRITE_URI_PERMISSION'));
