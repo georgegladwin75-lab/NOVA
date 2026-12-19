@@ -225,7 +225,7 @@ function deps(reply) {
         if (seen.length === 1) {
           assert.equal(body.model, 'qwen/qwen3.8-27b')
           assert.equal(body.tools, undefined)
-          return sseResponse([event('The picture shows a red bicycle.', 'qwen/qwen3.8-27b'), 'data: [DONE]\\n\\n'])
+          return sseResponse([event('The picture shows a red bicycle.', 'qwen/qwen3.8-27b'), 'data: [DONE]\n\n'])
         }
         assert.notEqual(body.model, 'qwen/qwen3.8-27b', 'the document/tool phase must use the text model')
         assert.ok(Array.isArray(body.tools), 'the text phase must include agent tools')
@@ -238,12 +238,12 @@ function deps(reply) {
             function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read', file: 'notes.txt' }) },
           }
           return sseResponse([
-            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
-            'data: [DONE]\\n\\n',
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+            'data: [DONE]\n\n',
           ])
         }
-        const output = body.messages.filter((message) => message.role === 'tool').map((message) => message.content).join('\\n')
-        return sseResponse([event(output.includes('red bicycle') ? 'The image and notes match.' : 'Document text missing.'), 'data: [DONE]\\n\\n'])
+        const output = body.messages.filter((message) => message.role === 'tool').map((message) => message.content).join('\n')
+        return sseResponse([event(output.includes('red bicycle') ? 'The image and notes match.' : 'Document text missing.'), 'data: [DONE]\n\n'])
       },
       keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
       now: () => 1000,
