@@ -18,9 +18,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Phone actions require a native Android confirmation even after NOVA's in-app approval.
- * Calendar events open the calendar form so the user presses Save. Calls only open the dialer.
- * Apps can only be opened from the fixed list below.
+ * Routine app/file handoffs launch directly. High-impact actions are handed to Android's
+ * own review UI: alarms and timers must not bypass the Clock app, calendar events open
+ * the event editor, and calls only open the dialer. Apps are restricted to a fixed list.
  */
 @CapacitorPlugin(name = "NovaDevice")
 public class NovaDevicePlugin extends Plugin {
@@ -38,13 +38,8 @@ public class NovaDevicePlugin extends Plugin {
         APPS.put("messages", "com.google.android.apps.messaging");
     }
 
-    /**
-     * Native confirmation is intentional defense in depth: WebView JavaScript can
-     * invoke Capacitor plugins directly, so the React approval screen alone is
-     * not a sufficient gate for phone side effects.
-     */
-    // NOVA's in-app voice/text approval is the single confirmation gate.
-    // Opening apps and handing off alarm/calendar intents must not show a second dialog.
+    // This helper deliberately does not add a second NOVA dialog. For actions with
+    // side effects, the intent must leave final review/save/start to the Android app.
     private void confirmAndLaunch(PluginCall call, String summary, Intent intent) {
         launch(call, intent);
     }
@@ -72,7 +67,7 @@ public class NovaDevicePlugin extends Plugin {
         intent.putExtra(AlarmClock.EXTRA_HOUR, hour.intValue());
         intent.putExtra(AlarmClock.EXTRA_MINUTES, minutes.intValue());
         intent.putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("message", "NOVA"));
-        intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        // Never skip the Clock UI: a compromised WebView must not silently create alarms.
         confirmAndLaunch(call, String.format(java.util.Locale.ROOT, "Set an alarm for %02d:%02d", hour, minutes), intent);
     }
 
@@ -86,7 +81,7 @@ public class NovaDevicePlugin extends Plugin {
         Intent intent = new Intent(AlarmClock.ACTION_SET_TIMER);
         intent.putExtra(AlarmClock.EXTRA_LENGTH, seconds.intValue());
         intent.putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("message", "NOVA"));
-        intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        // Never skip the Clock UI: the user reviews and starts the timer in Android.
         confirmAndLaunch(call, "Start a timer for " + seconds + " seconds", intent);
     }
 
