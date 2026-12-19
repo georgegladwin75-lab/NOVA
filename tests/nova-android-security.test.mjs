@@ -71,6 +71,7 @@ assert.ok(!localApi.includes('getDeviceKey('));
 const devicePlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaDevicePlugin.java');
 assert.ok(devicePlugin.includes('private void confirmAndLaunch(PluginCall call, String summary, Intent intent)'));
 assert.ok(devicePlugin.includes('launch(call, intent);'), 'routine app handoffs launch without a duplicate NOVA dialog');
+assert.ok(devicePlugin.includes('APPS.put("instagram", "com.instagram.android")'), 'Instagram must be included in the supported Android app allowlist');
 assert.ok(!devicePlugin.includes('AlarmClock.EXTRA_SKIP_UI, true'), 'alarm creation must retain Android Clock review UI');
 assert.ok(!devicePlugin.includes('EXTRA_SKIP_UI, true'), 'timer creation must retain Android Clock review UI');
 assert.ok(devicePlugin.includes('Never skip the Clock UI'), 'alarm and timer side effects must be reviewed in Android Clock');
