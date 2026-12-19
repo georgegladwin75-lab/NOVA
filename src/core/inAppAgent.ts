@@ -662,7 +662,7 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
     const zip = await JSZip.loadAsync(bytes)
     let count = 0
     const wordParts = Object.keys(zip.files).filter(name =>
-      /^word\\/(document|header\\d+|footer\\d+|footnotes|endnotes|comments)\\.xml$/.test(name)
+      /^word\/(document|header\d+|footer\d+|footnotes|endnotes|comments)\.xml$/.test(name)
     )
     for (const partName of wordParts) {
       const entry = zip.files[partName]
@@ -689,7 +689,7 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
     const zip = await JSZip.loadAsync(bytes)
     let count = 0
     const textParts = Object.keys(zip.files).filter(name =>
-      name === 'xl/sharedStrings.xml' || /^xl\\/worksheets\\/sheet\\d+\\.xml$/.test(name)
+      name === 'xl/sharedStrings.xml' || /^xl\/worksheets\/sheet\d+\.xml$/.test(name)
     )
     for (const partName of textParts) {
       const entry = zip.files[partName]
