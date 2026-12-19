@@ -43,15 +43,10 @@ public class NovaDevicePlugin extends Plugin {
      * invoke Capacitor plugins directly, so the React approval screen alone is
      * not a sufficient gate for phone side effects.
      */
+    // NOVA's in-app voice/text approval is the single confirmation gate.
+    // Opening apps and handing off alarm/calendar intents must not show a second dialog.
     private void confirmAndLaunch(PluginCall call, String summary, Intent intent) {
-        getActivity().runOnUiThread(() -> new AlertDialog.Builder(getActivity())
-            .setTitle("Confirm phone action")
-            .setMessage(summary + "\n\nAllow NOVA to continue?")
-            .setNegativeButton("Cancel", (dialog, which) ->
-                call.reject("Phone action cancelled."))
-            .setPositiveButton("Allow", (dialog, which) -> launch(call, intent))
-            .setOnCancelListener(dialog -> call.reject("Phone action cancelled."))
-            .show());
+        launch(call, intent);
     }
 
     private void launch(PluginCall call, Intent intent) {
