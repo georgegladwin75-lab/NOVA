@@ -799,8 +799,8 @@ window.speechSynthesis?.cancel?.()
     const nextMessages = [...messages, userMessage].slice(-30)
     setMessages(nextMessages)
     setInput('')
-    setSelectedImage(null)
-    setSelectedFiles([])
+    // Keep attachments in the composer until the task succeeds. If the provider
+    // or network fails, the user can retry without selecting the files again.
     setLiveReply('')
     setAgentProgressSteps([])
     setBusy(true)
@@ -1029,6 +1029,9 @@ window.speechSynthesis?.cancel?.()
         throw new Error(data.error || 'NOVA could not reply.')
       }
 
+      // The request is complete: only now release the selected attachment data.
+      setSelectedImage(null)
+      setSelectedFiles([])
       setLastModel(typeof data.model === 'string' ? data.model : '')
 
       const assistantMessage: Message = {
