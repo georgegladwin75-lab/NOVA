@@ -1131,7 +1131,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         if (!edited) return 'This Office file could not be edited because its original file data is unavailable.'
         if (!edited.count) return 'That text was not found in the Office document.'
         ctx.files.push(edited.file)
-        return `Created ${edited.file.name} with ${edited.count} replacement(s). The document structure was retained where supported; DOCX formatting is rebuilt as plain paragraphs.`
+        return `Created ${edited.file.name} with ${edited.count} replacement(s). The original Office package structure and formatting are preserved where supported; text replacements are limited to individual editable text runs.`
       } catch (error) {
         return `Could not edit the Office file: ${error instanceof Error ? error.message : 'unknown error'}`
       }
