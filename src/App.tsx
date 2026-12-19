@@ -29,7 +29,7 @@ import 'katex/dist/katex.min.css'
 import { useEffect, useRef, useState } from 'react'
 import { listenOnce, listenNativeLive } from './services/voiceService'
 import { startReminderScheduler, loadReminders, scheduleReminderWithDelivery, cancelReminder as cancelLocalReminder, getNativeReminderId, type Reminder } from './services/reminderService'
-import { listFollowUps, completeFollowUp, removeFollowUp, type FollowUp } from './services/followUpService'
+import { listFollowUps, completeFollowUp, removeFollowUp, getFollowUpOverview, type FollowUp } from './services/followUpService'
 import { captureSharedContext } from './services/sharedContext'
 import {
   addWakeWordListener,
@@ -179,6 +179,8 @@ export default function App() {
   const [reminderTime, setReminderTime] = useState('')
   const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders())
   const [followUps, setFollowUps] = useState<FollowUp[]>(() => listFollowUps())
+  const followUpOverview = getFollowUpOverview()
+  const followUpPriorityById = new Map(followUpOverview.items.map(item => [item.id, item.priority]))
   const [reminderError, setReminderError] = useState('')
   const [reminderNotice, setReminderNotice] = useState('')
   const [reminderBusy, setReminderBusy] = useState(false)
@@ -1977,24 +1979,39 @@ window.speechSynthesis?.cancel?.()
         <div className="activity-item">
           <strong>Follow-ups ({followUps.filter(item => item.status === 'open').length} open)</strong>
           <p>Tasks NOVA is scheduled to remind you about.</p>
-          {followUps.length === 0 ? <small>No follow-ups saved yet. Ask NOVA to remind you to check back on a task.</small> : followUps.map(item => (
-            <div className="activity-item" key={item.id}>
-              <span>{item.title}</span>
-              <small>{new Date(item.dueAt).toLocaleString()} · {item.status === 'completed' ? 'Completed' : 'Upcoming'}</small>
-              {item.context && <small>{item.context}</small>}
-              {item.status === 'open' && <button className="clear-chat" onClick={() => {
-                completeFollowUp(item.id)
-                setFollowUps(listFollowUps())
-              }}>Mark complete</button>}
-              <button className="clear-chat" onClick={async () => {
-                try {
-                  await cancelNativeReminder(getNativeReminderId(item.reminderId))
-                } catch { /* the follow-up record can still be removed locally */ }
-                removeFollowUp(item.id)
-                setFollowUps(listFollowUps())
-              }}>Remove</button>
-            </div>
-          ))}
+          <small>
+            {followUpOverview.overdue} overdue · {followUpOverview.due} due soon · {followUpOverview.upcoming} upcoming in 24 hours
+          </small>
+          {followUps.length === 0 ? <small>No follow-ups saved yet. Ask NOVA to remind you to check back on a task.</small> : followUps.map(item => {
+            const priority = followUpPriorityById.get(item.id)
+            const statusLabel = item.status === 'completed'
+              ? 'Completed'
+              : priority === 'overdue'
+                ? 'Overdue'
+                : priority === 'due'
+                  ? 'Due soon'
+                  : priority === 'upcoming'
+                    ? 'Upcoming'
+                    : 'Scheduled'
+            return (
+              <div className="activity-item" key={item.id}>
+                <span>{item.title}</span>
+                <small>{new Date(item.dueAt).toLocaleString()} · {statusLabel}</small>
+                {item.context && <small>{item.context}</small>}
+                {item.status === 'open' && <button className="clear-chat" onClick={() => {
+                  completeFollowUp(item.id)
+                  setFollowUps(listFollowUps())
+                }}>Mark complete</button>}
+                <button className="clear-chat" onClick={async () => {
+                  try {
+                    await cancelNativeReminder(getNativeReminderId(item.reminderId))
+                  } catch { /* the follow-up record can still be removed locally */ }
+                  removeFollowUp(item.id)
+                  setFollowUps(listFollowUps())
+                }}>Remove</button>
+              </div>
+            )
+          })}
         </div>
         {reminderError && <p className="error-message" role="alert">{reminderError}</p>}
         {reminderNotice && <p className="activity-item" role="status">{reminderNotice}</p>}
