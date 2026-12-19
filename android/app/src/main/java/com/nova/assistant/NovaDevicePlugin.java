@@ -28,6 +28,7 @@ public class NovaDevicePlugin extends Plugin {
 
     static {
         APPS.put("whatsapp", "com.whatsapp");
+        APPS.put("instagram", "com.instagram.android");
         APPS.put("youtube", "com.google.android.youtube");
         APPS.put("maps", "com.google.android.apps.maps");
         APPS.put("chrome", "com.android.chrome");
