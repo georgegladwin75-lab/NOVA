@@ -172,7 +172,7 @@ function deps(reply) {
     },
     deps(async (_url, init) => {
       requestBody = JSON.parse(init.body)
-      return sseResponse([event('A photo'), 'data: [DONE]\\n\\n'])
+      return sseResponse([event('A photo', 'qwen/qwen3.8-27b'), 'data: [DONE]\\n\\n'])
     })
   )
   const task = await waitFor(started.json.taskId, 'completed')
