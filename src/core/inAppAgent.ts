@@ -1982,6 +1982,13 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
   void (async () => {
     try {
+      const hasVisionInput = messages.some((message) => {
+        if (!message || typeof message !== 'object') return false
+        const content = (message as { content?: unknown }).content
+        return Array.isArray(content) && content.some((part) =>
+          Boolean(part && typeof part === 'object' && (part as { type?: unknown }).type === 'image_url')
+        )
+      })
       const conversation: { role: string; content: unknown; tool_calls?: unknown; tool_call_id?: string }[] =
         buildMessages(messages, memories)
 
@@ -2062,7 +2069,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           onDelta: (text) => {
             task.partial = text
           },
-          vision: conversation.some(message => Array.isArray(message.content) && message.content.some((part: any) => part?.type === 'image_url')),
+          vision: hasVisionInput,
         })
 
         reply = answer.reply
