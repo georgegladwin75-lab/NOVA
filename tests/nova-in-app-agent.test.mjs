@@ -1153,7 +1153,7 @@ for (const testCase of [
   const { Document, Packer, Paragraph, TextRun } = await import('docx')
   const doc = new Document({ sections: [{ children: [new Paragraph({ children: [new TextRun('Nova DOCX text')] })] }] })
   const buf = await Packer.toBuffer(doc)
-  const dataUrl = `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${Buffer.from(prepared).toString('base64')}`
+  const dataUrl = `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${Buffer.from(buf).toString('base64')}`
   const started = await localRoute(
     '/api/agent',
     { messages: [{ role: 'user', content: 'read docx' }], attachment: { name: 'doc.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataUrl } },
