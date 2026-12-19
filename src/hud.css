@@ -712,3 +712,30 @@ html, body { background: var(--rx-bg) !important; }
   .agent-card p, .agent-card li { font-size: 14px; line-height: 1.6; }
   .agent-card a { font-size: 12px; overflow-wrap: anywhere; }
 }
+
+
+/* Startup lock gate: keep it a centered, readable dialog rather than a full-screen sheet. */
+.rx-security-gate {
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.rx-app .security-gate-panel {
+  position: relative;
+  inset: auto;
+  z-index: 10000;
+  width: min(320px, 100%);
+  max-width: 320px;
+  max-height: calc(100% - 40px);
+  height: auto;
+  margin: 0;
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid rgba(140, 205, 255, 0.3);
+  border-radius: 16px;
+  background: #081522;
+  color: var(--rx-ink);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.72);
+}
+.rx-app .security-gate-panel p { color: #b5c8d7; line-height: 1.55; }
+.rx-app .security-gate-panel button { width: 100%; min-height: 42px; margin-top: 12px; }
