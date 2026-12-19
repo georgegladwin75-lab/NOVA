@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
 import android.Manifest;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -57,7 +58,7 @@ public class NovaWakeWordPlugin extends Plugin {
                     notifyListeners("wakeWordDetected", event);
                 }
             };
-            getContext().registerReceiver(receiver, new IntentFilter(NovaWakeWordService.ACTION_DETECTED));
+            ContextCompat.registerReceiver(getContext(), receiver, new IntentFilter(NovaWakeWordService.ACTION_DETECTED), ContextCompat.RECEIVER_NOT_EXPORTED);
         }
         Intent i = new Intent(getContext(), NovaWakeWordService.class);
         if (Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
