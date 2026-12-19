@@ -704,7 +704,7 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
           return open + xmlEscapeText(value.split(find).join(replacement)) + close
         })
       } else {
-        xml = xml.replace(/(<(?:\w+:)?c\b(?=[^>]*\bt="str")[^>]*>)([\s\S]*?)(<\/(?:\w+:)?c>)/g, (_match, open, body, close) => {
+        xml = xml.replace(/(<(?:\w+:)?c\b(?=[^>]*\bt="(?:str|inlineStr)")[^>]*>)([\s\S]*?)(<\/(?:\w+:)?c>)/g, (_match, open, body, close) => {
           // Never alter a formula cell's cached string result.
           if (/<(?:\w+:)?f\b/.test(body)) return open + body + close
           const updatedBody = body.replace(/(<(?:\w+:)?v(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?v>)/g, (_valueMatch: string, valueOpen: string, raw: string, valueClose: string) => {
