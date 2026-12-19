@@ -681,25 +681,31 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
     return { file: await binaryFile(`${base}-edited.docx`, blob), count }
   }
 
-  if (attachment.mime.includes('spreadsheetml') || /\.xlsx$/i.test(attachment.name)) {
-    const XLSX = await import('xlsx')
-    const workbook = XLSX.read(bytes, { type: 'array' })
+  if (attachment.mime.includes('spreadsheetml') || /\\.xlsx$/i.test(attachment.name)) {
+    // Patch worksheet/shared-string XML inside the original ZIP package. This
+    // avoids round-tripping the workbook through a parser that may drop styles,
+    // formulas, drawings, relationships, charts, or workbook metadata.
+    const JSZip = (await import('jszip')).default
+    const zip = await JSZip.loadAsync(bytes)
     let count = 0
-    for (const sheetName of workbook.SheetNames) {
-      const sheet = workbook.Sheets[sheetName]
-      for (const address of Object.keys(sheet)) {
-        if (address.startsWith('!')) continue
-        const cell = sheet[address]
-        if (typeof cell?.v === 'string' && cell.v.includes(find)) {
-          const occurrences = cell.v.split(find).length - 1
-          cell.v = cell.v.split(find).join(replacement)
-          count += occurrences
-        }
-      }
+    const textParts = Object.keys(zip.files).filter(name =>
+      name === 'xl/sharedStrings.xml' || /^xl\\/worksheets\\/sheet\\d+\\.xml$/.test(name)
+    )
+    for (const partName of textParts) {
+      const entry = zip.files[partName]
+      let xml = await entry.async('text')
+      xml = xml.replace(/(<(?:\\w+:)?t(?:\\s[^>]*)?>)([\\s\\S]*?)(<\\/(?:\\w+:)?t>)/g, (_match, open, raw, close) => {
+        const value = xmlDecodeText(raw)
+        const occurrences = value.split(find).length - 1
+        if (!occurrences) return open + raw + close
+        count += occurrences
+        return open + xmlEscapeText(value.split(find).join(replacement)) + close
+      })
+      zip.file(partName, xml)
     }
     if (!count) return { file: null as unknown as LocalFile, count: 0 }
-    const output = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
-    return { file: await binaryFile(`${base}-edited.xlsx`, new Blob([output], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), count }
+    const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+    return { file: await binaryFile(`${base}-edited.xlsx`, blob), count }
   }
 
   if (attachment.mime.includes('presentationml') || /\.pptx$/i.test(attachment.name)) {
