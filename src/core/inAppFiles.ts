@@ -46,10 +46,9 @@ async function toDataUrl(blob: Blob): Promise<string> {
 async function makeFile(name: string, blob: Blob): Promise<LocalFile> {
   if (blob.size > MAX_FILE_BYTES) throw new Error('Generated file exceeds the 15 MB limit')
 
-  const url = typeof URL.createObjectURL === 'function'
-    ? URL.createObjectURL(blob)
-    : await toDataUrl(blob)
-
+  // Keep file bytes with the task result. Blob URLs are tied to a WebView
+  // document and can fail when the result is handed to the Android bridge.
+  const url = await toDataUrl(blob)
   return { name, url }
 }
 

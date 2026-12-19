@@ -44,3 +44,11 @@ assert.ok(!app.includes('nova-token') && !app.includes('memoryCloudConsent'), 'U
 assert.ok(!app.includes('ClaimReviewPanel') && !app.includes('ReviewedKnowledgePanel'), 'unfinished server-backed review panels are not mounted');
 assert.ok(!app.includes('SecurityPanel') && !app.includes('SentinelPanel'), 'server-only security and repair panels are not mounted');
 assert.ok(!app.includes('/api/drafts/history') && !app.includes('/api/knowledge/reviews'), 'no unfinished server-only history routes are exposed');
+
+
+const fileFactory = await read('../src/core/inAppFiles.ts');
+const nativeShell = await read('../src/services/nativeShell.ts');
+assert.ok(fileFactory.includes('const url = await toDataUrl(blob)'), 'generated files travel as self-contained data URLs, not document-scoped blob URLs');
+assert.ok(nativeShell.includes('function dataUrlToBlob'), 'native bridge decodes generated data URLs without fetch');
+assert.ok(nativeShell.includes("? dataUrlToBlob(file.url)"), 'native file opening handles data URLs directly');
+assert.ok(nativeShell.includes('MAX_OPEN_BYTES'), 'native file opening enforces its byte limit');
