@@ -52,3 +52,11 @@ assert.ok(fileFactory.includes('const url = await toDataUrl(blob)'), 'generated 
 assert.ok(nativeShell.includes('function dataUrlToBlob'), 'native bridge decodes generated data URLs without fetch');
 assert.ok(nativeShell.includes("? dataUrlToBlob(file.url)"), 'native file opening handles data URLs directly');
 assert.ok(nativeShell.includes('MAX_OPEN_BYTES'), 'native file opening enforces its byte limit');
+
+
+const shellPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaShellPlugin.java');
+const filePaths = await read('../android/app/src/main/res/xml/file_paths.xml');
+assert.ok(shellPlugin.includes('ClipData.newRawUri(safeName, uri)'), 'native file chooser carries the FileProvider URI in ClipData');
+assert.ok(shellPlugin.includes('chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'URI read permission is granted on the chooser itself');
+assert.ok(shellPlugin.includes('intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'URI read permission remains on the target viewer intent');
+assert.ok(filePaths.includes('<cache-path name="nova_cache" path="nova-open/"'), 'FileProvider exposes only NOVA generated-file cache');

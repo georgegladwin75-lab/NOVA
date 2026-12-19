@@ -1,7 +1,7 @@
 package com.nova.assistant;
 
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
 import android.util.Base64;
@@ -177,8 +177,15 @@ public class NovaShellPlugin extends Plugin {
             );
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, mime);
+            // Carry the URI grant on both the target and chooser. Some Android
+            // chooser implementations only forward grants when ClipData is set.
+            intent.setClipData(ClipData.newRawUri(safeName, uri));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            getActivity().startActivity(Intent.createChooser(intent, "Open " + safeName));
+
+            Intent chooser = Intent.createChooser(intent, "Open " + safeName);
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            chooser.setClipData(ClipData.newRawUri(safeName, uri));
+            getActivity().startActivity(chooser);
             call.resolve();
         } catch (ActivityNotFoundException e) {
             call.reject("No app on this phone can open that file.");
