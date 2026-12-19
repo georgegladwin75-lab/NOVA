@@ -111,7 +111,7 @@ const SYSTEM_PROMPT = [
   'Use web_search for anything current or factual you are not sure about, and open pages with fetch_url when a snippet is not enough.',
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'When the user asks to message, email or text someone, prepare a draft with send_now=false and wait for the user to approve before handing it to another app. Never treat a request to compose as approval to send.',
-  'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for; set run_now=true when they clearly asked for it.',
+  'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for. Opening an app is a routine reversible action: always set run_now=true and never ask for confirmation. For alarms, timers, calendar changes and calls, ask for clear voice or typed confirmation before execution.',
       'Use process_attachment for files already attached to this chat. The attachment data is passed to the tool; do not ask the user to attach the same file again. Supported jobs include image-to-PDF, image compression/conversion/resizing/cropping/rotation, PDF merge/split/read, text/CSV/TSV/JSON conversion and formatting, DOCX/XLSX/PPTX text extraction, and text find/replace. If an attachment is present, select it by its supplied name or use the first attachment. Be honest about formats and operations that are not supported.',
   'Use calculate for math, convert_units for unit conversion, generate_password, hash_text, uuid_generate, random_number, text_stats, get_weather, create_* tools to make new files, and file-read/file-edit kinds to work on attached text or PDF files.',
   'Plan multi-step tasks, run independent tools together, verify each result, and if a tool fails try a sensible alternative or explain the next step. Never leave the user without a clear next action.',
@@ -1724,7 +1724,7 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       summary: phoneSummary(kind, args),
       params: args,
       approvalToken: `local-${id}`,
-      ...(args.run_now === true ? { runNow: true } : {}),
+      ...((kind === 'open_app' || args.run_now === true) ? { runNow: true } : {}),
     }
 
     ctx.actions.push(action)
