@@ -75,15 +75,37 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
+      - name: Prepare permanent NOVA signing key
+        shell: bash
+        env:
+          NOVA_KEYSTORE_BASE64: ${{ secrets.NOVA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "${NOVA_KEYSTORE_BASE64}" ]; then
+            echo "Missing NOVA_KEYSTORE_BASE64 repository secret."
+            exit 1
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/nova-upload-key.p12"
+          printf '%s' "$NOVA_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          echo "NOVA_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
       - name: Build ARM64 Android debug APK
         working-directory: android
         shell: bash
+        env:
+          NOVA_KEYSTORE_PASSWORD: ${{ secrets.NOVA_KEYSTORE_PASSWORD }}
+          NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
+          NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
         run: |
-          # Maven Central occasionally rate-limits GitHub-hosted runners (HTTP 429).
-          # Retry the same deterministic build with backoff; do not mask real compile errors.
+          test -n "$NOVA_KEYSTORE_PASSWORD" || (echo "Missing NOVA_KEYSTORE_PASSWORD secret." && exit 1)
+          test -n "$NOVA_KEY_ALIAS" || (echo "Missing NOVA_KEY_ALIAS secret." && exit 1)
+          test -n "$NOVA_KEY_PASSWORD" || (echo "Missing NOVA_KEY_PASSWORD secret." && exit 1)
+          # Use the workflow run number as a monotonically increasing Android versionCode.
+          # Retry transient Maven Central rate limits without masking real build errors.
           for attempt in 1 2 3 4; do
             echo "Android build attempt ${attempt}/4"
-            if ./gradlew --no-daemon --stacktrace --max-workers=2 assembleDebug; then
+            if ./gradlew --no-daemon --stacktrace --max-workers=2 -PVERSION_CODE=${{ github.run_number }} assembleDebug; then
               exit 0
             fi
             if [ "${attempt}" -lt 4 ]; then
