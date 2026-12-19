@@ -694,19 +694,36 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
     for (const partName of textParts) {
       const entry = zip.files[partName]
       let xml = await entry.async('text')
-      xml = xml.replace(/(<(?:\w+:)?c\b(?=[^>]*\bt="str")[^>]*>)([\s\S]*?)(<\/(?:\w+:)?c>)/g, (_match, open, body, close) => {
-        // A formula cell can have t="str" for its cached result. Never edit
-        // that cached value: the formula and its result belong to the workbook.
-        if (/<(?:\w+:)?f\b/.test(body)) return open + body + close
-        const updatedBody = body.replace(/(<(?:\w+:)?v(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?v>)/g, (_valueMatch: string, valueOpen: string, raw: string, valueClose: string) => {
+      if (partName === 'xl/sharedStrings.xml') {
+        // Shared strings are the common XLSX text storage; patch text nodes only.
+        xml = xml.replace(/(<(?:\w+:)?t(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?t>)/g, (_match: string, open: string, raw: string, close: string) => {
           const value = xmlDecodeText(raw)
           const occurrences = value.split(find).length - 1
-          if (!occurrences) return valueOpen + raw + valueClose
+          if (!occurrences) return open + raw + close
           count += occurrences
-          return valueOpen + xmlEscapeText(value.split(find).join(replacement)) + valueClose
+          return open + xmlEscapeText(value.split(find).join(replacement)) + close
         })
-        return open + updatedBody + close
-      })
+      } else {
+        xml = xml.replace(/(<(?:\w+:)?c\b(?=[^>]*\bt="str")[^>]*>)([\s\S]*?)(<\/(?:\w+:)?c>)/g, (_match, open, body, close) => {
+          // Never alter a formula cell's cached string result.
+          if (/<(?:\w+:)?f\b/.test(body)) return open + body + close
+          const updatedBody = body.replace(/(<(?:\w+:)?v(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?v>)/g, (_valueMatch: string, valueOpen: string, raw: string, valueClose: string) => {
+            const value = xmlDecodeText(raw)
+            const occurrences = value.split(find).length - 1
+            if (!occurrences) return valueOpen + raw + valueClose
+            count += occurrences
+            return valueOpen + xmlEscapeText(value.split(find).join(replacement)) + valueClose
+          })
+          const inlineBody = updatedBody.replace(/(<(?:\w+:)?t(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?t>)/g, (_valueMatch: string, valueOpen: string, raw: string, valueClose: string) => {
+            const value = xmlDecodeText(raw)
+            const occurrences = value.split(find).length - 1
+            if (!occurrences) return valueOpen + raw + valueClose
+            count += occurrences
+            return valueOpen + xmlEscapeText(value.split(find).join(replacement)) + valueClose
+          })
+          return open + inlineBody + close
+        })
+      }
       zip.file(partName, xml)
     }
     if (!count) return { file: null as unknown as LocalFile, count: 0 }
