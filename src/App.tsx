@@ -303,7 +303,16 @@ export default function App() {
       // Re-lock whenever the WebView leaves the foreground; the existing lock gate
       // will require native biometric/device-credential authentication on return.
       if (!visible && biometricEnabledState) setAppLocked(true)
-      if (visible) window.dispatchEvent(new Event('online'))
+      if (visible) {
+        window.dispatchEvent(new Event('online'))
+        // Android may deliver a reminder while NOVA is backgrounded. Reconcile
+        // native alarm state whenever the user returns so the inbox never keeps
+        // showing stale "scheduled" or "blocked" delivery information.
+        void startReminderScheduler().then(() => {
+          setReminders(loadReminders())
+          setFollowUps(listFollowUps())
+        })
+      }
     }
 
     document.addEventListener('visibilitychange', handleVisibility)
