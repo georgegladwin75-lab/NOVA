@@ -81,6 +81,10 @@ assert.ok(shellPlugin.includes('requestedMime.length() <= 128'), 'bound untruste
 const fileOpenHelper = shellPlugin.slice(shellPlugin.indexOf('private void writeAndOpenFile'));
 assert.ok(fileOpenHelper.includes('"Open " + safeName'), 'chooser must use the sanitized display name');
 assert.ok(!fileOpenHelper.includes('displayName'), 'native file helper must not reference an out-of-scope variable');
+assert.ok(shellPlugin.includes('private String safeExtension(String mime)'), 'exported file extension must be derived from allowlisted MIME');
+assert.ok(shellPlugin.includes('default: return ".bin";'), 'unknown and active content must use a neutral extension');
+assert.ok(shellPlugin.includes('safeExtension(mime)'), 'untrusted filename extension must not control exported file type');
+
 assert.ok(shellPlugin.includes('FLAG_GRANT_READ_URI_PERMISSION'));
 assert.ok(!shellPlugin.includes('FLAG_GRANT_WRITE_URI_PERMISSION'));
 
