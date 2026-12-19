@@ -110,8 +110,8 @@ public class NovaShellPlugin extends Plugin {
         getActivity().runOnUiThread(() -> new AlertDialog.Builder(getActivity())
             .setTitle("Open file outside NOVA?")
             .setMessage("NOVA will share this file with another app: " + displayName
-                + "\\nSize: " + bytes.length + " bytes"
-                + "\\n\\nOnly continue if you trust the app you choose.")
+                + "\nSize: " + bytes.length + " bytes"
+                + "\n\nOnly continue if you trust the app you choose.")
             .setNegativeButton("Cancel", (dialog, which) -> call.reject("File opening cancelled."))
             .setPositiveButton("Continue", (dialog, which) -> writeAndOpenFile(call, displayName, mime, bytes))
             .setOnCancelListener(dialog -> call.reject("File opening cancelled."))
@@ -144,6 +144,27 @@ public class NovaShellPlugin extends Plugin {
         }
     }
 
+    private String safeExtension(String mime) {
+        switch (mime) {
+            case "text/plain": return ".txt";
+            case "text/markdown": return ".md";
+            case "text/csv": return ".csv";
+            case "application/json": return ".json";
+            case "application/pdf": return ".pdf";
+            case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return ".docx";
+            case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": return ".xlsx";
+            case "application/vnd.openxmlformats-officedocument.presentationml.presentation": return ".pptx";
+            case "image/png": return ".png";
+            case "image/jpeg": return ".jpg";
+            case "image/webp": return ".webp";
+            case "image/gif": return ".gif";
+            case "audio/mpeg": return ".mp3";
+            case "audio/wav": return ".wav";
+            case "audio/ogg": return ".ogg";
+            default: return ".bin";
+        }
+    }
+
     private void writeAndOpenFile(PluginCall call, String safeName, String mime, byte[] bytes) {
         try {
             File dir = new File(getContext().getCacheDir(), "nova-open");
@@ -151,7 +172,9 @@ public class NovaShellPlugin extends Plugin {
                 call.reject("Could not prepare the file.");
                 return;
             }
-            String extension = safeName.contains(".") ? safeName.substring(safeName.lastIndexOf('.')) : ".bin";
+            // Derive the extension from the allowlisted MIME type, never from the
+            // untrusted display filename. Unknown/active formats stay .bin.
+            String extension = safeExtension(mime);
             File file = new File(dir, "nova-" + java.util.UUID.randomUUID().toString() + extension);
             try (FileOutputStream out = new FileOutputStream(file)) {
                 out.write(bytes);
