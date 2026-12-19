@@ -142,7 +142,7 @@ public class NovaDevicePlugin extends Plugin {
     }
 
     /**
-     * Discover only apps that expose a normal launcher icon. This avoids QUERY_ALL_PACKAGES
+     * Discover only apps that expose a normal launcher icon. This avoids requesting visibility into every installed package
      * and never launches arbitrary exported components or package names supplied by the model.
      */
     private String normalizeAppName(String value) {
