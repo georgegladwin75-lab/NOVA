@@ -54,3 +54,16 @@ assert.equal(shared.consumeSharedContext(), 'hello world')
 assert.equal(shared.consumeSharedContext(), '')
 
 console.log('NOVA follow-up feature tests passed.')
+
+const followUps = await import('../src/services/followUpService.ts')
+const dueAt = Date.now() + 60_000
+const followUp = followUps.createFollowUp({ title: 'Check project build', dueAt, context: 'Wait for CI', reminderId: 'r-test' })
+assert.equal(followUps.listFollowUps().length, 1)
+assert.equal(followUps.listFollowUps()[0].context, 'Wait for CI')
+assert.equal(followUps.completeFollowUp(followUp.id), true)
+assert.equal(followUps.listFollowUps()[0].status, 'completed')
+assert.equal(followUps.completeFollowUp(followUp.id), false)
+assert.equal(followUps.removeFollowUp(followUp.id), true)
+assert.equal(followUps.listFollowUps().length, 0)
+assert.throws(() => followUps.createFollowUp({ title: '', dueAt, reminderId: 'x' }), /title/)
+assert.throws(() => followUps.createFollowUp({ title: 'Past', dueAt: Date.now() - 1, reminderId: 'x' }), /future/)
