@@ -701,6 +701,15 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
         count += occurrences
         return open + xmlEscapeText(value.split(find).join(replacement)) + close
       })
+      // Some XLSX writers store plain strings as <c t="str"><v>...</v></c>.
+      // Restrict this fallback to string cells so numeric values/formulas are untouched.
+      xml = xml.replace(/(<(?:\\w+:)?c\\b[^>]*\\bt="str"[^>]*>[\\s\\S]*?<v(?:\\s[^>]*)?>)([\\s\\S]*?)(<\\/(?:\\w+:)?v>[\\s\\S]*?<\\/(?:\\w+:)?c>)/g, (_match, open, raw, close) => {
+        const value = xmlDecodeText(raw)
+        const occurrences = value.split(find).length - 1
+        if (!occurrences) return open + raw + close
+        count += occurrences
+        return open + xmlEscapeText(value.split(find).join(replacement)) + close
+      })
       zip.file(partName, xml)
     }
     if (!count) return { file: null as unknown as LocalFile, count: 0 }
