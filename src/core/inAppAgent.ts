@@ -1913,6 +1913,22 @@ async function callGroq({
 
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
+    if (response.status === 429) {
+      let reason = ''
+      try {
+        const parsed = JSON.parse(detail)
+        reason = String(parsed?.error?.message ?? parsed?.message ?? '')
+      } catch {
+        reason = ''
+      }
+      const isTokenLimit = /tokens per minute|TPM|rate limit/i.test(reason)
+      throw new Error(isTokenLimit
+        ? 'Groq is temporarily at its token limit. Your attachment is still selected; wait a little and send the request again. You do not need to attach the file again.'
+        : 'Groq is temporarily rate-limiting requests. Wait a little and try again. Your attachment is still selected; you do not need to attach it again.')
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Groq rejected the API key. Check the Groq key in NOVA settings.')
+    }
     throw new Error(`Groq HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`)
   }
 
