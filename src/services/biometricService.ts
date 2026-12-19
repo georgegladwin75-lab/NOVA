@@ -22,9 +22,20 @@ export async function isBiometricAvailable(): Promise<boolean> {
 export async function isBiometricEnabled(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false
   // Propagate native read failures so the startup gate can fail closed.
-  // Returning false here would silently disable an enabled app lock.
-  const r = await bio.isEnabled()
-  return r.enabled
+  // Returning false here would silently disable an enabled app lock. A broken
+  // WebView/native bridge must not leave the startup screen waiting forever.
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    const r = await Promise.race([
+      bio.isEnabled(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('The device lock check timed out.')), 8000)
+      }),
+    ])
+    return r.enabled
+  } finally {
+    if (timeout) clearTimeout(timeout)
+  }
 }
 
 export async function setBiometricEnabled(enabled: boolean): Promise<void> {
