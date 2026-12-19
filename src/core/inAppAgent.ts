@@ -655,18 +655,29 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
   if (!attachment.dataUrl) return null
   const bytes = dataUrlToBytes(attachment.dataUrl)
 
-  if (attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name)) {
-    const mammoth = await import('mammoth')
-    const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-    const mammothOptions = typeof Buffer !== 'undefined' ? { buffer: Buffer.from(bytes) } : { arrayBuffer }
-    const extracted = await mammoth.extractRawText(mammothOptions as any)
-    const original = extracted.value || ''
-    const count = original.split(find).length - 1
+  if (attachment.mime.includes('wordprocessingml') || /\\.docx$/i.test(attachment.name)) {
+    // Edit Word text runs in-place inside the original package. Rebuilding from
+    // extracted plain text destroys styles, tables, headers, images and layout.
+    const JSZip = (await import('jszip')).default
+    const zip = await JSZip.loadAsync(bytes)
+    let count = 0
+    const wordParts = Object.keys(zip.files).filter(name =>
+      /^word\\/(document|header\\d+|footer\\d+|footnotes|endnotes|comments)\\.xml$/.test(name)
+    )
+    for (const partName of wordParts) {
+      const entry = zip.files[partName]
+      let xml = await entry.async('text')
+      xml = xml.replace(/(<w:t(?:\\s[^>]*)?>)([\\s\\S]*?)(<\\/w:t>)/g, (_match, open, raw, close) => {
+        const value = xmlDecodeText(raw)
+        const occurrences = value.split(find).length - 1
+        if (!occurrences) return open + raw + close
+        count += occurrences
+        return open + xmlEscapeText(value.split(find).join(replacement)) + close
+      })
+      zip.file(partName, xml)
+    }
     if (!count) return { file: null as unknown as LocalFile, count: 0 }
-    const edited = original.split(find).join(replacement)
-    const { Document, Packer, Paragraph } = await import('docx')
-    const paragraphs = edited.split(/\r?\n/).map(line => new Paragraph({ text: line }))
-    const blob = await Packer.toBlob(new Document({ sections: [{ children: paragraphs }] }))
+    const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
     return { file: await binaryFile(`${base}-edited.docx`, blob), count }
   }
 
