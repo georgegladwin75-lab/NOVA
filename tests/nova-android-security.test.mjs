@@ -191,6 +191,9 @@ assert.ok(schedulerPlugin.includes('public void getPendingIds(PluginCall call)')
 assert.ok(schedulerPlugin.includes('result.put("ids", ids)'), 'native scheduler must return pending reminder IDs');
 assert.ok(alarmReceiver.includes('manager.notify(id, builder.build())'));
 assert.ok(alarmReceiver.includes('NotificationManagerCompat.from(context).areNotificationsEnabled()'), 'do not treat a notification as delivered when app notifications are disabled');
+assert.ok(alarmReceiver.includes('"blocked".equals(alarm.optString("state", ""))'), 'blocked reminders must stay blocked after device reboot');
+assert.ok(alarmReceiver.includes('if (alarms != null) alarms.cancel(pending)'), 'blocked repeating alarms must be cancelled instead of firing repeatedly');
+
 assert.ok(alarmReceiver.includes('existing.getImportance() == NotificationManager.IMPORTANCE_NONE'), 'do not retire reminders when their notification channel is disabled');
 assert.ok(alarmReceiver.indexOf('manager.notify(id, builder.build())') < alarmReceiver.indexOf('.edit().remove("alarm_" + id).apply()'), 'one-time reminder recovery data must only be removed after notification acceptance');
 const reminderService = await read('../src/services/reminderService.ts');
