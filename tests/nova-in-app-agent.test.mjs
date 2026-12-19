@@ -1153,7 +1153,7 @@ for (const testCase of [
   const { Document, Packer, Paragraph, TextRun } = await import('docx')
   const doc = new Document({ sections: [{ children: [new Paragraph({ children: [new TextRun('Nova DOCX text')] })] }] })
   const buf = await Packer.toBuffer(doc)
-  const dataUrl = `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${Buffer.from(buf).toString('base64')}`
+  const dataUrl = `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${Buffer.from(prepared).toString('base64')}`
   const started = await localRoute(
     '/api/agent',
     { messages: [{ role: 'user', content: 'read docx' }], attachment: { name: 'doc.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataUrl } },
@@ -1329,6 +1329,15 @@ for (const testCase of [
   const JSZip = (await import('jszip')).default
   const originalZip = await JSZip.loadAsync(buf)
   assert.ok(originalZip.file('xl/sharedStrings.xml'), 'fixture must use shared strings')
+  const sheetEntry = originalZip.file('xl/worksheets/sheet1.xml')
+  assert.ok(sheetEntry, 'fixture worksheet must exist')
+  const sheetXml = await sheetEntry.async('text')
+  assert.ok(sheetXml.includes('</row>'), 'fixture worksheet must contain a row')
+  originalZip.file('xl/worksheets/sheet1.xml', sheetXml.replace(
+    '</row>',
+    '<c r="C1" t="inlineStr"><is><t>inline world</t></is></c><c r="D1" t="str"><f>CONCAT("formula ","world")</f><v>formula world</v></c></row>'
+  ))
+  const prepared = await originalZip.generateAsync({ type: 'nodebuffer' })
   const dataUrl = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + Buffer.from(buf).toString('base64')
   const started = await localRoute('/api/agent', { messages: [{ role: 'user', content: 'edit shared string xlsx' }], attachment: { name: 'shared.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', dataUrl, text: 'hello,shared world' } }, {
     fetchImpl: async (_url, init) => {
@@ -1349,6 +1358,9 @@ for (const testCase of [
   const editedZip = await JSZip.loadAsync(saved)
   const sharedXml = await editedZip.file('xl/sharedStrings.xml').async('text')
   assert.ok(sharedXml.includes('shared NOVA'))
+  const editedSheetXml = await editedZip.file('xl/worksheets/sheet1.xml').async('text')
+  assert.ok(editedSheetXml.includes('inline NOVA'), 'inline strings should be edited')
+  assert.ok(editedSheetXml.includes('formula world'), 'formula cached values must remain unchanged')
   const workbook = XLSX.read(saved, { type: 'array' })
   assert.equal(workbook.Sheets.Shared.B1.v, 'shared NOVA')
 }
