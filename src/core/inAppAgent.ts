@@ -774,6 +774,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
         const doc = await pdfjsLib.getDocument({ data: bytes }).promise
         const parts: string[] = []
+        const pagesNeedingOcr: number[] = []
         const outputLimit = 8000
         const pageLimit = 100
         let charCount = 0
@@ -782,15 +783,19 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
           if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
           const page = await doc.getPage(i)
           const content = await page.getTextContent()
-          const pageText = content.items.map((item: any) => item.str || '').join(' ') + '\n'
+          const pageText = content.items.map((item: any) => item.str || '').join(' ').trim()
+          if (!pageText) pagesNeedingOcr.push(i)
+          const pageOutput = pageText ? `[Page ${i}]\n${pageText}\n` : ''
           const remaining = outputLimit - charCount
-          if (pageText.length > remaining) {
-            parts.push(pageText.slice(0, remaining))
+          if (pageOutput.length > remaining) {
+            parts.push(pageOutput.slice(0, remaining))
             truncated = true
             break
           }
-          parts.push(pageText)
-          charCount += pageText.length
+          if (pageOutput) {
+            parts.push(pageOutput)
+            charCount += pageOutput.length
+          }
           if (charCount >= outputLimit) {
             truncated = i < doc.numPages
             break
@@ -798,10 +803,10 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         }
         let extracted = parts.join('').trim()
         let ocrNote = ''
-        if (!extracted) {
+        if (pagesNeedingOcr.length) {
           const ocrParts: string[] = []
-          const ocrPageLimit = Math.min(doc.numPages, 20)
-          for (let pageNumber = 1; pageNumber <= ocrPageLimit; pageNumber += 1) {
+          const ocrPages = pagesNeedingOcr.slice(0, 20)
+          for (const pageNumber of ocrPages) {
             if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
             const page = await doc.getPage(pageNumber)
             const viewport = page.getViewport({ scale: 1.5 })
@@ -813,15 +818,17 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
             await page.render({ canvas, canvasContext: context, viewport }).promise
             const imageData = canvas.toDataURL('image/jpeg', 0.82)
             const pageText = await recognizeImageDataUrl(imageData)
-            if (pageText) ocrParts.push(`[Page ${pageNumber}]\n${pageText}`)
+            if (pageText) ocrParts.push(`[Page ${pageNumber} - OCR]\n${pageText}`)
             canvas.width = 1
             canvas.height = 1
           }
-          extracted = ocrParts.join('\n\n').slice(0, outputLimit)
-          if (doc.numPages > ocrPageLimit) ocrNote = ` OCR was limited to the first ${ocrPageLimit} pages.`
-          if (!extracted) return 'This PDF has no selectable text and OCR did not detect readable text in the scanned pages.'
-          ocrNote = ` Extracted text using on-device OCR from ${ocrParts.length} page(s).${ocrNote}`
+          const ocrText = ocrParts.join('\n\n')
+          const remaining = Math.max(0, outputLimit - extracted.length)
+          if (ocrText && remaining > 0) extracted = [extracted, ocrText.slice(0, remaining)].filter(Boolean).join('\n\n')
+          if (pagesNeedingOcr.length > ocrPages.length) ocrNote = ` OCR was limited to ${ocrPages.length} scanned pages.`
+          if (ocrParts.length) ocrNote = ` On-device OCR extracted text from ${ocrParts.length} scanned page(s).${ocrNote}`
         }
+        if (!extracted) return 'This PDF has no selectable text and OCR did not detect readable text in the scanned pages.'
         return extracted + (truncated ? '\n\n[PDF extraction was limited to 8,000 characters or 100 pages.]' : '') + (ocrNote ? `\n\n[${ocrNote.trim()}]` : '')
       } catch (error) {
         if (ctx.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error
