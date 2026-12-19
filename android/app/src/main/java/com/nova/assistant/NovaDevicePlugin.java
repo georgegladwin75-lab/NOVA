@@ -3,6 +3,8 @@ package com.nova.assistant;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.provider.AlarmClock;
 import android.provider.CalendarContract;
@@ -14,13 +16,16 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.text.Normalizer;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * Routine app/file handoffs launch directly. High-impact actions are handed to Android's
  * own review UI: alarms and timers must not bypass the Clock app, calendar events open
- * the event editor, and calls only open the dialer. Apps are restricted to a fixed list.
+ * the event editor, and calls only open the dialer. App discovery is limited to launcher activities.
  */
 @CapacitorPlugin(name = "NovaDevice")
 public class NovaDevicePlugin extends Plugin {
@@ -123,17 +128,65 @@ public class NovaDevicePlugin extends Plugin {
             confirmAndLaunch(call, "Open Android settings", new Intent(Settings.ACTION_SETTINGS));
             return;
         }
-        String packageName = APPS.get(key);
+        String packageName = resolveInstalledLaunchableApp(key);
         if (packageName == null) {
-            call.reject("I can not open that app.");
+            call.reject("I couldn't find one installed app matching \"" + key + "\". Try its full app name.");
             return;
         }
         Intent intent = getContext().getPackageManager().getLaunchIntentForPackage(packageName);
         if (intent == null) {
-            call.reject("That app is not installed.");
+            call.reject("That app is installed but does not provide a launchable activity.");
             return;
         }
         confirmAndLaunch(call, "Open " + key, intent);
+    }
+
+    /**
+     * Discover only apps that expose a normal launcher icon. This avoids QUERY_ALL_PACKAGES
+     * and never launches arbitrary exported components or package names supplied by the model.
+     */
+    private String normalizeAppName(String value) {
+        String normalized = Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFKD)
+            .replaceAll("\\p{M}+", "")
+            .toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9]+", " ")
+            .trim();
+        return normalized.replaceAll("\\s+", " ");
+    }
+
+    private String resolveInstalledLaunchableApp(String requestedName) {
+        String requested = normalizeAppName(requestedName);
+        if (requested.isEmpty() || requested.length() > 100) return null;
+
+        String knownPackage = APPS.get(requested);
+        PackageManager pm = getContext().getPackageManager();
+        if (knownPackage != null && pm.getLaunchIntentForPackage(knownPackage) != null) {
+            return knownPackage;
+        }
+
+        Intent launcherQuery = new Intent(Intent.ACTION_MAIN);
+        launcherQuery.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> launchers = pm.queryIntentActivities(launcherQuery, 0);
+        String exactMatch = null;
+        String partialMatch = null;
+        for (ResolveInfo info : launchers) {
+            if (info.activityInfo == null) continue;
+            String packageName = info.activityInfo.packageName;
+            if (getContext().getPackageName().equals(packageName)) continue;
+            CharSequence label = info.loadLabel(pm);
+            String appLabel = normalizeAppName(label == null ? "" : label.toString());
+            String packageLabel = normalizeAppName(packageName.substring(packageName.lastIndexOf('.') + 1));
+            if (requested.equals(appLabel) || requested.equals(packageLabel)) {
+                if (exactMatch != null && !exactMatch.equals(packageName)) return null;
+                exactMatch = packageName;
+            } else if (appLabel.contains(requested) || requested.contains(appLabel)
+                    || packageLabel.contains(requested)) {
+                if (partialMatch != null && !partialMatch.equals(packageName)) partialMatch = "";
+                else if (partialMatch == null) partialMatch = packageName;
+            }
+        }
+        if (exactMatch != null) return exactMatch;
+        return partialMatch == null || partialMatch.isEmpty() ? null : partialMatch;
     }
 
     @PluginMethod
