@@ -58,6 +58,14 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
     private static void markBlocked(Context context, int id, String reason) {
         if (id <= 0) return;
         SharedPreferences prefs = context.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE);
+        Intent alarmIntent = new Intent(context, NovaAlarmReceiver.class);
+        PendingIntent pending = PendingIntent.getBroadcast(
+            context, id, alarmIntent, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (pending != null) {
+            AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (alarms != null) alarms.cancel(pending);
+            pending.cancel();
+        }
         String key = "alarm_" + id;
         String raw = prefs.getString(key, null);
         if (raw == null) return;
@@ -79,6 +87,9 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
                 if (!entry.getKey().startsWith("alarm_") || !(entry.getValue() instanceof String)) continue;
                 try {
                     JSONObject alarm = new JSONObject((String) entry.getValue());
+                    // A blocked reminder needs the user to restore notification access and reschedule it.
+                    // Do not silently re-arm it on boot, especially for repeating alarms.
+                    if ("blocked".equals(alarm.optString("state", ""))) continue;
                     long triggerAt = alarm.getLong("triggerAt");
                     long repeatMs = Math.max(0L, alarm.optLong("repeatMs", 0L));
                     long now = System.currentTimeMillis();
