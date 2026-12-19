@@ -2090,6 +2090,9 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           Boolean(part && typeof part === 'object' && (part as { type?: unknown }).type === 'image_url')
         )
       })
+      const attachedFiles = attachments?.length ? attachments : (attachment ? [attachment] : [])
+      const hasNonImageAttachments = attachedFiles.some((file) => !file.mime.startsWith('image/'))
+      const hasMixedVisionAndFiles = hasVisionInput && hasNonImageAttachments
       const conversation: { role: string; content: unknown; tool_calls?: unknown; tool_call_id?: string }[] =
         buildMessages(messages, memories)
 
@@ -2119,7 +2122,6 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
       // Deterministic file actions must not depend on the language model choosing
       // a tool. In particular, the configured Groq text model cannot inspect image
       // pixels, but image-to-PDF needs no visual reasoning at all.
-      const attachedFiles = attachments?.length ? attachments : (attachment ? [attachment] : [])
       const latestUserText = [...messages].reverse().find((message) => {
         const item = message as { role?: unknown }
         return item?.role === 'user'
@@ -2174,6 +2176,43 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         return
       }
 
+      // For mixed image + document requests, first inspect the image with the
+      // vision model, then hand its findings to the normal tool-enabled agent.
+      // Image bytes are removed before the text-model request.
+      let useVisionForThisTask = hasVisionInput
+      if (hasMixedVisionAndFiles) {
+        task.progress.push({ message: 'NOVA is inspecting the image before processing the attached document...' })
+        const visual = await callGroq({
+          messages: await prepareVisionMessages(conversation),
+          apiKey,
+          fetchImpl,
+          signal: controller.signal,
+          onDelta: (text) => { task.partial = text },
+          vision: true,
+        })
+        if (controller.signal.aborted) {
+          task.status = 'cancelled'
+          task.partial = ''
+          return
+        }
+        const visualSummary = visual.reply.trim() || 'The image model could not provide a clear description.'
+        for (const message of conversation) {
+          if (!Array.isArray(message.content)) continue
+          const textParts = message.content.filter((part) =>
+            Boolean(part && typeof part === 'object' && (part as { type?: unknown }).type === 'text')
+          )
+          message.content = textParts.length
+            ? textParts.map((part) => (part as { text?: string }).text ?? '').join(' ')
+            : '[Image supplied separately; visual summary is provided in system context.]'
+        }
+        conversation.splice(1, 0, {
+          role: 'system',
+          content: `Image analysis from NOVA's vision model: ${visualSummary}. The user also attached these non-image files: ${attachedFiles.filter((file) => !file.mime.startsWith('image/')).map((file) => file.name).join(', ')}. Use process_attachment to read or edit the relevant attached document when the request requires it. Do not ask the user to attach it again.`,
+        })
+        model = visual.model
+        useVisionForThisTask = false
+      }
+
       for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
         task.partial = ''
         reply = ''
@@ -2182,7 +2221,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           task.progress.push({ message: 'NOVA is thinking about the results...' })
         }
 
-        const requestMessages = hasVisionInput
+        const requestMessages = useVisionForThisTask
           ? await prepareVisionMessages(conversation)
           : conversation
         const answer = await callGroq({
@@ -2193,7 +2232,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           onDelta: (text) => {
             task.partial = text
           },
-          vision: hasVisionInput,
+          vision: useVisionForThisTask,
         })
 
         reply = answer.reply
