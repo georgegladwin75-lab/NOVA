@@ -667,7 +667,7 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
     for (const partName of wordParts) {
       const entry = zip.files[partName]
       let xml = await entry.async('text')
-      xml = xml.replace(/(<w:t(?:\\s[^>]*)?>)([\\s\\S]*?)(<\\/w:t>)/g, (_match, open, raw, close) => {
+      xml = xml.replace(/(<w:t(?:\s[^>]*)?>)([\s\S]*?)(<\/w:t>)/g, (_match, open, raw, close) => {
         const value = xmlDecodeText(raw)
         const occurrences = value.split(find).length - 1
         if (!occurrences) return open + raw + close
@@ -694,7 +694,7 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
     for (const partName of textParts) {
       const entry = zip.files[partName]
       let xml = await entry.async('text')
-      xml = xml.replace(/(<(?:\\w+:)?t(?:\\s[^>]*)?>)([\\s\\S]*?)(<\\/(?:\\w+:)?t>)/g, (_match, open, raw, close) => {
+      xml = xml.replace(/(<(?:\w+:)?t(?:\s[^>]*)?>)([\s\S]*?)(<\/(?:\w+:)?t>)/g, (_match, open, raw, close) => {
         const value = xmlDecodeText(raw)
         const occurrences = value.split(find).length - 1
         if (!occurrences) return open + raw + close
