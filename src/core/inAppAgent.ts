@@ -96,6 +96,7 @@ const MAX_TASKS = 50
 const MAX_TOOL_ROUNDS = 12
 const DEFAULT_MODEL = 'openai/gpt-oss-120b'
 const FALLBACK_MODEL = 'openai/gpt-oss-20b'
+const VISION_MODEL = 'qwen/qwen3.8-27b'
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
 const TAVILY_SEARCH = 'https://api.tavily.com/search'
 const TAVILY_EXTRACT = 'https://api.tavily.com/extract'
@@ -438,8 +439,29 @@ function buildMessages(messages: unknown[], memories: string[]) {
       return Boolean(candidate) && (candidate.role === 'user' || candidate.role === 'assistant')
     })
     .slice(-24)
-    .map((message) => ({ role: message.role, content: textOf(message.content).slice(0, 4000) }))
-    .filter((message) => message.content.trim())
+    .map((message) => {
+      if (Array.isArray(message.content)) {
+        const parts = message.content.slice(0, 8).flatMap((raw) => {
+          if (!raw || typeof raw !== 'object') return []
+          const part = raw as { type?: unknown; text?: unknown; image_url?: { url?: unknown } }
+          if (part.type === 'text' && typeof part.text === 'string') {
+            return [{ type: 'text', text: part.text.slice(0, 4000) }]
+          }
+          if (
+            part.type === 'image_url' &&
+            typeof part.image_url?.url === 'string' &&
+            /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(part.image_url.url) &&
+            part.image_url.url.length <= 8 * 1024 * 1024
+          ) {
+            return [{ type: 'image_url', image_url: { url: part.image_url.url, detail: 'auto' } }]
+          }
+          return []
+        })
+        return { role: message.role, content: parts }
+      }
+      return { role: message.role, content: textOf(message.content).slice(0, 4000) }
+    })
+    .filter((message) => Array.isArray(message.content) ? message.content.length > 0 : message.content.trim().length > 0)
 
   const memoryBlock = memories.length
     ? `What you remember about this user: ${memories.slice(0, 12).join('; ')}.`
@@ -448,7 +470,7 @@ function buildMessages(messages: unknown[], memories: string[]) {
   return [
     { role: 'system', content: memoryBlock ? `${SYSTEM_PROMPT} ${memoryBlock}` : SYSTEM_PROMPT },
     ...safe,
-  ] as { role: string; content: string; tool_calls?: unknown; tool_call_id?: string }[]
+  ] as { role: string; content: unknown; tool_calls?: unknown; tool_call_id?: string }[]
 }
 
 function localNow() {
@@ -1816,14 +1838,16 @@ async function callGroq({
   fetchImpl,
   signal,
   onDelta,
+  vision = false,
 }: {
   messages: unknown[]
+  vision?: boolean
   apiKey: string
   fetchImpl: typeof fetch
   signal: AbortSignal
   onDelta: (text: string) => void
 }): Promise<{ reply: string; model: string; toolCalls: ToolCall[] }> {
-  let model = DEFAULT_MODEL
+  let model = vision ? VISION_MODEL : DEFAULT_MODEL
   const send = (chosen: string) =>
     fetchImpl(GROQ_URL, {
       method: 'POST',
@@ -1842,7 +1866,7 @@ async function callGroq({
     response = await send(model)
   }
 
-  if (!response.ok && response.status !== 401 && response.status !== 403) {
+  if (!vision && !response.ok && response.status !== 401 && response.status !== 403) {
     model = model === DEFAULT_MODEL ? FALLBACK_MODEL : DEFAULT_MODEL
     response = await send(model)
   }
@@ -1958,7 +1982,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
   void (async () => {
     try {
-      const conversation: { role: string; content: string; tool_calls?: unknown; tool_call_id?: string }[] =
+      const conversation: { role: string; content: unknown; tool_calls?: unknown; tool_call_id?: string }[] =
         buildMessages(messages, memories)
 
       if (!conversation.some((message) => message.role === 'user')) {
@@ -2038,6 +2062,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           onDelta: (text) => {
             task.partial = text
           },
+          vision: conversation.some(message => Array.isArray(message.content) && message.content.some((part: any) => part?.type === 'image_url')),
         })
 
         reply = answer.reply
