@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: nova-phone-only-android-${{ github.ref }}
@@ -104,11 +104,5 @@ jobs:
           name: nova-phone-only-arm64-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
-      - name: Publish downloadable debug APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="nova-phone-only-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk --repo "${GITHUB_REPOSITORY}" --target "${GITHUB_SHA}" --prerelease --title "NOVA Phone-only Debug Build ${GITHUB_RUN_NUMBER}" --notes "ARM64 debug APK built from ${GITHUB_REF_NAME}. Includes the in-app agent. Runtime provider keys must be configured inside NOVA."
