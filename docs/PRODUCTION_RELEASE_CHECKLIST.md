@@ -24,7 +24,7 @@ The `.github/workflows/nova-phone-only-android.yml` workflow runs on pushes to t
 - [ ] APK artifact exists and SHA-256 is recorded.
 - [ ] Artifact is retained and downloadable for the configured retention period.
 
-The current workflow builds the **debug variant** and uploads an artifact named `nova-phone-only-arm64-debug`. It supplies the configured signing key to the debug build, but it does not build the Gradle release variant and does not run `apksigner verify` or `zipalign -c` in CI. Do not label this artifact a production release.
+The current workflow builds the **debug variant** and uploads an artifact named `nova-phone-only-arm64-debug`. It uses Android's generated debug signing key; permanent release-signing credentials are not passed to this workflow. It does not build the Gradle release variant and does not run `apksigner verify` or `zipalign -c` in CI. Do not label this artifact a production release.
 
 ## Production release signing
 
@@ -35,9 +35,9 @@ The local `tools/release-android.sh` script builds the phone-only Gradle release
 - `NOVA_KEY_ALIAS`: release key alias.
 - `NOVA_KEY_PASSWORD`: release key password.
 
-The script runs `npm ci`, the NOVA and security test suites, the web build, Capacitor sync, then `assembleRelease`. It verifies the resulting APK using Android `apksigner` and `zipalign`, and prints the SHA-256 hash.
+The script runs `npm ci` for both the app and server tool dependencies, audits both dependency trees at high severity, runs the NOVA and security test suites, builds the web app, syncs Capacitor, then runs `assembleRelease`. It verifies the resulting APK using Android `apksigner` and `zipalign`, and prints the SHA-256 hash.
 
-It does **not** require a public HTTPS backend URL, deploy a backend, or build a separate server. It also does not currently run the dependency audits that the CI workflow runs; those should be run separately before release.
+It does **not** require a public HTTPS backend URL, deploy a backend, or build a separate server.
 
 Create a permanent signing key once in a controlled environment and keep a secure offline backup. Example:
 
