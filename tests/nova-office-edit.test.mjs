@@ -13,3 +13,8 @@ assert.match(source.slice(officeEdit, textGuard), /wordprocessingml/)
 assert.match(source.slice(officeEdit, textGuard), /spreadsheetml/)
 assert.match(source.slice(officeEdit, textGuard), /presentationml/)
 console.log('NOVA Office binary attachment editing regression tests passed.')
+
+for (const extension of ['docx', 'xlsx', 'pptx']) {
+  assert.ok(source.includes(`/\\\\.${extension}$/i`), `Office filename detection must match .${extension} extensions`)
+  assert.ok(!source.includes(`/\\\\\\\\.${extension}$/i`), `Office filename detection must not require a literal backslash before .${extension}`)
+}
