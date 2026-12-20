@@ -1,30 +1,45 @@
 # NOVA production release and device acceptance
 
-This checklist separates automated repository checks from evidence that requires a real deployment, signing key, or physical Android device. A green CI run alone is not production acceptance.
+This checklist reflects the current phone-only Android architecture. It separates automated CI checks, signed release packaging, and evidence that can only come from a real Android device. A green CI run alone is not production acceptance.
 
-## Automated release gates
+## Current architecture and limitations
 
-- [ ] Root and server dependency audits report zero vulnerabilities at low severity or above.
-- [ ] Python training-data validation tests pass.
-- [ ] Complete NOVA unit suite passes.
-- [ ] Security unit suite passes.
-- [ ] Web application TypeScript/Vite production build passes.
-- [ ] Android arm64-v8a native llama.cpp libraries compile from the pinned upstream revision.
-- [ ] Release APK is signed with the project's permanent release key.
-- [ ] `apksigner verify --verbose --print-certs` succeeds.
-- [ ] `zipalign -c -v 4` succeeds.
-- [ ] Release artifact SHA-256 is recorded and the artifact is retained.
+- The normal Android app routes its supported agent/API requests through the in-app local API. It does not require Termux, a PC, or a separately deployed NOVA HTTP backend for those routes.
+- Cloud model inference still requires network access and a configured provider credential. Phone-only API routing does not mean NOVA is fully offline.
+- Unsupported API routes fail explicitly; they must not silently fall back to an external server.
+- The current agent planning layer provides bounded task plans and progress reporting. It is not proof of autonomous correctness or human-level understanding.
+- A separately hosted identity/evidence service is not part of the current phone-only build. Any future remote service must have its own authentication, transport security, retention, and approval design.
 
-## Release signing configuration
+## Automated CI gates
 
-GitHub Actions workflows were removed from this repository, so a production release is built locally with `tools/release-android.sh`. It needs a real public HTTPS backend URL and these environment secrets:
+The `.github/workflows/nova-phone-only-android.yml` workflow runs on pushes to the configured NOVA development branches and can be started manually.
 
-- `NOVA_KEYSTORE_BASE64`: base64-encoded Java keystore file.
+- [ ] Root JavaScript dependency audit passes at high severity.
+- [ ] Agent/server dependency audit passes at high severity.
+- [ ] Complete NOVA test suite passes.
+- [ ] Security test suite passes.
+- [ ] TypeScript/Vite production web build passes.
+- [ ] Capacitor Android sync passes.
+- [ ] ARM64 Android debug APK assembles successfully.
+- [ ] APK artifact exists and SHA-256 is recorded.
+- [ ] Artifact is retained and downloadable for the configured retention period.
+
+The current workflow builds the **debug variant** and uploads an artifact named `nova-phone-only-arm64-debug`. It supplies the configured signing key to the debug build, but it does not build the Gradle release variant and does not run `apksigner verify` or `zipalign -c` in CI. Do not label this artifact a production release.
+
+## Production release signing
+
+The local `tools/release-android.sh` script builds the phone-only Gradle release variant. It requires these environment variables:
+
+- `NOVA_KEYSTORE_BASE64`: base64-encoded Java keystore.
 - `NOVA_KEYSTORE_PASSWORD`: keystore password.
 - `NOVA_KEY_ALIAS`: release key alias.
 - `NOVA_KEY_PASSWORD`: release key password.
 
-Create the permanent signing key once in a controlled environment and keep at least one secure offline backup. Example (run locally; choose your own strong passwords and keep them in a password manager):
+The script runs `npm ci`, the NOVA and security test suites, the web build, Capacitor sync, then `assembleRelease`. It verifies the resulting APK using Android `apksigner` and `zipalign`, and prints the SHA-256 hash.
+
+It does **not** require a public HTTPS backend URL, deploy a backend, or build a separate server. It also does not currently run the dependency audits that the CI workflow runs; those should be run separately before release.
+
+Create a permanent signing key once in a controlled environment and keep a secure offline backup. Example:
 
 ```bash
 keytool -genkeypair -v -keystore nova-release.jks -alias nova-release \
@@ -32,50 +47,71 @@ keytool -genkeypair -v -keystore nova-release.jks -alias nova-release \
 base64 -w 0 nova-release.jks > nova-release.jks.base64
 ```
 
-On Windows PowerShell, encode the keystore with:
+On Windows PowerShell:
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("nova-release.jks")) | Set-Content -NoNewline nova-release.jks.base64
 ```
 
-Export them in your shell (never commit them) and run the release script:
+Export the four required variables in a secure local shell and run:
 
 ```bash
 export NOVA_KEYSTORE_BASE64="$(cat nova-release.jks.base64)"
 export NOVA_KEYSTORE_PASSWORD='...'
 export NOVA_KEY_ALIAS='nova-release'
 export NOVA_KEY_PASSWORD='...'
-tools/release-android.sh --backend-url https://nova.example.com
+tools/release-android.sh
 ```
 
-The script validates the backend origin, requires `/api/status` to report `online: true`, runs the dependency audits and test suites, builds the pinned arm64-v8a llama.cpp runtime with `tools/build-llama-android.sh`, and then compiles, signs and verifies the release APK.
+Never commit or share the keystore, base64 file, passwords, signing properties, or private keys. Do not paste signing credentials into chat, issues, or build logs. Losing the permanent signing key can prevent future updates from being installed over the existing app.
 
-Keep the original `.jks` and passwords securely backed up. Losing the signing key can prevent future updates from being installed over the existing app. Never commit the keystore, base64 file, passwords, signing properties, or private keys. Do not paste them into chat, issues, build logs, or source files. The release script intentionally fails if signing material is absent.
+## Physical-device acceptance
 
-The backend must be deployed and reachable over HTTPS before release. Configure authentication, TLS, rate limits, monitoring, backups, retention, and server-side approval enforcement independently. The APK build does not deploy or secure the backend.
+Run these checks on the intended Android phone after the automated implementation work is complete. Record Android version, device model, app version, test date, and pass/fail results. Do not include private prompts, messages, tokens, or personal files in reports.
 
-## Physical-device acceptance — Realme GT 6
+### Startup, UI, and recovery
+- [ ] Fresh install launches without a black screen.
+- [ ] App remains usable through repeated foreground/background transitions.
+- [ ] Reload/recovery UI works after a simulated render failure where practical.
+- [ ] Permission gate and permission status UI render correctly on the phone.
+- [ ] Denying a permission does not crash the app; retry and recovery paths are clear.
 
-Run these tests on the intended phone using the signed release APK. Record Android version, app version, model identifier, test date, and observed results. Do not include personal chat content, tokens, or private model prompts in issue reports.
+### Agent and connectivity
+- [ ] A simple chat request completes with a configured provider.
+- [ ] A multi-step request displays its plan and progress without claiming unverified completion.
+- [ ] Provider/network failure is explained clearly and does not leave a task stuck indefinitely.
+- [ ] Cancellation stops the task and prevents later unintended actions.
+- [ ] Sensitive or outbound actions require explicit approval bound to the exact proposed action.
+- [ ] Unsupported routes report unavailable rather than contacting a hidden external backend.
+- [ ] Airplane mode behavior is clear: local UI and supported local functions remain available; cloud inference is reported unavailable.
 
-- [ ] Fresh install and upgrade install both work.
-- [ ] App launches, navigates, and survives background/foreground transitions.
-- [ ] Backend URL configuration persists and invalid URLs are rejected.
-- [ ] Server mode connects to the intended HTTPS NOVA backend; authentication failures are handled safely.
-- [ ] Local model download resumes after interruption and rejects insufficient storage.
-- [ ] Model integrity metadata is displayed accurately; a locally computed SHA-256 fingerprint is not represented as publisher authenticity.
-- [ ] Local inference loads, generates, cancels, unloads, and recovers from malformed or unsupported models.
-- [ ] Airplane mode confirms local inference remains local and there is no silent server fallback.
-- [ ] Local inference does not unexpectedly invoke network tools or external actions.
-- [ ] Long-running inference is tested while monitoring device temperature, battery drain, memory pressure, and responsiveness.
-- [ ] Thermal throttling, low-memory conditions, app process death, and device restart do not corrupt model files or user data.
-- [ ] Permission prompts are contextual; denied permissions do not crash the app.
-- [ ] Human approval is required for consequential actions; cancellation and uncertain outcomes do not trigger automatic retries.
-- [ ] Logs, crash reports, and analytics do not expose prompts, personal memories, credentials, or message contents.
-- [ ] Uninstall/reinstall and app-data deletion behave as documented.
+### Attachments and generated files
+- [ ] Attach and inspect supported text, code, PDF, image, DOCX, XLSX, and PPTX files.
+- [ ] Verify attachment names and content are retained in the correct conversation/task.
+- [ ] Verify unsupported or oversized files are rejected with a useful explanation.
+- [ ] Create and open supported generated PDF, DOCX, XLSX, PPTX, text, and image-PDF files.
+- [ ] Verify Office edits against copies of real sample documents; check that formatting and unrelated content are preserved.
+- [ ] Verify PDF extraction/OCR behavior with scanned and text PDFs; Malayalam OCR is not currently established.
+- [ ] Confirm unsupported PDF page-content editing and media editing are not presented as available.
+
+### Voice, reminders, and battery
+- [ ] Tap-to-talk works and transcript text is inserted into the intended conversation.
+- [ ] Test English, Malayalam script, and mixed-language speech; record recognition errors.
+- [ ] Verify speech output starts, stops, and recovers after interruption.
+- [ ] Confirm no automatic always-on wake-word listening starts in the background.
+- [ ] Create, edit, cancel, and receive reminders.
+- [ ] Verify reminder delivery after app backgrounding, process termination, and device reboot.
+- [ ] Observe battery use during idle, voice use, and longer agent tasks.
+
+### Privacy, security, and resilience
+- [ ] Provider credentials remain protected by Android Keystore-backed storage.
+- [ ] Logs and crash reports do not expose credentials, personal memories, prompts, or attachment contents.
+- [ ] Approval cannot be granted by model output, webpages, attachments, or tool results.
+- [ ] App recovers safely from low memory, network loss, and interrupted tasks.
+- [ ] User data behavior on app-data deletion and uninstall is understood and documented.
 
 ## Release decision
 
-A release is production-ready only after every automated gate and applicable device/deployment acceptance item is evidenced. A debug APK or unsigned release APK is not a production deliverable.
+A production release is ready only when the applicable automated gates, permanent release signing checks, and physical-device acceptance items have evidence. A debug APK is a test artifact, not a production deliverable.
 
-This script currently builds an arm64-v8a APK. It does not establish Play Store policy compliance, independent security certification, model quality, consciousness, or a separately trained NOVA foundation model.
+The current Android release script builds an APK; it does not establish Play Store policy compliance, independent security certification, model quality, consciousness, or a separately trained NOVA foundation model.
