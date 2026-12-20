@@ -1107,6 +1107,30 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     return `Created ${file.name} with ${indices.length} page(s) from ${att.name}.`
   }
 
+  // Office editing uses the original ZIP package, not extracted plain text.
+  // Handle it before the text-only guard so binary DOCX/XLSX/PPTX attachments
+  // can reach editOfficeAttachment instead of being rejected as unreadable.
+  if (kind === 'file-edit' || kind === 'text-replace' || kind === 'replace' || kind === 'edit') {
+    const isDocx = attachment.mime.includes('wordprocessingml') || /\\.docx$/i.test(attachment.name)
+    const isXlsx = attachment.mime.includes('spreadsheetml') || /\\.xlsx$/i.test(attachment.name)
+    const isPptx = attachment.mime.includes('presentationml') || /\\.pptx$/i.test(attachment.name)
+    if (isDocx || isXlsx || isPptx) {
+      const find = String(args.find ?? args.search ?? args.old ?? '')
+      const replace = String(args.replace ?? args.replacement ?? args.new ?? '')
+      if (!find) return 'Editing needs "find" text to replace.'
+      ctx.task.progress.push({ message: `Editing ${attachment.name} on this phone...` })
+      try {
+        const edited = await editOfficeAttachment(attachment, base, find, replace)
+        if (!edited) return 'This Office file could not be edited because its original file data is unavailable.'
+        if (!edited.count) return 'That text was not found in the Office document.'
+        ctx.files.push(edited.file)
+        return `Created ${edited.file.name} with ${edited.count} replacement(s). The original Office package structure and formatting are preserved where supported; text replacements are limited to individual editable text runs.`
+      } catch (error) {
+        return `Could not edit the Office file: ${error instanceof Error ? error.message : 'unknown error'}`
+      }
+    }
+  }
+
   const text = attachment.text ?? ''
   if (!text.trim()) {
     if (/pdf$/i.test(attachment.mime) || /\.pdf$/i.test(attachment.name)) {
