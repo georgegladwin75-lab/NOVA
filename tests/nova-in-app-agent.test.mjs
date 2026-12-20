@@ -75,6 +75,49 @@ function deps(reply) {
   assert.equal(sent.messages.at(-1).content, 'ഒരു വാക്യത്തിൽ പറയൂ')
 }
 
+// Complex requests receive a deterministic in-app execution plan before the model is called.
+{
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'Research three options, compare their costs, and create a final report' }] },
+    deps(async () => {
+      await gate
+      return sseResponse([event('Report completed after verification.'), 'data: [DONE]\\n\\n'])
+    })
+  )
+  await sleep(20)
+  const running = getChatTask(started.json.taskId)
+  assert.ok(running.plan, 'the actual phone agent must create the plan before its first model response')
+  assert.equal(running.plan.goal, 'Research three options, compare their costs, and create a final report')
+  assert.equal(running.plan.steps.length, 3)
+  assert.deepEqual(running.plan.completed, [1])
+  assert.ok(running.progress.some((item) => /Plan created/.test(item.message)))
+  release()
+  const completed = await waitFor(started.json.taskId, 'completed')
+  assert.deepEqual(completed.plan.completed, [1, 2, 3])
+}
+
+// Simple conversational requests do not receive planning overhead.
+{
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'ഹായ്' }] },
+    deps(async () => sseResponse([event('ഹലോ'), 'data: [DONE]\\n\\n']))
+  )
+  const completed = await waitFor(started.json.taskId, 'completed')
+  assert.equal(completed.plan, undefined)
+}
+
+// Complexity detection is deterministic and keeps short single-step requests lightweight.
+{
+  const { shouldCreateExecutionPlan } = await import('../src/core/inAppAgent.ts')
+  assert.equal(shouldCreateExecutionPlan('What time is it?'), false)
+  assert.equal(shouldCreateExecutionPlan('Research options, compare prices, and prepare a report'), true)
+  assert.equal(shouldCreateExecutionPlan('Plan my week step-by-step'), true)
+}
+
 // The poll route returns the running partial text so speech can start early.
 {
   let release
