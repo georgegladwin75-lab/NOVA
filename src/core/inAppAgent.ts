@@ -433,6 +433,29 @@ function textOf(content: unknown): string {
   return ''
 }
 
+export function shouldCreateExecutionPlan(request: string, attachmentCount = 0): boolean {
+  const text = request.trim().toLowerCase()
+  if (!text) return false
+  const explicitPlan = /\\b(plan|step[- ]by[- ]step|roadmap|workflow|end[- ]to[- ]end)\\b/i.test(text)
+  const actionVerbs = (text.match(/\\b(research|search|compare|analyse|analyze|review|create|build|write|draft|edit|convert|organize|organise|test|verify|implement|prepare|summari[sz]e|find|check|audit|fix|debug|deploy)\\b/gi) || []).length
+  const sequencing = /\\b(then|after that|next|first|finally|and also|along with)\\b/i.test(text)
+  const multipleDeliverables = /[,;]\\s*(?:and\\s+)?(?:create|build|write|prepare|compare|review|test|verify|edit|convert|summari[sz]e)\\b/i.test(text)
+  return explicitPlan || actionVerbs >= 3 || (actionVerbs >= 2 && sequencing) || multipleDeliverables || (attachmentCount > 1 && actionVerbs >= 1)
+}
+
+function createExecutionPlan(goal: string): { goal: string; steps: string[]; completed: number[] } {
+  return {
+    goal: goal.slice(0, 240),
+    steps: ['Understand the request and constraints', 'Carry out the required work', 'Verify the results and report honestly'],
+    completed: [],
+  }
+}
+
+function completeExecutionPlanStep(task: ChatTask, step: number): void {
+  if (!task.plan || step < 1 || step > task.plan.steps.length) return
+  if (!task.plan.completed.includes(step)) task.plan.completed.push(step)
+}
+
 function buildMessages(messages: unknown[], memories: string[]) {
   const safe = messages
     .filter((message): message is { role: string; content: unknown } => {
@@ -2151,6 +2174,16 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         return item?.role === 'user'
       })
       const latestRequest = textOf((latestUserText as { content?: unknown } | undefined)?.content).trim()
+      const needsExecutionPlan = shouldCreateExecutionPlan(latestRequest, attachedFiles.length)
+      if (needsExecutionPlan) {
+        task.plan = createExecutionPlan(latestRequest || 'Complete the requested task')
+        task.progress.push({ message: 'Plan created: understand, execute, then verify.' })
+        completeExecutionPlanStep(task, 1)
+        conversation.splice(1, 0, {
+          role: 'system',
+          content: 'NOVA has already created this execution plan: ' + task.plan.steps.map((step, index) => (index + 1) + '. ' + step).join('; ') + '. Do not create a duplicate plan. Carry out the request, then verify the actual tool results before reporting completion.',
+        })
+      }
       // File operations must be routed to the on-device processor before any
       // vision-model request. The composer may send image bytes inside the
       // message content instead of the separate attachment field.
@@ -2261,6 +2294,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
         reply = answer.reply
         model = answer.model
+        if (needsExecutionPlan) completeExecutionPlanStep(task, 2)
 
         if (controller.signal.aborted) {
           task.status = 'cancelled'
@@ -2337,6 +2371,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
       if (!reply) throw new Error('NOVA returned an empty reply.')
 
+      if (needsExecutionPlan) completeExecutionPlanStep(task, 3)
       task.status = 'completed'
       task.partial = ''
       task.progress.push({ message: 'Done.' })
