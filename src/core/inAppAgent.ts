@@ -436,10 +436,10 @@ function textOf(content: unknown): string {
 export function shouldCreateExecutionPlan(request: string, attachmentCount = 0): boolean {
   const text = request.trim().toLowerCase()
   if (!text) return false
-  const explicitPlan = /\\b(plan|step[- ]by[- ]step|roadmap|workflow|end[- ]to[- ]end)\\b/i.test(text)
-  const actionVerbs = (text.match(/\\b(research|search|compare|analyse|analyze|review|create|build|write|draft|edit|convert|organize|organise|test|verify|implement|prepare|summari[sz]e|find|check|audit|fix|debug|deploy)\\b/gi) || []).length
-  const sequencing = /\\b(then|after that|next|first|finally|and also|along with)\\b/i.test(text)
-  const multipleDeliverables = /[,;]\\s*(?:and\\s+)?(?:create|build|write|prepare|compare|review|test|verify|edit|convert|summari[sz]e)\\b/i.test(text)
+  const explicitPlan = /\b(plan|step[- ]by[- ]step|roadmap|workflow|end[- ]to[- ]end)\b/i.test(text)
+  const actionVerbs = (text.match(/\b(research|search|compare|analyse|analyze|review|create|build|write|draft|edit|convert|organize|organise|test|verify|implement|prepare|summari[sz]e|find|check|audit|fix|debug|deploy)\b/gi) || []).length
+  const sequencing = /\b(then|after that|next|first|finally|and also|along with)\b/i.test(text)
+  const multipleDeliverables = /[,;]\s*(?:and\s+)?(?:create|build|write|prepare|compare|review|test|verify|edit|convert|summari[sz]e)\b/i.test(text)
   return explicitPlan || actionVerbs >= 3 || (actionVerbs >= 2 && sequencing) || multipleDeliverables || (attachmentCount > 1 && actionVerbs >= 1)
 }
 
