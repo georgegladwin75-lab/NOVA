@@ -22,6 +22,11 @@ done
 
 log "Installing app dependencies"
 npm ci
+npm ci --prefix server
+
+log "Auditing JavaScript dependencies"
+npm audit --audit-level=high
+npm audit --prefix server --audit-level=high
 
 log "Running NOVA tests"
 npm run test:nova
