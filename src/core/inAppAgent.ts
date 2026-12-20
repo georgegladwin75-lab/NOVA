@@ -2294,7 +2294,6 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
         reply = answer.reply
         model = answer.model
-        if (needsExecutionPlan) completeExecutionPlanStep(task, 2)
 
         if (controller.signal.aborted) {
           task.status = 'cancelled'
@@ -2371,7 +2370,10 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
       if (!reply) throw new Error('NOVA returned an empty reply.')
 
-      if (needsExecutionPlan) completeExecutionPlanStep(task, 3)
+      if (needsExecutionPlan) {
+        completeExecutionPlanStep(task, 2)
+        completeExecutionPlanStep(task, 3)
+      }
       task.status = 'completed'
       task.partial = ''
       task.progress.push({ message: 'Done.' })
