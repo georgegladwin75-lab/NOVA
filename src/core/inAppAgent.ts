@@ -656,7 +656,7 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
   if (!attachment.dataUrl) return null
   const bytes = dataUrlToBytes(attachment.dataUrl)
 
-  if (attachment.mime.includes('wordprocessingml') || /\\.docx$/i.test(attachment.name)) {
+  if (attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name)) {
     // Edit Word text runs in-place inside the original package. Rebuilding from
     // extracted plain text destroys styles, tables, headers, images and layout.
     const JSZip = (await import('jszip')).default
@@ -682,7 +682,7 @@ async function editOfficeAttachment(attachment: Attachment, base: string, find: 
     return { file: await binaryFile(`${base}-edited.docx`, blob), count }
   }
 
-  if (attachment.mime.includes('spreadsheetml') || /\\.xlsx$/i.test(attachment.name)) {
+  if (attachment.mime.includes('spreadsheetml') || /\.xlsx$/i.test(attachment.name)) {
     // Patch worksheet/shared-string XML inside the original ZIP package. This
     // avoids round-tripping the workbook through a parser that may drop styles,
     // formulas, drawings, relationships, charts, or workbook metadata.
@@ -1111,9 +1111,9 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   // Handle it before the text-only guard so binary DOCX/XLSX/PPTX attachments
   // can reach editOfficeAttachment instead of being rejected as unreadable.
   if (kind === 'file-edit' || kind === 'text-replace' || kind === 'replace' || kind === 'edit') {
-    const isDocx = attachment.mime.includes('wordprocessingml') || /\\.docx$/i.test(attachment.name)
-    const isXlsx = attachment.mime.includes('spreadsheetml') || /\\.xlsx$/i.test(attachment.name)
-    const isPptx = attachment.mime.includes('presentationml') || /\\.pptx$/i.test(attachment.name)
+    const isDocx = attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name)
+    const isXlsx = attachment.mime.includes('spreadsheetml') || /\.xlsx$/i.test(attachment.name)
+    const isPptx = attachment.mime.includes('presentationml') || /\.pptx$/i.test(attachment.name)
     if (isDocx || isXlsx || isPptx) {
       const find = String(args.find ?? args.search ?? args.old ?? '')
       const replace = String(args.replace ?? args.replacement ?? args.new ?? '')
