@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
+import { selectSpeechTranscript } from './voiceTranscript'
 
 function listenInBrowser(language: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -18,7 +19,11 @@ function listenInBrowser(language: string): Promise<string> {
     recognition.interimResults = false
 
     recognition.onresult = (event: any) => {
-      const result = event.results?.[0]?.[0]?.transcript
+      const alternatives = event.results?.[0]
+      const result = selectSpeechTranscript(
+        alternatives ? Array.from(alternatives, (item: any) => item.transcript) : [],
+        language,
+      )
       if (result) resolve(result)
       else reject(new Error('No speech was recognised.'))
     }
@@ -51,12 +56,12 @@ export async function listenOnce(language = 'en-IN'): Promise<string> {
 
     const result = await SpeechRecognition.start({
       language,
-      maxResults: 1,
+      maxResults: 5,
       partialResults: false,
       popup: false,
     })
 
-    const spoken = result.matches?.[0]?.trim()
+    const spoken = selectSpeechTranscript(result.matches, language)
 
     if (!spoken) {
       throw new Error('No speech was recognised. Please try again.')
@@ -181,7 +186,7 @@ export async function listenNativeLive(
         partialHandle = await SpeechRecognition.addListener(
           'partialResults',
           (event) => {
-            const text = event.matches?.[0]?.trim()
+            const text = selectSpeechTranscript(event.matches, language)
 
             if (text) {
               latestText = text
@@ -210,7 +215,7 @@ export async function listenNativeLive(
 
         await SpeechRecognition.start({
           language,
-          maxResults: 1,
+          maxResults: 5,
           partialResults: true,
           popup: false,
         })
