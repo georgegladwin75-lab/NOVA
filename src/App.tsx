@@ -159,8 +159,6 @@ export default function App() {
   const [showFullHistory, setShowFullHistory] = useState(false)
   const touchStartY = useRef(0)
   const startListeningRef = useRef<() => void>(() => {})
-  const wakeRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const wakeRetryCount = useRef(0)
 
   const [voiceLanguage, setVoiceLanguage] = useState<'en-IN' | 'ml-IN'>(() =>
     localStorage.getItem('nova-voice-language') === 'ml-IN' ? 'ml-IN' : 'en-IN'
@@ -238,7 +236,6 @@ export default function App() {
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
-  const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
   const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
     microphone: 'prompt',
     camera: 'prompt',
@@ -295,7 +292,6 @@ export default function App() {
   useEffect(() => {
     const handleVisibility = () => {
       const visible = document.visibilityState === 'visible'
-      setAppForeground(visible)
       // Re-lock whenever the WebView leaves the foreground; the existing lock gate
       // will require native biometric/device-credential authentication on return.
       if (!visible && biometricEnabledState) setAppLocked(true)
@@ -1221,7 +1217,6 @@ window.speechSynthesis?.cancel?.()
     window.speechSynthesis?.cancel?.()
     setSpeaking(false)
     await stopWakeWord().catch(() => {})
-    setWakeWordActive(false)
     setListening(true)
     setLiveTranscript('')
     dismissReply()
