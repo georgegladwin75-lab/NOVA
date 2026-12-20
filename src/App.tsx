@@ -32,11 +32,7 @@ import { startReminderScheduler, loadReminders, scheduleReminderWithDelivery, ca
 import { listFollowUps, completeFollowUp, removeFollowUp, getFollowUpOverview, type FollowUp } from './services/followUpService'
 import { captureSharedContext } from './services/sharedContext'
 import {
-  addWakeWordListener,
-  addWakeWordErrorListener,
-  startWakeWord,
   stopWakeWord,
-  isWakeWordSupported,
 } from './services/wakeWordService'
 import { speakText } from './services/speechService'
 import { speakWithFishAudio, stopFishAudio } from './services/fishAudioService'
@@ -159,7 +155,7 @@ export default function App() {
   const [listening, setListening] = useState(false)
   const [liveTranscript, setLiveTranscript] = useState('')
   const [speaking, setSpeaking] = useState(false)
-  const [wakeWordActive, setWakeWordActive] = useState(false)
+  const wakeWordActive = false
   const [showFullHistory, setShowFullHistory] = useState(false)
   const touchStartY = useRef(0)
   const startListeningRef = useRef<() => void>(() => {})
@@ -362,109 +358,8 @@ export default function App() {
     }
   }, [])
 
-  useEffect(() => {
-    let active = true
-    let detectedHandle: { remove: () => Promise<void> } | null = null
-    let errorHandle: { remove: () => Promise<void> } | null = null
-
-    void addWakeWordListener(() => {
-      if (active) {
-        // Barge-in: cut NOVA's speech the moment the wake word fires.
-        streamSpeakerRef.current?.stop()
-        stopFishAudio()
-        window.speechSynthesis?.cancel?.()
-        setSpeaking(false)
-        startListeningRef.current()
-      }
-    }).then(handle => {
-      detectedHandle = handle
-      if (!active) void handle?.remove()
-    }).catch(error => {
-      console.warn('Wake-word listener unavailable:', error)
-    })
-
-    void addWakeWordErrorListener(event => {
-      if (active) {
-        setWakeWordActive(false)
-        console.warn('Wake-word engine:', event.message)
-        if (wakeRetryTimer.current) clearTimeout(wakeRetryTimer.current)
-        wakeRetryTimer.current = setTimeout(() => {
-          wakeRetryTimer.current = null
-          if (active) void startWakeWord().then(started => {
-            if (active) setWakeWordActive(started)
-          }).catch(error => {
-            if (active) console.warn('Wake-word recovery failed:', error)
-          })
-        }, 3000)
-      }
-    }).then(handle => {
-      errorHandle = handle
-      if (!active) void handle?.remove()
-    }).catch(() => {})
-
-    return () => {
-      active = false
-      void detectedHandle?.remove()
-      void errorHandle?.remove()
-      void stopWakeWord()
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-
-    if (!isWakeWordSupported()) {
-      setWakeWordActive(false)
-      return
-    }
-
-    if (!appForeground || busy || listening || speaking) {
-      if (wakeRetryTimer.current) {
-        clearTimeout(wakeRetryTimer.current)
-        wakeRetryTimer.current = null
-      }
-      wakeRetryCount.current = 0
-      void stopWakeWord().then(() => {
-        if (active) setWakeWordActive(false)
-      }).catch(() => setWakeWordActive(false))
-    } else {
-      const attemptStart = () => {
-        void startWakeWord().then(started => {
-          if (!active) return
-          setWakeWordActive(started)
-          if (started) {
-            wakeRetryCount.current = 0
-            return
-          }
-          scheduleRetry()
-        }).catch(error => {
-          if (!active) return
-          setWakeWordActive(false)
-          console.warn('Wake-word startup unavailable:', error)
-          scheduleRetry()
-        })
-      }
-
-      const scheduleRetry = () => {
-        if (!active || wakeRetryTimer.current || wakeRetryCount.current >= 5) return
-        wakeRetryCount.current += 1
-        wakeRetryTimer.current = setTimeout(() => {
-          wakeRetryTimer.current = null
-          attemptStart()
-        }, 3000)
-      }
-
-      attemptStart()
-    }
-
-    return () => {
-      active = false
-      if (wakeRetryTimer.current) {
-        clearTimeout(wakeRetryTimer.current)
-        wakeRetryTimer.current = null
-      }
-    }
-  }, [appForeground, busy, listening, speaking])
+  // Wake-word listening is intentionally disabled: it continuously uses the microphone and CPU.
+  // NOVA remains tap-to-talk; no background microphone service starts automatically.
 
   useEffect(() => {
     localStorage.setItem('nova-voice-language', voiceLanguage)
