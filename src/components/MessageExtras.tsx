@@ -35,8 +35,8 @@ function FileView({ file }: { file: AgentFile }) {
   return (
     <div className="agent-card">
       <h4>{file.name}</h4>
-      {local && isImage(file.name) && <img src={file.url} alt={file.name} />}
-      {local && isAudio(file.name) && <audio controls src={file.url} />}
+      {local && isImage(file.name) && <img src={file.url} alt={file.name} loading="lazy" decoding="async" />}
+      {local && isAudio(file.name) && <audio controls preload="none" src={file.url} />}
       {local ? (
         <button type="button" className="agent-go" onClick={() => void openFile()}>
           Open {mimeForFile(file.name).startsWith('image/') ? 'image' : 'file'}
