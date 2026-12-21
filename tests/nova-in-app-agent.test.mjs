@@ -1692,11 +1692,11 @@ console.log('NOVA in-app agent tests passed.')
         },
       }
       return sseResponse([
-        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
-        'data: [DONE]\\n\\n',
+        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+        'data: [DONE]\n\n',
       ])
     }
-    return sseResponse([event('Please confirm before I set the alarm.'), 'data: [DONE]\\n\\n'])
+    return sseResponse([event('Please confirm before I set the alarm.'), 'data: [DONE]\n\n'])
   }))
   const task = await waitFor(started.json.taskId, 'completed')
   assert.equal(task.result.actions.length, 1)
@@ -1721,11 +1721,11 @@ console.log('NOVA in-app agent tests passed.')
         },
       }
       return sseResponse([
-        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
-        'data: [DONE]\\n\\n',
+        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+        'data: [DONE]\n\n',
       ])
     }
-    return sseResponse([event('Opening Settings.'), 'data: [DONE]\\n\\n'])
+    return sseResponse([event('Opening Settings.'), 'data: [DONE]\n\n'])
   }))
   const task = await waitFor(started.json.taskId, 'completed')
   assert.equal(task.result.actions[0].kind, 'open_app')
