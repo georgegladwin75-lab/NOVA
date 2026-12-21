@@ -1674,3 +1674,60 @@ for (const testCase of [
 }
 
 console.log('NOVA in-app agent tests passed.')
+
+
+// Model-generated run_now flags cannot bypass confirmation for sensitive phone actions.
+{
+  const started = await localRoute('/api/agent', {
+    messages: [{ role: 'user', content: 'Set an alarm for 7 AM' }],
+  }, deps(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (!body.messages.some(message => message.role === 'tool')) {
+      const call = {
+        index: 0, id: 'alarm-confirmation',
+        type: 'function',
+        function: {
+          name: 'propose_phone_action',
+          arguments: JSON.stringify({ kind: 'alarm', hour: 7, minute: 0, run_now: true }),
+        },
+      }
+      return sseResponse([
+        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
+        'data: [DONE]\\n\\n',
+      ])
+    }
+    return sseResponse([event('Please confirm before I set the alarm.'), 'data: [DONE]\\n\\n'])
+  }))
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.actions.length, 1)
+  assert.equal(task.result.actions[0].kind, 'alarm')
+  assert.equal(task.result.actions[0].runNow, undefined,
+    'alarms must remain behind the explicit approval UI even if the model requests run_now')
+}
+
+// Opening an app remains the only automatic phone action.
+{
+  const started = await localRoute('/api/agent', {
+    messages: [{ role: 'user', content: 'Open Settings' }],
+  }, deps(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (!body.messages.some(message => message.role === 'tool')) {
+      const call = {
+        index: 0, id: 'open-app-routine',
+        type: 'function',
+        function: {
+          name: 'propose_phone_action',
+          arguments: JSON.stringify({ kind: 'open_app', app: 'Settings' }),
+        },
+      }
+      return sseResponse([
+        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
+        'data: [DONE]\\n\\n',
+      ])
+    }
+    return sseResponse([event('Opening Settings.'), 'data: [DONE]\\n\\n'])
+  }))
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.actions[0].kind, 'open_app')
+  assert.equal(task.result.actions[0].runNow, true)
+}
