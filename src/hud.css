@@ -385,6 +385,42 @@ html, body { background: var(--rx-bg) !important; }
   .nova-bottom-nav button small { font-size: 8px; }
 }
 
+
+.nova-chat-search {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(140, 205, 255, .2);
+  border-radius: 14px;
+  background: rgba(5, 12, 21, .96);
+  color: #9ec4dc;
+}
+.nova-chat-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--rx-ink);
+  font: 400 12px/1.4 var(--rx-mono);
+}
+.nova-chat-search input::placeholder { color: #70869c; }
+.nova-chat-search button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(140, 205, 255, .1);
+  color: #e8f6ff;
+  font-size: 20px;
+}
+.nova-chat-search:focus-within { border-color: rgba(140, 205, 255, .65); }
+
 /* ---------- the ring ---------- */
 .rx-ring {
   position: absolute;
