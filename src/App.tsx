@@ -157,6 +157,7 @@ export default function App() {
   const [speaking, setSpeaking] = useState(false)
   const wakeWordActive = false
   const [showFullHistory, setShowFullHistory] = useState(false)
+  const [chatSearch, setChatSearch] = useState('')
   const touchStartY = useRef(0)
   const startListeningRef = useRef<() => void>(() => {})
 
@@ -1550,8 +1551,20 @@ window.speechSynthesis?.cancel?.()
       >
         {showFullHistory ? (
           <div className="rx-history" ref={messagesContainerRef}>
+            <div className="nova-chat-search">
+              <span aria-hidden="true">⌕</span>
+              <input
+                type="search"
+                value={chatSearch}
+                onChange={event => setChatSearch(event.target.value)}
+                placeholder="Search this conversation…"
+                aria-label="Search conversation history"
+              />
+              {chatSearch && <button type="button" onClick={() => setChatSearch('')} aria-label="Clear conversation search">×</button>}
+            </div>
             {messages.length === 0 && <div className="rx-empty">NO TRANSMISSIONS YET</div>}
-            {messages.map(message => (
+            {messages.length > 0 && !messages.some(message => message.content.toLowerCase().includes(chatSearch.trim().toLowerCase())) && <div className="rx-empty">NO MATCHING MESSAGES</div>}
+            {messages.filter(message => !chatSearch.trim() || message.content.toLowerCase().includes(chatSearch.trim().toLowerCase())).map(message => (
               <article className={`rx-msg ${message.role}`} key={message.id}>
                 <div className="rx-msg-meta">{message.role === 'user' ? 'YOU' : 'NOVA'}</div>
                 <div className="rx-md">
