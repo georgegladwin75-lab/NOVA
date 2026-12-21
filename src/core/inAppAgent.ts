@@ -1875,7 +1875,10 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       summary: phoneSummary(kind, args),
       params: args,
       approvalToken: `local-${id}`,
-      ...((kind === 'open_app' || args.run_now === true) ? { runNow: true } : {}),
+      // Only opening an app is routine and reversible. Never let model-generated
+      // run_now flags bypass the user's confirmation for alarms, timers, calendar
+      // changes, or calls.
+      ...(kind === 'open_app' ? { runNow: true } : {}),
     }
 
     ctx.actions.push(action)
