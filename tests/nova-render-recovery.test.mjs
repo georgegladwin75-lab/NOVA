@@ -14,4 +14,13 @@ assert.match(boundary, /Reload NOVA/, 'the user gets a visible recovery action')
 assert.match(app, /rx-scrim rx-security-gate/, 'the startup lock uses its dedicated gate layout')
 assert.match(css, /\.rx-app \.security-gate-panel[\s\S]*?height: auto/, 'the startup lock is a centered dialog, not a full-screen panel')
 assert.match(biometric, /setTimeout\([\s\S]*?8000/, 'native lock checks have a finite timeout')
+
+assert.match(app, /className="nova-bottom-nav"/, 'the five-destination navigation is present')
+assert.match(app, /aria-label="Main navigation"/, 'main navigation has an accessible label')
+assert.match(app, /aria-label="Search conversation history"/, 'conversation history can be searched')
+assert.match(app, /NO MATCHING MESSAGES/, 'empty search results are communicated')
+assert.match(app, /if \(showQuickActions\) \{ setShowQuickActions\(false\); return true \}/, 'Android back closes the quick-action menu first')
+assert.match(css, /\.nova-bottom-nav[\s\S]*?grid-template-columns: repeat\(5,/, 'bottom navigation has five destinations')
+assert.match(css, /prefers-reduced-motion: reduce/, 'navigation respects reduced-motion preferences')
+
 console.log('NOVA startup and render recovery checks passed.')
