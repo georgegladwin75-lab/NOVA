@@ -190,6 +190,7 @@ export default function App() {
   const [memoryImportMessage, setMemoryImportMessage] = useState('')
   const memoryImportInputRef = useRef<HTMLInputElement>(null)
   const [showMenu, setShowMenu] = useState(false)
+  const [showQuickActions, setShowQuickActions] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showCamera, setShowCamera] = useState(false)
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
@@ -1293,6 +1294,7 @@ window.speechSynthesis?.cancel?.()
   useEffect(() => {
     const handleBack = () => {
       if (showCamera) { setShowCamera(false); return true }
+      if (showQuickActions) { setShowQuickActions(false); return true }
       if (showAttachments) { setShowAttachments(false); return true }
       if (selectedImage) { setSelectedImage(null); return true }
       if (selectedFiles.length) { setSelectedFiles([]); return true }
@@ -1313,6 +1315,7 @@ window.speechSynthesis?.cancel?.()
     }
   }, [
     showCamera,
+    showQuickActions,
     showAttachments,
     selectedImage,
     selectedFiles,
@@ -2051,6 +2054,35 @@ window.speechSynthesis?.cancel?.()
           {isReadingAttachments ? 'Reading files…' : busy ? '...' : 'Send'}
         </button>
       </form>
+      {!showCamera && !showSettings && !appLocked && (
+        <>
+          {showQuickActions && (
+            <div className="nova-quick-actions" role="group" aria-label="Quick actions">
+              <button type="button" onClick={() => { setShowQuickActions(false); startListeningRef.current() }}>🎙️ <span>Voice</span></button>
+              <button type="button" onClick={() => { setShowQuickActions(false); setShowAttachments(true); fileInputRef.current?.click() }}>📎 <span>Attach file</span></button>
+              <button type="button" onClick={() => { setShowQuickActions(false); setShowCamera(true) }}>📷 <span>Camera</span></button>
+              <button type="button" onClick={() => { setShowQuickActions(false); clearChat() }}>＋ <span>New chat</span></button>
+            </div>
+          )}
+          <nav className="nova-bottom-nav" aria-label="Main navigation">
+            <button type="button" className={!showFullHistory && !showReminders && !showMenu ? 'active' : ''} aria-current={!showFullHistory && !showReminders && !showMenu ? 'page' : undefined} onClick={() => { setShowFullHistory(false); setShowReminders(false); setShowMenu(false); setShowQuickActions(false); setShowActivity(false); setShowMemory(false); setShowPermissions(false) }}>
+              <span aria-hidden="true">⌂</span><small>Home</small>
+            </button>
+            <button type="button" className={showFullHistory ? 'active' : ''} aria-current={showFullHistory ? 'page' : undefined} onClick={() => { setShowFullHistory(true); setShowReminders(false); setShowQuickActions(false); setShowMenu(false) }}>
+              <span aria-hidden="true">▤</span><small>Chats</small>
+            </button>
+            <button type="button" className="nova-nav-primary" aria-expanded={showQuickActions} aria-label="Open quick actions" onClick={() => setShowQuickActions(value => !value)}>
+              <span aria-hidden="true">＋</span><small>Actions</small>
+            </button>
+            <button type="button" className={showReminders ? 'active' : ''} aria-current={showReminders ? 'page' : undefined} onClick={() => { setShowReminders(true); setShowFullHistory(false); setShowQuickActions(false); setShowMenu(false) }}>
+              <span aria-hidden="true">◷</span><small>Tasks</small>
+            </button>
+            <button type="button" className={showMenu ? 'active' : ''} aria-current={showMenu ? 'page' : undefined} onClick={() => { setShowMenu(value => !value); setShowQuickActions(false) }}>
+              <span aria-hidden="true">•••</span><small>More</small>
+            </button>
+          </nav>
+        </>
+      )}
       {(!securityReady || appLocked) && (
         <div className="rx-scrim rx-security-gate" style={{ zIndex: 9999 }}>
           <section className="activity-panel security-gate-panel">
