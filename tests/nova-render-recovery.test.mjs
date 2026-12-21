@@ -7,6 +7,7 @@ const boundary = await read('../src/components/AppErrorBoundary.tsx')
 const app = await read('../src/App.tsx')
 const css = await read('../src/hud.css')
 const biometric = await read('../src/services/biometricService.ts')
+const extras = await read('../src/components/MessageExtras.tsx')
 
 assert.match(main, /<AppErrorBoundary><App \/><\/AppErrorBoundary>/, 'the root app is protected by a render error boundary')
 assert.match(boundary, /componentDidCatch/, 'render errors are logged')
@@ -22,5 +23,7 @@ assert.match(app, /NO MATCHING MESSAGES/, 'empty search results are communicated
 assert.match(app, /if \(showQuickActions\) \{ setShowQuickActions\(false\); return true \}/, 'Android back closes the quick-action menu first')
 assert.match(css, /\.nova-bottom-nav[\s\S]*?grid-template-columns: repeat\(5,/, 'bottom navigation has five destinations')
 assert.match(css, /prefers-reduced-motion: reduce/, 'navigation respects reduced-motion preferences')
+assert.match(extras, /loading="lazy" decoding="async"/, 'file preview images are deferred and decoded asynchronously')
+assert.match(extras, /preload="none"/, 'audio attachments do not preload before playback')
 
 console.log('NOVA startup and render recovery checks passed.')
