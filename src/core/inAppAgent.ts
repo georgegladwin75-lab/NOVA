@@ -148,6 +148,7 @@ const TOOLS = [
   fn('get_task_status', 'Check the status and recent progress of a NOVA task by task id.', { task_id: S }, ['task_id']),
   fn('notification_status', 'Check NOVA reminder delivery status, pending Android notifications and blocked notifications.', {}),
   fn('open_installed_app', 'Open an installed Android app by its visible app name. Use for routine app launching.', { app: S }, ['app']),
+  fn('open_webpage', 'Open an HTTP or HTTPS webpage in the phone browser. This is a visible browser handoff, not hidden website automation.', { url: S }, ['url']),
   fn('list_attached_files', 'List files already attached to this conversation with names, types and sizes. Do not ask the user to reattach them.', {}),
   fn('edit_office_document', 'Edit an attached DOCX, XLSX or PPTX by replacing exact text in supported editable text runs. The original is preserved; a new edited file is created.', { file: S, find: S, replace: S }, ['find', 'replace']),
   fn('edit_pdf', 'Add a text annotation to an attached PDF and create a new copy. Provide text, optional 1-based page, and optional x/y coordinates in PDF points.', { file: S, text: S, page: N, x: N, y: N }, ['text']),
@@ -1458,6 +1459,16 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     return `Saved reminders: ${reminders.length}; active reminders: ${active}; Android pending notifications: ${pending === null ? 'not available on this platform' : pending.length}; blocked notifications: ${blocked.length}.`
   }
 
+
+  if (name === 'open_webpage') {
+    const raw = String(args.url ?? '').trim()
+    let url: URL
+    try { url = new URL(raw) } catch { return 'That webpage address is not valid.' }
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return 'Only normal HTTP or HTTPS webpages can be opened.'
+    const { openExternalUrl } = await import('../services/nativeShell')
+    await openExternalUrl(url.toString())
+    return `Opened ${url.hostname} in the phone browser.`
+  }
 
   if (name === 'list_attached_files') {
     const list = ctx.attachments?.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
