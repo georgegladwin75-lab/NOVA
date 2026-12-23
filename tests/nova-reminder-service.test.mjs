@@ -27,7 +27,7 @@ try {
   })
   await fs.writeFile(path.join(directory, 'reminderService.js'), result.outputText)
 
-  const { scheduleReminder, loadReminders, cancelReminder, armReminder } = await import(pathToFileURL(path.join(directory, 'reminderService.js')))
+  const { scheduleReminder, loadReminders, cancelReminder, armReminder, reconcileNativeReminderStates, getNativeReminderId } = await import(pathToFileURL(path.join(directory, 'reminderService.js')))
 
   // Older app builds stored reminders as numeric ids and a "text" field.
   localStorage.setItem('nova-reminders', JSON.stringify([
@@ -70,6 +70,28 @@ try {
   const past = scheduleReminder('Past', Date.now() - 1000)
   // Past reminder should be marked fired.
   assert.equal(loadReminders()[0].fired, true)
+
+  // A missing Android alarm token is ambiguous, not proof of delivery.
+  const nativeId = 'r-test-native-reminder'
+  const nativeReminder = {
+    id: nativeId,
+    title: 'Native test',
+    when: Date.now() - 10_000,
+    fired: false,
+    delivery: 'native',
+    deliveryStatus: 'scheduled'
+  }
+  const unknown = reconcileNativeReminderStates([nativeReminder], [], [], Date.now())
+  assert.equal(unknown[0].fired, false)
+  assert.equal(unknown[0].deliveryStatus, 'unknown')
+
+  const confirmedBlocked = reconcileNativeReminderStates([nativeReminder], [], [getNativeReminderId(nativeId)], Date.now())
+  assert.equal(confirmedBlocked[0].deliveryStatus, 'blocked')
+  assert.equal(confirmedBlocked[0].fired, false)
+
+  const confirmedPending = reconcileNativeReminderStates([nativeReminder], [getNativeReminderId(nativeId)], [], Date.now())
+  assert.equal(confirmedPending[0].deliveryStatus, 'scheduled')
+  assert.equal(confirmedPending[0].fired, false)
 
   // The in-app agent must only persist reminders after Android accepts delivery.
   const agentSource = await fs.readFile(path.resolve('src/core/inAppAgent.ts'), 'utf8')
