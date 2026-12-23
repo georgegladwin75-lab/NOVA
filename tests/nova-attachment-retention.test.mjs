@@ -23,6 +23,8 @@ const extraction = agent.indexOf("processAttachment('file-read', { file: file.na
 const injectedContext = agent.indexOf('Do not ask the user to attach these files again.', extraction)
 assert.notEqual(deterministicRead, -1, 'explicit file-inspection requests must trigger deterministic attachment reading')
 assert.ok(extraction > deterministicRead, 'attached files must be extracted before the model answers')
+assert.ok(agent.includes('tell me about') && agent.includes('contain|say|show'),
+  'common questions about attached documents must trigger deterministic reading')
 assert.ok(injectedContext > extraction, 'extracted content and attachment identity must be supplied to the model')
 assert.ok(agent.includes("!/" + String.raw`\b(create|write|generate|edit|replace|convert|merge|split|rotate|compress)\b` + "/i.test(latestRequest)"),
   'file-creation and editing requests must not be diverted into read-only extraction')
