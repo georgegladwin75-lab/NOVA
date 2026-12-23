@@ -1074,7 +1074,7 @@ for (const testCase of [
           ])
         }
         const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
-        return sseResponse([event(output.includes('Page 100 readable text') && output.includes('limited to 8,000 characters or 100 pages') && !output.includes('Page 101 readable text') ? 'bounded' : `MISSING: ${output.slice(-300)}`), 'data: [DONE]\n\n'])
+        return sseResponse([event(output.includes('Page 100 readable text') && output.includes('limited to 8000 characters or 100 pages') && !output.includes('Page 101 readable text') ? 'bounded' : `MISSING: ${output.slice(-300)}`), 'data: [DONE]\n\n'])
       },
       keys: { groq: 'gsk-test', fish: '', tavily: '', voice: '' },
       now: () => 1000,
