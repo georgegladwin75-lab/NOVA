@@ -20,6 +20,7 @@ import {
 } from './inAppFiles.ts'
 import { recordLocalDraftHistory } from './localDraftHistory.ts'
 import { recognizeImageDataUrl } from '../services/ocrService.ts'
+import { listNOVACapabilities, getNOVACapabilitySummary } from './capabilityRegistry.ts'
 
 declare global {
   interface Uint8Array {
@@ -145,6 +146,7 @@ const TOOLS = [
   fn('fetch_url', 'Read the text of a web page.', { url: S }, ['url']),
   fn('get_datetime', 'Current local date and time for the user.', {}),
   fn('device_status', 'Inspect NOVA runtime and permitted device capabilities without collecting personal data.', {}),
+  fn('nova_capability_catalog', 'List NOVA capabilities and their truthful implementation status. Filter by category, status (implemented, partial, planned), or query.', { category: S, status: S, query: S }),
   fn('get_task_status', 'Check the status and recent progress of a NOVA task by task id.', { task_id: S }, ['task_id']),
   fn('notification_status', 'Check NOVA reminder delivery status, pending Android notifications and blocked notifications.', {}),
   fn('open_installed_app', 'Open an installed Android app by its visible app name. Use for routine app launching.', { app: S }, ['app']),
@@ -1438,6 +1440,13 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const language = typeof navigator !== 'undefined' ? navigator.language || 'unknown' : 'unknown'
     const native = (() => { try { return Boolean((globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) } catch { return false } })()
     return `NOVA runtime: ${native ? 'Android native app' : 'web preview'}; network: ${online ? 'online' : 'offline'}; platform: ${platform}; language: ${language}. Battery, storage and hardware diagnostics are not exposed by this tool yet.`
+  }
+
+  if (name === 'nova_capability_catalog') {
+    const result = listNOVACapabilities({ category: String(args.category ?? ''), status: String(args.status ?? ''), query: String(args.query ?? '') })
+    const summary = getNOVACapabilitySummary()
+    const lines = result.map((item) => `- ${item.name} [${item.status}] — ${item.detail}`)
+    return `NOVA capabilities: ${summary.implemented} implemented, ${summary.partial} partial, ${summary.planned} planned.\n${lines.join('\n') || 'No capabilities matched.'}`
   }
 
   if (name === 'get_task_status') {
