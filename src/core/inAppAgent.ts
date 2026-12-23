@@ -144,6 +144,11 @@ const TOOLS = [
   ),
   fn('fetch_url', 'Read the text of a web page.', { url: S }, ['url']),
   fn('get_datetime', 'Current local date and time for the user.', {}),
+  fn('device_status', 'Inspect NOVA runtime and permitted device capabilities without collecting personal data.', {}),
+  fn('get_task_status', 'Check the status and recent progress of a NOVA task by task id.', { task_id: S }, ['task_id']),
+  fn('notification_status', 'Check NOVA reminder delivery status, pending Android notifications and blocked notifications.', {}),
+  fn('open_installed_app', 'Open an installed Android app by its visible app name. Use for routine app launching.', { app: S }, ['app']),
+
   fn(
     'schedule_reminder',
     'Schedule an on-device reminder notification.',
@@ -1421,6 +1426,43 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
   }
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   if (name === 'get_datetime') return localNow()
+  if (name === 'device_status') {
+    const platform = typeof navigator !== 'undefined' ? navigator.platform || 'unknown' : 'unknown'
+    const online = typeof navigator !== 'undefined' ? navigator.onLine : false
+    const language = typeof navigator !== 'undefined' ? navigator.language || 'unknown' : 'unknown'
+    const native = (() => { try { return Boolean((globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) } catch { return false } })()
+    return `NOVA runtime: ${native ? 'Android native app' : 'web preview'}; network: ${online ? 'online' : 'offline'}; platform: ${platform}; language: ${language}. Battery, storage and hardware diagnostics are not exposed by this tool yet.`
+  }
+
+  if (name === 'get_task_status') {
+    const id = String(args.task_id ?? '').trim()
+    if (!id) return 'A task id is required.'
+    const task = getChatTask(id)
+    if (!task) return 'That task was not found or has expired.'
+    const progress = task.progress.slice(-8).map((item) => item.message).join(' | ')
+    return `Task ${task.id}: ${task.status}. ${progress || 'No progress details.'}${task.error ? ' Error: ' + task.error : ''}`
+  }
+
+  if (name === 'notification_status') {
+    const [{ loadReminders }, { getPendingReminderIds, getBlockedReminderIds }] = await Promise.all([
+      import('../services/reminderService'),
+      import('../services/schedulerService'),
+    ])
+    const reminders = loadReminders()
+    const [pending, blocked] = await Promise.all([getPendingReminderIds(), getBlockedReminderIds()])
+    const active = reminders.filter((item) => !item.fired).length
+    return `Saved reminders: ${reminders.length}; active reminders: ${active}; Android pending notifications: ${pending === null ? 'not available on this platform' : pending.length}; blocked notifications: ${blocked.length}.`
+  }
+
+  if (name === 'open_installed_app') {
+    const app = String(args.app ?? '').trim()
+    if (!app) return 'Tell me which app to open.'
+    const id = `act-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    ctx.actions.push({ id, kind: 'open_app', summary: phoneSummary('open_app', { app }), params: { app }, approvalToken: `local-${id}`, runNow: true })
+    ctx.task.progress.push({ message: `Opening installed app: ${app}...` })
+    return `Opening ${app} now.`
+  }
+
 
   if (name === 'calculate') {
     const expression = String(args.expression ?? '').trim()
