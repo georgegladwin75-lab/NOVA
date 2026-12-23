@@ -1527,14 +1527,15 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const pageNumber = Number.isSafeInteger(args.page) && Number(args.page) > 0 ? Number(args.page) : 1
     const x = Number.isFinite(Number(args.x)) ? Number(args.x) : 48
     const y = Number.isFinite(Number(args.y)) ? Number(args.y) : 48
-    if (Math.abs(x) > 20000 || Math.abs(y) > 20000) return 'Annotation coordinates are outside the supported range.'
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 20000 || y > 20000) return 'Annotation coordinates must be positive PDF points within the supported range.'
     ctx.task.progress.push({ message: `Adding a text annotation to ${file.name}...` })
     const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
     const document = await PDFDocument.load(dataUrlToBytes(file.dataUrl))
     if (pageNumber > document.getPageCount()) return `That PDF has only ${document.getPageCount()} page(s).`
     const page = document.getPage(pageNumber - 1)
+    if (x >= page.getWidth() || y >= page.getHeight()) return `Annotation coordinates must be inside page ${pageNumber} (${Math.round(page.getWidth())} × ${Math.round(page.getHeight())} points).`
     const font = await document.embedFont(StandardFonts.Helvetica)
-    page.drawText(text.slice(0, 2000), { x, y, size: 11, font, color: rgb(0.08, 0.18, 0.35), maxWidth: Math.max(40, page.getWidth() - x - 24) })
+    page.drawText(text.slice(0, 2000), { x, y, size: 11, font, color: rgb(0.08, 0.18, 0.35), maxWidth: Math.max(1, page.getWidth() - x - 12) })
     const bytes = await document.save()
     const fileOut = await binaryFile(`${fileBase(file.name)}-annotated.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
     ctx.files.push(fileOut)
