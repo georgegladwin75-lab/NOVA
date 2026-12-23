@@ -1942,11 +1942,20 @@ window.speechSynthesis?.cancel?.()
                   setFollowUps(listFollowUps())
                 }}>Mark complete</button>}
                 <button className="clear-chat" onClick={async () => {
+                  setReminderError('')
+                  setReminderNotice('')
                   try {
                     await cancelNativeReminder(getNativeReminderId(item.reminderId))
-                  } catch { /* the follow-up record can still be removed locally */ }
-                  removeFollowUp(item.id)
-                  setFollowUps(listFollowUps())
+                    cancelLocalReminder(item.reminderId)
+                    removeFollowUp(item.id)
+                    setFollowUps(listFollowUps())
+                    setReminders(loadReminders())
+                    setReminderNotice('Follow-up and its reminder were removed.')
+                  } catch (error) {
+                    setReminderError(error instanceof Error
+                      ? `Could not cancel the Android reminder. The follow-up was kept: ${error.message}`
+                      : 'Could not cancel the Android reminder. The follow-up was kept.')
+                  }
                 }}>Remove</button>
               </div>
             )
