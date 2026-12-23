@@ -986,19 +986,10 @@ window.speechSynthesis?.cancel?.()
         }
       }
 
-      // A message the user clearly asked to send goes out now; anything NOVA
-      // merely proposed is still read out and waits for a clear yes.
+      // A model-generated flag is never user consent. Every outbound draft
+      // requires an explicit confirmation through the app's approval flow.
       if (currentRequest === requestId.current && assistantMessage.drafts?.length) {
-        const direct = assistantMessage.drafts.filter(draft => draft.sendNow)
-        const ask = assistantMessage.drafts.filter(draft => !draft.sendNow)
-        for (const draft of direct) {
-          setAgentProgress(`Sending the ${draft.kind} to ${draft.to}...`)
-          const spoken = await resolveDraft(draft, 'send')
-          logActivity('Message sent', `${draft.kind} to ${draft.to}`)
-          refreshActivity()
-          await speakNow(spoken)
-        }
-        if (ask.length) await confirmDraftsByVoice(ask)
+        await confirmDraftsByVoice(assistantMessage.drafts)
       }
 
       // Phone actions the user asked for run at once; the rest wait for a yes.
