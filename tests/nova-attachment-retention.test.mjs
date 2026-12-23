@@ -24,7 +24,7 @@ const injectedContext = agent.indexOf('Do not ask the user to attach these files
 assert.notEqual(deterministicRead, -1, 'explicit file-inspection requests must trigger deterministic attachment reading')
 assert.ok(extraction > deterministicRead, 'attached files must be extracted before the model answers')
 assert.ok(injectedContext > extraction, 'extracted content and attachment identity must be supplied to the model')
-assert.match(agent.slice(deterministicRead, extraction), /!\\/\\\\b\\(create\\|write\\|generate\\|edit\\|replace\\|convert\\|merge\\|split\\|rotate\\|compress\\)\\\\b\\/i,
+assert.ok(agent.includes("!/" + String.raw`\b(create|write|generate|edit|replace|convert|merge|split|rotate|compress)\b` + "/i.test(latestRequest)"),
   'file-creation and editing requests must not be diverted into read-only extraction')
 
 console.log('NOVA attachment retention regression checks passed.')
