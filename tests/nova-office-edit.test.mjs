@@ -135,3 +135,24 @@ assert.match(openDocumentReader, /slice\(0, 50\)/, 'ODS extraction must cap colu
 assert.match(openDocumentReader, /ctx\.signal\.aborted/, 'OpenDocument extraction must honour task cancellation')
 assert.match(openDocumentReader, /slice\(0, 8000\)/, 'OpenDocument extraction must cap returned text')
 console.log('NOVA OpenDocument extraction regression checks passed.')
+
+
+const rtfHelperStart = source.indexOf('function extractRtfPlainText')
+const rtfHelperEnd = source.indexOf('async function editOfficeAttachment', rtfHelperStart)
+assert.ok(rtfHelperStart > -1 && rtfHelperEnd > rtfHelperStart,
+  'RTF attachments must use a dedicated text extractor')
+const rtfHelper = source.slice(rtfHelperStart, rtfHelperEnd)
+assert.match(rtfHelper, /hiddenDestinations/, 'RTF metadata and embedded-object groups must be excluded from extracted text')
+assert.match(rtfHelper, /windows-1252/, 'RTF ANSI hex escapes must be decoded')
+assert.match(rtfHelper, /fallbackCharacters/, 'RTF Unicode fallback bytes must not be duplicated')
+assert.match(rtfHelper, /word === 'par'/, 'RTF paragraph breaks must be preserved')
+assert.match(rtfHelper, /word === 'tab'/, 'RTF tab characters must be preserved')
+const rtfReaderStart = source.indexOf("attachment.mime.toLowerCase().includes('rtf')")
+const rtfReaderEnd = source.indexOf("attachment.mime.includes('opendocument')", rtfReaderStart)
+assert.ok(rtfReaderStart > -1 && rtfReaderEnd > rtfReaderStart,
+  'RTF attachments must be detected before the OpenDocument reader')
+const rtfReader = source.slice(rtfReaderStart, rtfReaderEnd)
+assert.match(rtfReader, /RTF document header/, 'invalid RTF files must fail with a clear message')
+assert.match(rtfReader, /slice\(0, 8000\)/, 'RTF extraction must be bounded')
+assert.match(rtfReader, /ctx\.signal\.aborted/, 'RTF extraction must honour task cancellation')
+console.log('NOVA RTF extraction regression checks passed.')
