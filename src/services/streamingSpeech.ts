@@ -21,8 +21,9 @@ export function createStreamingSpeaker(options: {
   clean: (text: string) => string
   isMuted: () => boolean
   language?: string
+  onSpeechStart?: () => void
 }): StreamingSpeaker {
-  const { clean, isMuted, language } = options
+  const { clean, isMuted, language, onSpeechStart } = options
 
   let lastFull = ''
   let consumed = 0
@@ -30,6 +31,12 @@ export function createStreamingSpeaker(options: {
   const queue: string[] = []
   const spokenChunks: string[] = []
   let spokenAnything = false
+  let audioStarted = false
+  const notifySpeechStart = () => {
+    if (audioStarted) return
+    audioStarted = true
+    onSpeechStart?.()
+  }
   let stopped = false
   let pumping = false
   let fishAvailable = true
@@ -108,7 +115,7 @@ export function createStreamingSpeaker(options: {
 
         if (fishAvailable) {
           try {
-            await playFishAudio(await (ready ?? fetchFishAudio(chunk, undefined, language)))
+            await playFishAudio(await (ready ?? fetchFishAudio(chunk, undefined, language)), undefined, notifySpeechStart)
             continue
           } catch (error) {
             if (stopped) return
@@ -118,7 +125,7 @@ export function createStreamingSpeaker(options: {
           }
         }
 
-        try { await speakText(chunk) } catch { /* device voice unavailable */ }
+        try { await speakText(chunk, notifySpeechStart) } catch { /* device voice unavailable */ }
       }
     } finally {
       pumping = false
@@ -198,7 +205,7 @@ export function createStreamingSpeaker(options: {
     },
 
     hasSpoken() {
-      return spokenAnything
+      return audioStarted
     },
   }
 }
