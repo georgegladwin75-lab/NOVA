@@ -81,7 +81,10 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+        String action = intent == null ? null : intent.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action)
+            || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+            || "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(action)) {
             SharedPreferences prefs = context.getSharedPreferences("nova_alarms", Context.MODE_PRIVATE);
             for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
                 if (!entry.getKey().startsWith("alarm_") || !(entry.getValue() instanceof String)) continue;
