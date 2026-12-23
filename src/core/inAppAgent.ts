@@ -1216,7 +1216,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         return extracted.slice(0, 8000) + (truncated ? '\n\n[RTF text preview limited to 8,000 characters. The original file is unchanged.]' : '')
       } catch (error) {
         if (ctx.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error
-        return \`Could not read the RTF document: \${error instanceof Error ? error.message : 'unknown error'}\`
+        return `Could not read the RTF document: ${error instanceof Error ? error.message : 'unknown error'}`
       }
     }
 
