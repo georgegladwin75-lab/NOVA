@@ -67,3 +67,15 @@ const jsonConversion = source.slice(jsonConversionStart, jsonConversionEnd);
 assert.match(jsonConversion, /rows\.slice\(0, 5000\)/, 'JSON conversion must cap row count');
 assert.match(jsonConversion, /\.slice\(0, 100\)/, 'JSON conversion must cap column count');
 console.log('NOVA bounded CSV/TSV conversion regression checks passed.');
+
+const docxStart = source.indexOf("if (attachment.dataUrl && (attachment.mime.includes('wordprocessingml')");
+const xlsxStart = source.indexOf("if (attachment.dataUrl && (attachment.mime.includes('spreadsheetml')", docxStart);
+assert.ok(docxStart > -1 && xlsxStart > docxStart, 'DOCX extraction path must be present');
+const docxReader = source.slice(docxStart, xlsxStart);
+assert.match(docxReader, /mammoth\.extractRawText/, 'DOCX reader must use the document text extractor');
+assert.match(docxReader, /ctx\.signal\.aborted/, 'DOCX extraction must honour cancellation');
+assert.match(docxReader, /fullText\.slice\(0, 8000\)/, 'DOCX extraction must cap returned text');
+assert.match(docxReader, /result\.messages/, 'DOCX parser warnings must be surfaced');
+assert.match(docxReader, /image-only content/, 'DOCX empty-text response must explain image-only content');
+assert.match(docxReader, /original document is unchanged/, 'DOCX preview truncation must clarify that the source is unchanged');
+console.log('NOVA bounded DOCX extraction regression checks passed.');
