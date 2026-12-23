@@ -79,3 +79,18 @@ assert.match(docxReader, /result\.messages/, 'DOCX parser warnings must be surfa
 assert.match(docxReader, /image-only content/, 'DOCX empty-text response must explain image-only content');
 assert.match(docxReader, /original document is unchanged/, 'DOCX preview truncation must clarify that the source is unchanged');
 console.log('NOVA bounded DOCX extraction regression checks passed.');
+
+const pdfStart = source.indexOf("if (attachment.dataUrl && attachment.mime === 'application/pdf')");
+const imageStart = source.indexOf("if (attachment.dataUrl && attachment.mime.startsWith('image/'))", pdfStart);
+assert.ok(pdfStart > -1 && imageStart > pdfStart, 'PDF extraction path must be present');
+const pdfReader = source.slice(pdfStart, imageStart);
+assert.match(pdfReader, /pageLimit = 100/, 'PDF extraction must cap page count');
+assert.match(pdfReader, /outputLimit = 8000/, 'PDF extraction must cap output size');
+assert.match(pdfReader, /ctx\.signal\.aborted/, 'PDF extraction and OCR must honour cancellation');
+assert.match(pdfReader, /lines\.set\(lineKey, line\)/, 'PDF extraction must group text by visual line');
+assert.match(pdfReader, /item\.x - previousX > 28/, 'PDF extraction must preserve approximate table column spacing');
+assert.match(pdfReader, /OCR was limited to the first 20 scanned pages/, 'PDF OCR must disclose its page limit');
+assert.match(pdfReader, /page\.render\(/, 'Scanned PDF pages must be rendered before OCR');
+assert.match(pdfReader, /doc\?\.destroy\?\./, 'PDF parser resources must be cleaned up');
+assert.match(pdfReader, /complex PDF tables may not preserve exact cell boundaries/, 'PDF table extraction must disclose layout limitations');
+console.log('NOVA bounded PDF extraction regression checks passed.');
