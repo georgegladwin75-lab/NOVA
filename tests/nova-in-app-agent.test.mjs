@@ -7,7 +7,7 @@ import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionAppro
 {
   const { readFile } = await import('node:fs/promises')
   const source = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
-  for (const tool of ['device_status', 'get_task_status', 'notification_status', 'open_installed_app', 'list_attached_files', 'edit_office_document', 'edit_pdf', 'open_webpage']) {
+  for (const tool of ['device_status', 'get_task_status', 'notification_status', 'open_installed_app', 'list_attached_files', 'edit_office_document', 'edit_pdf', 'open_webpage', 'rotate_pdf_pages']) {
     assert.match(source, new RegExp(`fn\\(['"]${tool}['"]`), `${tool} is registered in the agent tool schema`)
     assert.match(source, new RegExp(`name === ['"]${tool}['"]`), `${tool} has a local implementation`)
   }
