@@ -20,3 +20,14 @@ for (const extension of ['docx', 'xlsx', 'pptx']) {
   assert.ok(source.includes(expected), `Office filename detection must match .${extension} extensions`)
   assert.ok(!source.includes(invalid), `Office filename detection must not require a literal backslash before .${extension}`)
 }
+
+const pptxReadStart = source.indexOf("const slideFiles = Object.keys(zip.files)");
+const pptxReadEnd = source.indexOf("return extracted + (truncated", pptxReadStart);
+assert.ok(pptxReadStart > -1 && pptxReadEnd > pptxReadStart, 'PPTX extraction must have a bounded extraction path');
+const pptxReader = source.slice(pptxReadStart, pptxReadEnd);
+assert.match(pptxReader, /aNumber - bNumber/, 'PPTX slides must be ordered numerically');
+assert.match(pptxReader, /xmlDecodeText\(match\[1\]\)/, 'PPTX text entities must be decoded');
+assert.match(pptxReader, /slice\(0, 100\)/, 'PPTX extraction must cap the number of slides');
+assert.match(pptxReader, /charCount >= 8000/, 'PPTX extraction must cap extracted text');
+assert.match(pptxReader, /ctx\.signal\.aborted/, 'PPTX extraction must honour task cancellation');
+console.log('NOVA bounded PPTX extraction regression checks passed.');
