@@ -1139,6 +1139,43 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       }
     }
 
+    if (attachment.dataUrl && (attachment.mime.includes('opendocument') || /\.(odt|ods|odp)$/i.test(attachment.name))) {
+      try {
+        const JSZip = (await import('jszip')).default
+        const zip = await JSZip.loadAsync(dataUrlToBytes(attachment.dataUrl))
+        const contentFile = zip.file('content.xml')
+        if (!contentFile) return 'This OpenDocument file has no content.xml document part.'
+        if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+        const xml = await contentFile.async('text')
+        const parser = new DOMParser()
+        const documentXml = parser.parseFromString(xml, 'application/xml')
+        if (documentXml.querySelector('parsererror')) return 'NOVA could not parse this OpenDocument XML safely.'
+        const paragraphs = Array.from(documentXml.getElementsByTagNameNS('*', 'p'))
+        const headings = Array.from(documentXml.getElementsByTagNameNS('*', 'h'))
+        const blocks = [...headings, ...paragraphs]
+        const isSpreadsheet = attachment.mime.includes('spreadsheet') || /\.ods$/i.test(attachment.name)
+        let extracted: string
+        if (isSpreadsheet) {
+          const rows = Array.from(documentXml.getElementsByTagNameNS('*', 'table-row')).slice(0, 200)
+          extracted = rows.map((row) => {
+            const cells = Array.from(row.children).filter((cell) =>
+              cell.localName === 'table-cell' || cell.localName === 'covered-table-cell'
+            ).slice(0, 50)
+            return cells.map((cell) => (cell.textContent || '').replace(/\s+/g, ' ').trim()).join('\t')
+          }).filter((row) => row.replace(/\t/g, '').trim()).join('\n')
+        } else {
+          extracted = blocks.map((node) => (node.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')
+        }
+        extracted = extracted.trim()
+        if (!extracted) return 'The OpenDocument file has no readable text in its first content section.'
+        const truncated = extracted.length > 8000 || (isSpreadsheet && documentXml.getElementsByTagNameNS('*', 'table-row').length > 200)
+        return extracted.slice(0, 8000) + (truncated ? '\n\n[OpenDocument text preview limited to 8,000 characters and 200 spreadsheet rows.]' : '')
+      } catch (error) {
+        if (ctx.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error
+        return \`Could not read the OpenDocument file: \${error instanceof Error ? error.message : 'unknown error'}\`
+      }
+    }
+
     const legacyOffice = /\.(doc|xls|ppt)$/i.test(attachment.name)
     if (legacyOffice) {
       const format = attachment.name.toLowerCase().endsWith('.doc') ? 'DOC' : attachment.name.toLowerCase().endsWith('.xls') ? 'XLS' : 'PPT'
