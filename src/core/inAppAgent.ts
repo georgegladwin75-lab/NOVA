@@ -1138,7 +1138,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       }
     }
 
-    if (attachment.dataUrl) return `${attachment.name} is a binary file (${attachment.mime}, ${attachment.size ?? 0} bytes). NOVA cannot read its contents on the phone yet.`
+    if (attachment.dataUrl) return `${attachment.name} is a binary file (${attachment.mime}, ${attachment.size ?? 0} bytes). NOVA can currently read text files (TXT, MD, CSV, TSV, JSON and common code formats), PDFs including scanned-page OCR, DOCX, XLSX, PPTX and images. This binary format is not supported for content reading yet.`
     return 'That file has no readable content on this phone.'
   }
 
