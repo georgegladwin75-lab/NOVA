@@ -727,6 +727,71 @@ function xmlDecodeText(value: string): string {
   return value.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
 }
 
+
+function extractRtfPlainText(rtf: string): string {
+  const hiddenDestinations = /^(?:fonttbl|colortbl|stylesheet|info|pict|object|header\d*|footer\d*|filetbl|listtable|listoverridetable|generator|xmlnstbl|datastore|themedata|colorschememapping)$/i
+  const stack: boolean[] = []
+  let hidden = false
+  let fallbackCharacters = 0
+  let output = ''
+
+  for (let i = 0; i < rtf.length;) {
+    const char = rtf[i]
+    if (char === '{') {
+      const nextGroup = rtf.slice(i + 1).match(/^\\(?:\*\\)?([a-zA-Z]+)/)
+      stack.push(hidden)
+      if (nextGroup && hiddenDestinations.test(nextGroup[1])) hidden = true
+      i += 1
+      continue
+    }
+    if (char === '}') {
+      hidden = stack.length ? stack.pop()! : false
+      i += 1
+      continue
+    }
+    if (char !== '\\') {
+      if (!hidden && fallbackCharacters > 0) fallbackCharacters -= 1
+      else if (!hidden) output += char
+      i += 1
+      continue
+    }
+
+    i += 1
+    if (i >= rtf.length) break
+    const symbol = rtf[i]
+    if (symbol === "'" && /^[0-9a-f]{2}$/i.test(rtf.slice(i + 1, i + 3))) {
+      const byte = Number.parseInt(rtf.slice(i + 1, i + 3), 16)
+      if (!hidden && fallbackCharacters > 0) fallbackCharacters -= 1
+      else if (!hidden) output += new TextDecoder('windows-1252').decode(new Uint8Array([byte]))
+      i += 3
+      continue
+    }
+    if (!/[a-zA-Z]/.test(symbol)) {
+      if (!hidden && fallbackCharacters > 0) fallbackCharacters -= 1
+      else if (!hidden && (symbol === '\\' || symbol === '{' || symbol === '}')) output += symbol
+      else if (!hidden && symbol === '~') output += ' '
+      else if (!hidden && symbol === '_') output += '-'
+      i += 1
+      continue
+    }
+
+    const match = rtf.slice(i).match(/^([a-zA-Z]+)(-?\d+)? ?/)
+    if (!match) { i += 1; continue }
+    const word = match[1].toLowerCase()
+    const parameter = match[2] === undefined ? null : Number(match[2])
+    i += match[0].length
+    if (hidden) continue
+    if (word === 'u' && parameter !== null) {
+      const code = parameter < 0 ? parameter + 65536 : parameter
+      output += String.fromCharCode(code)
+      fallbackCharacters = 1
+    } else if (word === 'par' || word === 'line') output += '\n'
+    else if (word === 'tab') output += '\t'
+  }
+
+  return output.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
 async function editOfficeAttachment(attachment: Attachment, base: string, find: string, replacement: string): Promise<{ file: LocalFile; count: number } | null> {
   if (!attachment.dataUrl) return null
   const bytes = dataUrlToBytes(attachment.dataUrl)
@@ -1136,6 +1201,22 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         return extracted + (truncated ? '\n\n[Presentation extraction was limited to 8,000 characters or 100 slides.]' : '')
       } catch (error) {
         return `Could not read the presentation: ${error instanceof Error ? error.message : 'unknown error'}`
+      }
+    }
+
+    if (attachment.dataUrl && (attachment.mime.toLowerCase().includes('rtf') || /\.rtf$/i.test(attachment.name))) {
+      try {
+        if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+        const bytes = dataUrlToBytes(attachment.dataUrl)
+        const decoded = new TextDecoder('windows-1252').decode(bytes)
+        if (!/^\s*\{\\rtf\d*/i.test(decoded)) return 'This file has an RTF extension but does not contain a valid RTF document header.'
+        const extracted = extractRtfPlainText(decoded)
+        if (!extracted) return 'The RTF document has no readable text.'
+        const truncated = extracted.length > 8000
+        return extracted.slice(0, 8000) + (truncated ? '\n\n[RTF text preview limited to 8,000 characters. The original file is unchanged.]' : '')
+      } catch (error) {
+        if (ctx.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error
+        return \`Could not read the RTF document: \${error instanceof Error ? error.message : 'unknown error'}\`
       }
     }
 
