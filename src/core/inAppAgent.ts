@@ -2480,6 +2480,26 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         return item?.role === 'user'
       })
       const latestRequest = textOf((latestUserText as { content?: unknown } | undefined)?.content).trim()
+      // Read attached files deterministically for explicit inspection requests.
+      // This prevents the language model from asking for a file that is already
+      // present in the request, and gives it bounded extracted text as context.
+      const asksToInspectAttachment = attachedFiles.length > 0 &&
+        /\\b(read|summari[sz]e|analyse|analyze|review|inspect|extract|describe|what(?:'s| is) (?:in|inside)|explain)\\b/i.test(latestRequest) &&
+        !/\\b(create|write|generate|edit|replace|convert|merge|split|rotate|compress)\\b/i.test(latestRequest)
+      if (asksToInspectAttachment) {
+        task.progress.push({ message: 'Reading the attached file(s) on this phone...' })
+        const extractedFiles: string[] = []
+        for (const file of attachedFiles) {
+          if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+          const extracted = await processAttachment('file-read', { file: file.name }, ctx)
+          extractedFiles.push('FILE: ' + file.name + '\\n' + extracted)
+        }
+        conversation.splice(1, 0, {
+          role: 'system',
+          content: 'The user already attached the following file(s). NOVA has attempted to read them on-device. Use the extracted content below to answer the request. Do not ask the user to attach these files again. If an extraction warning or unsupported-format message appears, explain that limitation honestly.\\n\\n' + extractedFiles.join('\\n\\n---\\n\\n'),
+        })
+      }
+
       const needsExecutionPlan = shouldCreateExecutionPlan(latestRequest, attachedFiles.length)
       if (needsExecutionPlan) {
         task.plan = createExecutionPlan(latestRequest || 'Complete the requested task')
