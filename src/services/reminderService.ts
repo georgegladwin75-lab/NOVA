@@ -8,7 +8,7 @@ export type Reminder = {
   when: number
   fired: boolean
   delivery?: 'native' | 'web'
-  deliveryStatus?: 'scheduled' | 'delivered' | 'blocked'
+  deliveryStatus?: 'scheduled' | 'delivered' | 'blocked' | 'unknown'
 }
 
 const KEY = 'nova-reminders'
@@ -25,7 +25,7 @@ export function loadReminders(): Reminder[] {
         when: r.when,
         fired: r.fired === true,
         delivery: r.delivery === 'native' ? 'native' : 'web',
-        deliveryStatus: r.deliveryStatus === 'blocked' || r.deliveryStatus === 'delivered' || r.deliveryStatus === 'scheduled' ? r.deliveryStatus : undefined,
+        deliveryStatus: r.deliveryStatus === 'blocked' || r.deliveryStatus === 'delivered' || r.deliveryStatus === 'scheduled' || r.deliveryStatus === 'unknown' ? r.deliveryStatus : undefined,
       }))
     // Migrate the older chat-panel format (numeric id + text) to the shared format.
     if (JSON.stringify(raw) !== JSON.stringify(normalized)) {
@@ -154,7 +154,9 @@ export function reconcileNativeReminderStates(
       return { ...reminder, deliveryStatus: 'scheduled' }
     }
     if (reminder.when <= now) {
-      return { ...reminder, fired: true, deliveryStatus: 'delivered' }
+      // Android no longer has a pending alarm, but absence alone is not proof
+      // that a notification was displayed (the OS may have removed its token).
+      return { ...reminder, deliveryStatus: 'unknown' }
     }
     return reminder
   })
@@ -165,8 +167,9 @@ export async function startReminderScheduler(): Promise<void> {
   for (const reminder of reminders) armReminder(reminder)
 
   // Reconcile Android's durable alarm records with NOVA's local reminder list.
-  // A missing native record for an overdue one-time reminder means Android
-  // accepted its notification; a still-present record is not assumed delivered.
+  // A missing native record for an overdue one-time reminder is ambiguous:
+  // Android may have accepted it, or the OS may have removed its alarm token.
+  // Keep the reminder unconfirmed rather than falsely reporting delivery.
   try {
     const { scheduleReminder, getPendingReminderIds, getBlockedReminderIds } = await import('./schedulerService')
     const pendingIds = await getPendingReminderIds().catch(() => null)
