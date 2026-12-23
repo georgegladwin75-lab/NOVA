@@ -2484,7 +2484,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
       // This prevents the language model from asking for a file that is already
       // present in the request, and gives it bounded extracted text as context.
       const asksToInspectAttachment = attachedFiles.length > 0 &&
-        /\b(read|summari[sz]e|analyse|analyze|review|inspect|extract|describe|what(?:'s| is) (?:in|inside)|explain)\b/i.test(latestRequest) &&
+        /\b(read|summari[sz]e|analyse|analyze|review|inspect|extract|describe|explain|tell me about)\b|\bwhat(?:'s| is| does)\b.*\b(?:in|inside|this|that|it|file|document|attachment|pdf|spreadsheet|presentation|image|contain|say|show)\b/i.test(latestRequest) &&
         !/\b(create|write|generate|edit|replace|convert|merge|split|rotate|compress)\b/i.test(latestRequest)
       if (asksToInspectAttachment) {
         task.progress.push({ message: 'Reading the attached file(s) on this phone...' })
