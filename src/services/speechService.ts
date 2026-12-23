@@ -19,6 +19,18 @@ function getBestVoice(language: string) {
 
 export function speakText(text: string, onStarted?: () => void): Promise<void> {
   return new Promise(resolve => {
+    let settled = false
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const finish = (cancelPlayback = false) => {
+      if (settled) return
+      settled = true
+      if (timeout) clearTimeout(timeout)
+      if (cancelPlayback) {
+        try { window.speechSynthesis?.cancel?.() } catch { /* speech already stopped */ }
+      }
+      resolve()
+    }
+
     try {
       if (
         typeof window === 'undefined' ||
@@ -26,14 +38,14 @@ export function speakText(text: string, onStarted?: () => void): Promise<void> {
         typeof window.SpeechSynthesisUtterance !== 'function'
       ) {
         console.warn('Browser speech synthesis is unavailable.')
-        resolve()
+        finish()
         return
       }
 
       const synthesis = window.speechSynthesis
       synthesis.cancel()
 
-      const language = /[\u0D00-\u0D7F]/.test(text) ? 'ml-IN' : 'en-IN'
+      const language = /[\\u0D00-\\u0D7F]/.test(text) ? 'ml-IN' : 'en-IN'
       const speech = new SpeechSynthesisUtterance(text)
       const voice = getBestVoice(language)
 
@@ -43,14 +55,20 @@ export function speakText(text: string, onStarted?: () => void): Promise<void> {
       speech.rate = 0.92
       speech.pitch = 1.08
 
-      speech.onstart = () => onStarted?.()
-      speech.onend = () => resolve()
-      speech.onerror = () => resolve()
+      speech.onstart = () => {
+        if (!settled) onStarted?.()
+      }
+      speech.onend = () => finish()
+      speech.onerror = () => finish()
 
+      // Some Android WebViews never deliver onend/onerror after audio focus or
+      // route changes. Bound the wait so the agent can always finish its task.
+      const timeoutMs = Math.min(120000, Math.max(15000, 12000 + text.length * 100))
+      timeout = setTimeout(() => finish(true), timeoutMs)
       synthesis.speak(speech)
     } catch (error) {
       console.warn('Speech output failed:', error)
-      resolve()
+      finish()
     }
   })
 }
