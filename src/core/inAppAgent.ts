@@ -152,6 +152,7 @@ const TOOLS = [
   fn('list_attached_files', 'List files already attached to this conversation with names, types and sizes. Do not ask the user to reattach them.', {}),
   fn('edit_office_document', 'Edit an attached DOCX, XLSX or PPTX by replacing exact text in supported editable text runs. The original is preserved; a new edited file is created.', { file: S, find: S, replace: S }, ['find', 'replace']),
   fn('edit_pdf', 'Add a text annotation to an attached PDF and create a new copy. Provide text, optional 1-based page, and optional x/y coordinates in PDF points.', { file: S, text: S, page: N, x: N, y: N }, ['text']),
+  fn('rotate_pdf_pages', 'Rotate pages in an attached PDF by 90, 180 or 270 degrees. Provide optional comma-separated 1-based page numbers; omit pages to rotate all pages. Creates a new copy.', { file: S, degrees: N, pages: S }, ['degrees']),
 
 
   fn(
@@ -1483,6 +1484,36 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     if (!file) return requested ? `No attached file named ${requested}.` : 'Attach a DOCX, XLSX or PPTX file first.'
     if (!/\.docx$/i.test(file.name) && !/\.xlsx$/i.test(file.name) && !/\.pptx$/i.test(file.name)) return 'This tool edits DOCX, XLSX and PPTX attachments only.'
     return processAttachment('file-edit', { file: file.name, find: args.find, replace: args.replace }, ctx)
+  }
+
+  if (name === 'rotate_pdf_pages') {
+    const list = ctx.attachments?.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
+    const requested = String(args.file ?? '')
+    const attachment = requested ? list.find((item) => item.name === requested) : list.find((item) => /\.pdf$/i.test(item.name))
+    if (!attachment || !/\.pdf$/i.test(attachment.name)) return 'Attach a PDF file first, or specify its exact attached filename.'
+    if (!attachment.dataUrl) return 'The PDF bytes are not available in this attachment.'
+    const degrees = Number(args.degrees)
+    if (![90, 180, 270].includes(degrees)) return 'Rotation must be 90, 180 or 270 degrees.'
+    const { PDFDocument, degrees: pdfDegrees } = await import('pdf-lib')
+    const document = await PDFDocument.load(dataUrlToBytes(attachment.dataUrl))
+    const total = document.getPageCount()
+    const rawPages = String(args.pages ?? '').trim()
+    let indices = document.getPageIndices()
+    if (rawPages) {
+      const parsed = rawPages.split(',').map((value) => Number(value.trim()))
+      if (!parsed.length || parsed.some((value) => !Number.isSafeInteger(value) || value < 1 || value > total)) return `Page selection must use page numbers between 1 and ${total}, separated by commas.`
+      indices = [...new Set(parsed.map((value) => value - 1))]
+    }
+    for (const index of indices) {
+      if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      const page = document.getPage(index)
+      const current = page.getRotation().angle
+      page.setRotation(pdfDegrees((current + degrees) % 360))
+    }
+    const bytes = await document.save()
+    const output = await binaryFile(`${fileBase(attachment.name)}-rotated.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
+    ctx.files.push(output)
+    return `Created ${output.name}; rotated ${indices.length} page(s) by ${degrees} degrees. The original PDF is unchanged.`
   }
 
   if (name === 'edit_pdf') {
