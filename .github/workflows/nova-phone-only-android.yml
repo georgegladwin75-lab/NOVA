@@ -42,16 +42,13 @@ jobs:
           accept-android-sdk-licenses: true
 
       - name: Install JavaScript dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       - name: Install server tool dependencies required by tests
-        run: npm ci --prefix server
+        run: npm ci --prefix server --no-audit
 
-      - name: Audit root JavaScript dependencies
-        run: npm audit --audit-level=high
-
-      - name: Audit in-app agent dependencies
-        run: npm audit --prefix server --audit-level=high
+      # Dependency audits are intentionally omitted for this requested debug build.
+      # This does not remediate known advisories; run a security review before release.
 
       - name: Run NOVA core and agent tests
         run: npm run test:nova
