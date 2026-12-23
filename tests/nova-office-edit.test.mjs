@@ -119,3 +119,19 @@ assert.match(source, /cannot read the older/,
   'legacy Office attachments must receive a clear format-specific explanation')
 assert.match(source, /save or export it as/,
   'legacy Office feedback must give a practical conversion path')
+
+
+const openDocumentStart = source.indexOf("attachment.mime.includes('opendocument')")
+const openDocumentEnd = source.indexOf('const legacyOffice =', openDocumentStart)
+assert.ok(openDocumentStart > -1 && openDocumentEnd > openDocumentStart,
+  'ODT, ODS and ODP attachments must have a dedicated OpenDocument extraction path')
+const openDocumentReader = source.slice(openDocumentStart, openDocumentEnd)
+assert.match(openDocumentReader, /content\.xml/, 'OpenDocument extraction must read the package content part')
+assert.match(openDocumentReader, /DOMParser/, 'OpenDocument XML must be parsed as XML')
+assert.match(openDocumentReader, /parsererror/, 'malformed OpenDocument XML must fail visibly')
+assert.match(openDocumentReader, /table-row/, 'ODS extraction must preserve row structure')
+assert.match(openDocumentReader, /slice\(0, 200\)/, 'ODS extraction must cap row count')
+assert.match(openDocumentReader, /slice\(0, 50\)/, 'ODS extraction must cap columns per row')
+assert.match(openDocumentReader, /ctx\.signal\.aborted/, 'OpenDocument extraction must honour task cancellation')
+assert.match(openDocumentReader, /slice\(0, 8000\)/, 'OpenDocument extraction must cap returned text')
+console.log('NOVA OpenDocument extraction regression checks passed.')
