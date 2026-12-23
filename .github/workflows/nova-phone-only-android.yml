@@ -62,6 +62,16 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Prepare existing NOVA signing key
+        shell: bash
+        env:
+          NOVA_KEYSTORE_BASE64: ${{ secrets.NOVA_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$NOVA_KEYSTORE_BASE64" || { echo "NOVA_KEYSTORE_BASE64 secret is missing"; exit 1; }
+          printf '%s' "$NOVA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nova-signing.jks"
+          test -s "$RUNNER_TEMP/nova-signing.jks"
+          chmod 600 "$RUNNER_TEMP/nova-signing.jks"
+
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
         with:
@@ -81,7 +91,11 @@ jobs:
           # Retry transient Maven Central rate limits without masking real build errors.
           for attempt in 1 2 3 4; do
             echo "Android build attempt ${attempt}/4"
-            if ./gradlew --no-daemon --stacktrace --max-workers=2 -PVERSION_CODE=${{ github.run_number }} assembleDebug; then
+            if NOVA_KEYSTORE_PATH="$RUNNER_TEMP/nova-signing.jks" \
+              NOVA_KEYSTORE_PASSWORD="${{ secrets.NOVA_KEYSTORE_PASSWORD }}" \
+              NOVA_KEY_ALIAS="${{ secrets.NOVA_KEY_ALIAS }}" \
+              NOVA_KEY_PASSWORD="${{ secrets.NOVA_KEY_PASSWORD }}" \
+              ./gradlew --no-daemon --stacktrace --max-workers=2 -PVERSION_CODE=${{ github.run_number }} assembleDebug; then
               exit 0
             fi
             if [ "${attempt}" -lt 4 ]; then
@@ -94,6 +108,7 @@ jobs:
       - name: Verify APK
         run: |
           test -s android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/debug/app-debug.apk
           sha256sum android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK artifact
