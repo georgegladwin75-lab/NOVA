@@ -1139,6 +1139,12 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       }
     }
 
+    const legacyOffice = /\.(doc|xls|ppt)$/i.test(attachment.name)
+    if (legacyOffice) {
+      const format = attachment.name.toLowerCase().endsWith('.doc') ? 'DOC' : attachment.name.toLowerCase().endsWith('.xls') ? 'XLS' : 'PPT'
+      const modern = format === 'DOC' ? 'DOCX' : format === 'XLS' ? 'XLSX' : 'PPTX'
+      return `NOVA cannot read the older ${format} format on this phone yet. Please save or export it as ${modern}, then attach the converted file. Your original file has not been changed.`
+    }
     if (attachment.dataUrl) return `${attachment.name} is a binary file (${attachment.mime}, ${attachment.size ?? 0} bytes). NOVA can currently read text files (TXT, MD, CSV, TSV, JSON and common code formats), PDFs including scanned-page OCR, DOCX, XLSX, PPTX and images. This binary format is not supported for content reading yet.`
     return 'That file has no readable content on this phone.'
   }
