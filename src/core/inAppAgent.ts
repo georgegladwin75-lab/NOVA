@@ -961,11 +961,37 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         const bytes = dataUrlToBytes(attachment.dataUrl)
         const workbook = XLSX.read(bytes, { type: 'array' })
         const parts: string[] = []
-        for (const sheetName of workbook.SheetNames) {
+        const sheetNames = workbook.SheetNames.slice(0, 20)
+        let charCount = 0
+        let truncated = workbook.SheetNames.length > sheetNames.length
+        for (const sheetName of sheetNames) {
+          if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
           const sheet = workbook.Sheets[sheetName]
-          parts.push(`# ${sheetName}\n${XLSX.utils.sheet_to_csv(sheet)}`)
+          if (!sheet || !sheet['!ref']) continue
+          const usedRange = XLSX.utils.decode_range(sheet['!ref'])
+          const boundedRange = {
+            s: { r: usedRange.s.r, c: usedRange.s.c },
+            e: {
+              r: Math.min(usedRange.e.r, usedRange.s.r + 199),
+              c: Math.min(usedRange.e.c, usedRange.s.c + 49),
+            },
+          }
+          if (usedRange.e.r > boundedRange.e.r || usedRange.e.c > boundedRange.e.c) truncated = true
+          const csv = XLSX.utils.sheet_to_csv(sheet, { range: XLSX.utils.encode_range(boundedRange) })
+          const heading = `# ${sheetName}\n`
+          const remaining = 8000 - charCount
+          if (remaining <= 0) { truncated = true; break }
+          const selected = (heading + csv).slice(0, remaining)
+          parts.push(selected)
+          charCount += selected.length
+          if (selected.length < heading.length + csv.length || charCount >= 8000) {
+            truncated = true
+            break
+          }
         }
-        return parts.join('\n\n').trim().slice(0, 8000) || 'The spreadsheet has no readable content.'
+        const extracted = parts.join('\n\n').trim()
+        if (!extracted) return 'The spreadsheet has no readable content.'
+        return extracted + (truncated ? '\n\n[Spreadsheet preview limited to 20 sheets, 200 rows and 50 columns per sheet, and 8,000 characters.]' : '')
       } catch (error) {
         return `Could not read the spreadsheet: ${error instanceof Error ? error.message : 'unknown error'}`
       }
