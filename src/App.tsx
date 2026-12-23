@@ -1884,7 +1884,11 @@ window.speechSynthesis?.cancel?.()
             disabled={reminderBusy || !reminderText.trim() || !reminderTime}
             onClick={async () => {
               const when = new Date(reminderTime).getTime()
-              if (!Number.isFinite(when) || when <= Date.now()) return
+              if (!Number.isFinite(when) || when <= Date.now()) {
+                setReminderError('Choose a valid future date and time for this reminder.')
+                setReminderNotice('')
+                return
+              }
               setReminderBusy(true)
               setReminderError('')
               setReminderNotice('')
