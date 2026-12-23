@@ -148,6 +148,10 @@ const TOOLS = [
   fn('get_task_status', 'Check the status and recent progress of a NOVA task by task id.', { task_id: S }, ['task_id']),
   fn('notification_status', 'Check NOVA reminder delivery status, pending Android notifications and blocked notifications.', {}),
   fn('open_installed_app', 'Open an installed Android app by its visible app name. Use for routine app launching.', { app: S }, ['app']),
+  fn('list_attached_files', 'List files already attached to this conversation with names, types and sizes. Do not ask the user to reattach them.', {}),
+  fn('edit_office_document', 'Edit an attached DOCX, XLSX or PPTX by replacing exact text in supported editable text runs. The original is preserved; a new edited file is created.', { file: S, find: S, replace: S }, ['find', 'replace']),
+  fn('edit_pdf', 'Add a text annotation to an attached PDF and create a new copy. Provide text, optional 1-based page, and optional x/y coordinates in PDF points.', { file: S, text: S, page: N, x: N, y: N }, ['text']),
+
 
   fn(
     'schedule_reminder',
@@ -1452,6 +1456,47 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const [pending, blocked] = await Promise.all([getPendingReminderIds(), getBlockedReminderIds()])
     const active = reminders.filter((item) => !item.fired).length
     return `Saved reminders: ${reminders.length}; active reminders: ${active}; Android pending notifications: ${pending === null ? 'not available on this platform' : pending.length}; blocked notifications: ${blocked.length}.`
+  }
+
+
+  if (name === 'list_attached_files') {
+    const list = ctx.attachments?.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
+    if (!list.length) return 'No files are attached to this conversation.'
+    return list.map((file, index) => `${index + 1}. ${file.name} — ${file.mime || 'unknown type'} — ${Math.max(0, Number(file.size) || 0)} bytes`).join('\\n')
+  }
+
+  if (name === 'edit_office_document') {
+    const list = ctx.attachments?.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
+    const requested = String(args.file ?? '')
+    const file = requested ? list.find((item) => item.name === requested) : list[0]
+    if (!file) return requested ? `No attached file named ${requested}.` : 'Attach a DOCX, XLSX or PPTX file first.'
+    if (!/\.docx$/i.test(file.name) && !/\.xlsx$/i.test(file.name) && !/\.pptx$/i.test(file.name)) return 'This tool edits DOCX, XLSX and PPTX attachments only.'
+    return processAttachment('file-edit', { file: file.name, find: args.find, replace: args.replace }, ctx)
+  }
+
+  if (name === 'edit_pdf') {
+    const list = ctx.attachments?.length ? ctx.attachments : (ctx.attachment ? [ctx.attachment] : [])
+    const requested = String(args.file ?? '')
+    const file = requested ? list.find((item) => item.name === requested) : list.find((item) => /\.pdf$/i.test(item.name))
+    if (!file || !/\.pdf$/i.test(file.name)) return 'Attach a PDF file first, or specify its exact attached filename.'
+    if (!file.dataUrl) return 'The PDF bytes are not available in this attachment.'
+    const text = String(args.text ?? '').trim()
+    if (!text) return 'Annotation text cannot be empty.'
+    const pageNumber = Number.isSafeInteger(args.page) && Number(args.page) > 0 ? Number(args.page) : 1
+    const x = Number.isFinite(Number(args.x)) ? Number(args.x) : 48
+    const y = Number.isFinite(Number(args.y)) ? Number(args.y) : 48
+    if (Math.abs(x) > 20000 || Math.abs(y) > 20000) return 'Annotation coordinates are outside the supported range.'
+    ctx.task.progress.push({ message: `Adding a text annotation to ${file.name}...` })
+    const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
+    const document = await PDFDocument.load(dataUrlToBytes(file.dataUrl))
+    if (pageNumber > document.getPageCount()) return `That PDF has only ${document.getPageCount()} page(s).`
+    const page = document.getPage(pageNumber - 1)
+    const font = await document.embedFont(StandardFonts.Helvetica)
+    page.drawText(text.slice(0, 2000), { x, y, size: 11, font, color: rgb(0.08, 0.18, 0.35), maxWidth: Math.max(40, page.getWidth() - x - 24) })
+    const bytes = await document.save()
+    const fileOut = await binaryFile(`${fileBase(file.name)}-annotated.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
+    ctx.files.push(fileOut)
+    return `Created ${fileOut.name} with an annotation on page ${pageNumber}. The original PDF was not changed.`
   }
 
   if (name === 'open_installed_app') {
