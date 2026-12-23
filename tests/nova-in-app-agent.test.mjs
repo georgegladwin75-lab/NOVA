@@ -1738,6 +1738,57 @@ for (const testCase of [
   assert.equal(task.result.files?.length ?? 0, 0)
 }
 
+// PDF annotation writes a new valid copy and leaves the source attachment unchanged.
+{
+  const { PDFDocument } = await import('pdf-lib')
+  const pdf = await PDFDocument.create()
+  pdf.addPage([300, 400])
+  const original = await pdf.save()
+  const dataUrl = 'data:application/pdf;base64,' + Buffer.from(original).toString('base64')
+  const started = await localRoute('/api/agent', {
+    messages: [{ role: 'user', content: 'Add a note to the PDF' }],
+    attachment: { name: 'note.pdf', mime: 'application/pdf', dataUrl, size: original.length },
+  }, deps(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (!body.messages.some(message => message.role === 'tool')) {
+      return toolRound([['pdf-annotation', 'edit_pdf', { text: 'Reviewed by NOVA', page: 1, x: 30, y: 40 }]])
+    }
+    const output = body.messages.filter(message => message.role === 'tool').map(message => message.content).join(' ')
+    return sseResponse([event(output.includes('note-annotated.pdf') ? 'Annotation complete.' : output), 'data: [DONE]\\n\\n'])
+  }))
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'Annotation complete.')
+  assert.equal(task.result.files.length, 1)
+  const editedBytes = new Uint8Array(await (await fetch(task.result.files[0].url)).arrayBuffer())
+  const edited = await PDFDocument.load(editedBytes)
+  assert.equal(edited.getPageCount(), 1)
+  assert.ok(editedBytes.length > original.length)
+  assert.deepEqual(new Uint8Array(await pdf.save()), original, 'source PDF remains unchanged')
+}
+
+// PDF annotation rejects coordinates outside the selected page.
+{
+  const { PDFDocument } = await import('pdf-lib')
+  const pdf = await PDFDocument.create()
+  pdf.addPage([300, 400])
+  const bytes = await pdf.save()
+  const dataUrl = 'data:application/pdf;base64,' + Buffer.from(bytes).toString('base64')
+  const started = await localRoute('/api/agent', {
+    messages: [{ role: 'user', content: 'Add a note outside the page' }],
+    attachment: { name: 'bounds.pdf', mime: 'application/pdf', dataUrl, size: bytes.length },
+  }, deps(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (!body.messages.some(message => message.role === 'tool')) {
+      return toolRound([['pdf-annotation-bounds', 'edit_pdf', { text: 'Out of bounds', page: 1, x: 350, y: 40 }]])
+    }
+    const output = body.messages.filter(message => message.role === 'tool').map(message => message.content).join(' ')
+    return sseResponse([event(output.includes('must be inside page 1') ? 'Out-of-page annotation rejected.' : output), 'data: [DONE]\\n\\n'])
+  }))
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'Out-of-page annotation rejected.')
+  assert.equal(task.result.files?.length ?? 0, 0)
+}
+
 console.log('NOVA in-app agent tests passed.')
 
 
