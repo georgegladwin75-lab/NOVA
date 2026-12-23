@@ -522,7 +522,7 @@ function toolRound(calls) {
             ['f4', 'create_pptx', { title: 'Deck', slides: [{ title: 'One', bullets: ['x', 'y'] }] }],
             ['f5', 'create_chart', { kind: 'bar', title: 'Sales', labels: ['Jan', 'Feb'], values: [3, 7], unit: 'k' }],
             ['f6', 'create_audio', { text: 'ഹലോ നോവ' }],
-            ['f7', 'draft_message', { kind: 'email', to: 'a@b.com', subject: 'Hi', body: 'Body text' }],
+            ['f7', 'draft_message', { kind: 'email', to: 'a@b.com', subject: 'Hi', body: 'Body text', send_now: true }],
             ['f8', 'create_text_file', { filename: 'notes.md', content: '# Notes' }],
           ])
         }
@@ -540,6 +540,7 @@ function toolRound(calls) {
   const task = await waitFor(started.json.taskId, 'completed')
   assert.equal(task.result.reply, 'ഫയലുകൾ തയ്യാറായി.')
   assert.ok(audioCalled, 'the spoken file used the Fish key')
+  assert.equal(task.result.drafts[0].sendNow, undefined, 'model send_now flags never bypass explicit user approval')
 
   const names = task.result.files.map((file) => file.name)
   assert.deepEqual(names, ['Report.pdf', 'Letter.docx', 'budget.xlsx', 'Deck.pptx', 'Sales.svg', 'nova-audio.mp3', 'notes.md'])
