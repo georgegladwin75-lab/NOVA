@@ -31,3 +31,16 @@ assert.match(pptxReader, /slice\(0, 100\)/, 'PPTX extraction must cap the number
 assert.match(pptxReader, /charCount >= 8000/, 'PPTX extraction must cap extracted text');
 assert.match(pptxReader, /ctx\.signal\.aborted/, 'PPTX extraction must honour task cancellation');
 console.log('NOVA bounded PPTX extraction regression checks passed.');
+
+const xlsxReadStart = source.indexOf("const sheetNames = workbook.SheetNames.slice(0, 20)");
+const xlsxReadEnd = source.indexOf("if (attachment.dataUrl && (attachment.mime.includes('presentationml')", xlsxReadStart);
+assert.ok(xlsxReadStart > -1 && xlsxReadEnd > xlsxReadStart, 'XLSX extraction must have a bounded extraction path');
+const xlsxReader = source.slice(xlsxReadStart, xlsxReadEnd);
+assert.match(xlsxReader, /slice\(0, 20\)/, 'XLSX extraction must cap the number of sheets');
+assert.match(xlsxReader, /usedRange\.s\.r \+ 199/, 'XLSX extraction must cap rows per sheet');
+assert.match(xlsxReader, /usedRange\.s\.c \+ 49/, 'XLSX extraction must cap columns per sheet');
+assert.match(xlsxReader, /encode_range\(boundedRange\)/, 'XLSX conversion must operate on the bounded cell range');
+assert.match(xlsxReader, /charCount >= 8000/, 'XLSX extraction must cap total text');
+assert.match(xlsxReader, /ctx\.signal\.aborted/, 'XLSX extraction must honour task cancellation');
+assert.match(xlsxReader, /Spreadsheet preview limited to 20 sheets, 200 rows and 50 columns per sheet/, 'XLSX output must disclose preview limits');
+console.log('NOVA bounded XLSX extraction regression checks passed.');
