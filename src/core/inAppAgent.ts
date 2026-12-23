@@ -2145,7 +2145,7 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       ...(Array.isArray(args.attachments)
         ? { attachments: (args.attachments as unknown[]).filter((a): a is string => typeof a === 'string') }
         : {}),
-      ...(args.send_now === true ? { sendNow: true } : {}),
+      // Model output is never proof of user consent. Sending always requires a separate UI/voice confirmation.
       approvalToken: `local-${id}`,
     }
 
