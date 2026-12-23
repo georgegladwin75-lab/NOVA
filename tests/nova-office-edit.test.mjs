@@ -44,3 +44,26 @@ assert.match(xlsxReader, /charCount >= 8000/, 'XLSX extraction must cap total te
 assert.match(xlsxReader, /ctx\.signal\.aborted/, 'XLSX extraction must honour task cancellation');
 assert.match(xlsxReader, /Spreadsheet preview limited to 20 sheets, 200 rows and 50 columns per sheet/, 'XLSX output must disclose preview limits');
 console.log('NOVA bounded XLSX extraction regression checks passed.');
+
+const parserStart = source.indexOf('function parseDelimitedRows(');
+const parserEnd = source.indexOf('\nfunction delimitedCell', parserStart);
+assert.ok(parserStart > -1 && parserEnd > parserStart, 'CSV/TSV parser must be present');
+const parser = source.slice(parserStart, parserEnd);
+assert.match(parser, /quoted delimiters/, 'Parser must document quoted field support');
+assert.match(parser, /maxRows = 5001/, 'Parser must cap data rows plus the header');
+assert.match(parser, /maxColumns = 100/, 'Parser must cap columns');
+assert.match(parser, /char === '\\n' \|\| char === '\\r'/, 'Parser must support LF and CR line endings');
+assert.match(parser, /char === '"' && input\[i \+ 1\] === '"'/, 'Parser must support escaped quotes');
+assert.match(parser, /truncated = true/, 'Parser must report truncated input');
+const csvConversionStart = source.indexOf("if (kind === 'csv-to-json' || kind === 'tsv-to-json')");
+const jsonConversionStart = source.indexOf("if (kind === 'json-to-csv' || kind === 'json-to-tsv')", csvConversionStart);
+assert.ok(csvConversionStart > -1 && jsonConversionStart > csvConversionStart, 'CSV and JSON conversion paths must exist');
+const csvConversion = source.slice(csvConversionStart, jsonConversionStart);
+assert.match(csvConversion, /usedKeys/, 'CSV conversion must make duplicate headers unique');
+assert.match(csvConversion, /Math\.max\(header\.length, cells\.length\)/, 'CSV conversion must preserve extra cells beyond the header');
+assert.match(csvConversion, /5,000 rows and 100 columns/, 'CSV conversion must disclose preview limits');
+const jsonConversionEnd = source.indexOf("if (kind === 'text-uppercase')", jsonConversionStart);
+const jsonConversion = source.slice(jsonConversionStart, jsonConversionEnd);
+assert.match(jsonConversion, /rows\.slice\(0, 5000\)/, 'JSON conversion must cap row count');
+assert.match(jsonConversion, /\.slice\(0, 100\)/, 'JSON conversion must cap column count');
+console.log('NOVA bounded CSV/TSV conversion regression checks passed.');
