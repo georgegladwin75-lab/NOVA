@@ -558,14 +558,33 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/** Parse CSV/TSV records, including quoted delimiters, escaped quotes and newlines. */
-function parseDelimitedRows(input: string, delimiter: string): string[][] {
+/** Parse CSV/TSV with quoted delimiters, escaped quotes and newlines under explicit limits. */
+function parseDelimitedRows(input: string, delimiter: string, maxRows = 5001, maxColumns = 100): { rows: string[][]; truncated: boolean } {
   const rows: string[][] = []
   let row: string[] = []
   let cell = ''
   let quoted = false
+  let truncated = false
+
+  const pushCell = () => {
+    if (row.length < maxColumns) row.push(cell)
+    else truncated = true
+    cell = ''
+  }
+  const pushRow = () => {
+    pushCell()
+    if (row.some(value => value.length) || row.length > 1) {
+      if (rows.length < maxRows) rows.push(row)
+      else truncated = true
+    }
+    row = []
+  }
 
   for (let i = 0; i < input.length; i += 1) {
+    if (rows.length >= maxRows) {
+      truncated = true
+      break
+    }
     const char = input[i]
     if (quoted) {
       if (char === '"' && input[i + 1] === '"') {
@@ -579,22 +598,18 @@ function parseDelimitedRows(input: string, delimiter: string): string[][] {
     } else if (char === '"' && cell.length === 0) {
       quoted = true
     } else if (char === delimiter) {
-      row.push(cell)
-      cell = ''
+      pushCell()
     } else if (char === '\n' || char === '\r') {
-      row.push(cell)
-      if (row.some(value => value.length) || row.length > 1) rows.push(row)
-      row = []
-      cell = ''
+      pushRow()
       if (char === '\r' && input[i + 1] === '\n') i += 1
     } else {
       cell += char
     }
   }
 
-  row.push(cell)
-  if (row.some(value => value.length) || row.length > 1) rows.push(row)
-  return rows
+  if (!truncated && (cell.length || row.length)) pushRow()
+  if (quoted) truncated = true
+  return { rows, truncated }
 }
 
 function delimitedCell(value: unknown): string {
@@ -1263,28 +1278,43 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 
   if (kind === 'csv-to-json' || kind === 'tsv-to-json') {
     const delimiter = kind === 'tsv-to-json' || /\.tsv$/i.test(attachment.name) ? '\t' : ','
-    const records = parseDelimitedRows(text, delimiter).filter(row => row.some(value => value.trim()))
+    const parsed = parseDelimitedRows(text, delimiter)
+    const records = parsed.rows.filter(row => row.some(value => value.trim()))
     if (records.length < 2) return `That ${delimiter === '\t' ? 'TSV' : 'CSV'} needs a header row and at least one data row.`
-    const header = records[0]
+    const usedKeys = new Set<string>()
+    const header = records[0].map((key, index) => {
+      const baseKey = key.trim() || `column${index + 1}`
+      let uniqueKey = baseKey
+      let suffix = 2
+      while (usedKeys.has(uniqueKey)) uniqueKey = `${baseKey}_${suffix++}`
+      usedKeys.add(uniqueKey)
+      return uniqueKey
+    })
     const rows = records.slice(1).map(cells =>
-      Object.fromEntries(header.map((key, index) => [key.trim() || `column${index + 1}`, cells[index] ?? '']))
+      Object.fromEntries(Array.from({ length: Math.max(header.length, cells.length) }, (_, index) => {
+        const key = header[index] || `column${index + 1}`
+        return [key, cells[index] ?? '']
+      }))
     )
     const file = await textFile(`${base}.json`, JSON.stringify(rows, null, 2))
     ctx.files.push(file)
-    return `Created ${file.name} with ${rows.length} row(s).`
+    return `Created ${file.name} with ${rows.length} row(s)${parsed.truncated ? ' (preview capped at 5,000 rows and 100 columns; extra data was not included)' : ''}.`
   }
 
   if (kind === 'json-to-csv' || kind === 'json-to-tsv') {
     const parsed = JSON.parse(text) as unknown
     const rows = Array.isArray(parsed) ? parsed : [parsed]
-    if (!rows.length || typeof rows[0] !== 'object' || rows[0] === null) return 'That JSON is not a list of records.'
-    const keys = [...new Set(rows.flatMap((row) => Object.keys(row as Record<string, unknown>)))]
+    if (!rows.length || typeof rows[0] !== 'object' || rows[0] === null || Array.isArray(rows[0])) return 'That JSON is not a list of records.'
+    const selectedRows = rows.slice(0, 5000)
+    const keys = [...new Set(selectedRows.flatMap((row) => row && typeof row === 'object' && !Array.isArray(row) ? Object.keys(row as Record<string, unknown>) : []))].slice(0, 100)
+    if (!keys.length) return 'The JSON records contain no object fields to export.'
     const delimiter = kind === 'json-to-tsv' ? '\t' : ','
-    const output = [keys.map(delimitedCell).join(delimiter), ...rows.map((row) => keys.map((key) => delimitedCell((row as Record<string, unknown>)[key])).join(delimiter))].join('\n')
+    const output = [keys.map(delimitedCell).join(delimiter), ...selectedRows.map((row) => keys.map((key) => delimitedCell(row && typeof row === 'object' && !Array.isArray(row) ? (row as Record<string, unknown>)[key] : '')).join(delimiter))].join('\n')
     const extension = delimiter === '\t' ? 'tsv' : 'csv'
     const file = await textFile(`${base}.${extension}`, output)
     ctx.files.push(file)
-    return `Created ${file.name} with ${rows.length} row(s).`
+    const capped = rows.length > selectedRows.length || [...new Set(rows.flatMap((row) => row && typeof row === 'object' && !Array.isArray(row) ? Object.keys(row as Record<string, unknown>) : []))].length > keys.length
+    return `Created ${file.name} with ${selectedRows.length} row(s)${capped ? ' (preview capped at 5,000 rows and 100 columns; extra data was not included)' : ''}.`
   }
 
   if (kind === 'text-uppercase') {
