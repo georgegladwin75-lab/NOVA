@@ -1686,6 +1686,58 @@ for (const testCase of [
   assert.equal(task.result.files?.length, 1)
 }
 
+// PDF page rotation creates a separate valid PDF and only rotates selected pages.
+{
+  const { PDFDocument } = await import('pdf-lib')
+  const pdf = await PDFDocument.create()
+  pdf.addPage([300, 400])
+  pdf.addPage([300, 400])
+  const bytes = await pdf.save()
+  const dataUrl = 'data:application/pdf;base64,' + Buffer.from(bytes).toString('base64')
+  const started = await localRoute('/api/agent', {
+    messages: [{ role: 'user', content: 'Rotate page 2 of the attached PDF by 90 degrees' }],
+    attachment: { name: 'source.pdf', mime: 'application/pdf', dataUrl, size: bytes.length },
+  }, deps(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (!body.messages.some(message => message.role === 'tool')) {
+      return toolRound([['pdf-rotate', 'rotate_pdf_pages', { degrees: 90, pages: '2' }]])
+    }
+    const output = body.messages.filter(message => message.role === 'tool').map(message => message.content).join(' ')
+    return sseResponse([event(output.includes('source-rotated.pdf') ? 'Rotation complete.' : output), 'data: [DONE]\\n\\n'])
+  }))
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'Rotation complete.')
+  assert.equal(task.result.files.length, 1)
+  const rotatedBytes = new Uint8Array(await (await fetch(task.result.files[0].url)).arrayBuffer())
+  const rotated = await PDFDocument.load(rotatedBytes)
+  assert.equal(rotated.getPage(0).getRotation().angle, 0)
+  assert.equal(rotated.getPage(1).getRotation().angle, 90)
+  assert.equal(pdf.getPage(1).getRotation().angle, 0, 'the original PDF remains unchanged')
+}
+
+// PDF rotation rejects out-of-range page selections without creating a file.
+{
+  const { PDFDocument } = await import('pdf-lib')
+  const pdf = await PDFDocument.create()
+  pdf.addPage([300, 400])
+  const bytes = await pdf.save()
+  const dataUrl = 'data:application/pdf;base64,' + Buffer.from(bytes).toString('base64')
+  const started = await localRoute('/api/agent', {
+    messages: [{ role: 'user', content: 'Rotate page 3' }],
+    attachment: { name: 'one-page.pdf', mime: 'application/pdf', dataUrl, size: bytes.length },
+  }, deps(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (!body.messages.some(message => message.role === 'tool')) {
+      return toolRound([['pdf-rotate-invalid', 'rotate_pdf_pages', { degrees: 180, pages: '3' }]])
+    }
+    const output = body.messages.filter(message => message.role === 'tool').map(message => message.content).join(' ')
+    return sseResponse([event(output.includes('between 1 and 1') ? 'Invalid page rejected.' : output), 'data: [DONE]\\n\\n'])
+  }))
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'Invalid page rejected.')
+  assert.equal(task.result.files?.length ?? 0, 0)
+}
+
 console.log('NOVA in-app agent tests passed.')
 
 
