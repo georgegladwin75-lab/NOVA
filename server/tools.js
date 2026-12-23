@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { createNOVAActionApproval } from './nova-action-approval.js';
 import { recoverNOVADraftRecords } from './nova-draft-recovery.js';
 import { classifyNOVAAction } from './nova-core.js';
+import { listNOVACapabilities, getNOVACapabilitySummary } from './nova-capability-registry.js';
 
 export { FILES_DIR };
 const env = process.env;
@@ -1049,6 +1050,7 @@ const SECTIONS = { type: 'array', description: 'Sections of the document',
 const FN = { type: 'string', description: 'Optional file name' };
 
 export const TOOLS = [
+  fn('nova_capability_catalog', 'List NOVA capabilities and their truthful implementation status. Filter by category, status (implemented, partial, planned), or search query.', { category: S, status: { type: 'string', enum: ['implemented', 'partial', 'planned'] }, query: S }),
   fn('project_inspect', 'Read-only NOVA source inspection. List and search server/ and src/. Read files in numbered chunks using start_line and line_count; continue until hasMore is false. Maximum 250 lines per read. Cite exact paths and line numbers.', { action: { type: 'string', enum: ['list','read','search'] }, path: S, query: S, start_line: N, line_count: N }, ['action']),
   fn('web_search', 'Search the web for current information. Returns titles, links and snippets.', { query: S }, ['query']),
   fn('fetch_url', 'Read the text of a web page.', { url: S }, ['url']),
@@ -1163,6 +1165,7 @@ export async function runTool(name, a, ctx) {
   validateToolArguments(name, a);
 
   switch (name) {
+    case 'nova_capability_catalog': return { summary: getNOVACapabilitySummary(), capabilities: listNOVACapabilities(a) };
     case 'project_inspect': return inspectProject(String(a.action||''),String(a.path||''),String(a.query||''),Number(a.start_line ?? 1),Number(a.line_count ?? 200));
     case 'web_search': {
       ctx.attemptedResearchDomains ||= new Set();
