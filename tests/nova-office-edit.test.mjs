@@ -94,3 +94,16 @@ assert.match(pdfReader, /page\.render\(/, 'Scanned PDF pages must be rendered be
 assert.match(pdfReader, /doc\?\.destroy\?\./, 'PDF parser resources must be cleaned up');
 assert.match(pdfReader, /complex PDF tables may not preserve exact cell boundaries/, 'PDF table extraction must disclose layout limitations');
 console.log('NOVA bounded PDF extraction regression checks passed.');
+
+
+const validationStart = source.indexOf('function attachmentDataError(');
+const validationEnd = source.indexOf('function pdfAttachments(', validationStart);
+assert.ok(validationStart > -1 && validationEnd > validationStart, 'attachment payload validation must be present');
+const validation = source.slice(validationStart, validationEnd);
+assert.match(validation, /5 \* 1024 \* 1024/, 'attachment validation must enforce the 5 MB input cap');
+assert.match(validation, /base64/, 'attachment validation must require base64 data URLs');
+assert.match(validation, /incomplete or damaged/, 'malformed attachment data must return a recoverable error');
+assert.match(source, /attachment\.mime\.toLowerCase\(\)\.includes\('pdf'\) \|\| \/\\.pdf\$\/i\.test\(attachment\.name\)/,
+  'PDF extraction must recognize PDF MIME variants and .pdf filenames');
+assert.match(source, /validationError = attachmentDataError\(attachment\)/, 'attachment validation must run before processing');
+console.log('NOVA attachment validation and PDF MIME fallback regression checks passed.');
