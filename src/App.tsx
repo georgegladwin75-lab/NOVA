@@ -142,6 +142,7 @@ export default function App() {
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLElement | null>(null)
   const stageScrolledRef = useRef(false)
+  const historyScrollTopRef = useRef(0)
   const [messages, setMessages] = useState<Message[]>(loadMessages)
   const [latestReply, setLatestReply] = useState<Message | null>(null)
   const [replyFading, setReplyFading] = useState(false)
@@ -403,6 +404,16 @@ export default function App() {
       if (ok) setAppLocked(false)
     })
   }, [appLocked, securityCheckError])
+
+  useEffect(() => {
+    if (!showFullHistory) return
+    const stage = stageRef.current
+    if (!stage) return
+    const frame = window.requestAnimationFrame(() => {
+      stage.scrollTop = historyScrollTopRef.current
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [showFullHistory])
 
   useEffect(() => {
     localStorage.setItem(
@@ -1543,6 +1554,7 @@ window.speechSynthesis?.cancel?.()
         ref={stageRef}
         onScroll={event => {
           const stage = event.currentTarget
+          if (showFullHistory) historyScrollTopRef.current = stage.scrollTop
           const scrolled = stage.scrollTop > 6
           if (scrolled === stageScrolledRef.current) return
           stageScrolledRef.current = scrolled
