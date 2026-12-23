@@ -960,12 +960,29 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
 
     if (attachment.dataUrl && (attachment.mime.includes('wordprocessingml') || /\.docx$/i.test(attachment.name))) {
       try {
+        if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
         const mammoth = await import('mammoth')
         const bytes = dataUrlToBytes(attachment.dataUrl)
         const options = typeof Buffer !== 'undefined' ? { buffer: Buffer.from(bytes) } : { arrayBuffer: bytes.buffer as ArrayBuffer }
         const result = await mammoth.extractRawText(options as any)
-        return (result.value || '').trim().slice(0, 8000) || 'The document has no readable text.'
+        if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+        const fullText = (result.value || '').replace(/\r\n?/g, '\n').trim()
+        if (!fullText) {
+          const warningCount = Array.isArray(result.messages) ? result.messages.length : 0
+          return warningCount
+            ? `The DOCX contains no readable text. The document parser reported ${warningCount} warning(s); it may contain unsupported or image-only content.`
+            : 'The document has no readable text. It may be empty or contain only images.'
+        }
+        const truncated = fullText.length > 8000
+        const extracted = fullText.slice(0, 8000)
+        const warningCount = Array.isArray(result.messages) ? result.messages.length : 0
+        const notes = [
+          truncated ? '[DOCX text preview limited to 8,000 characters. The original document is unchanged.]' : '',
+          warningCount ? `[Document parser reported ${warningCount} warning(s); some content or formatting may not have been extracted.]` : '',
+        ].filter(Boolean)
+        return [extracted, ...notes].join('\n\n')
       } catch (error) {
+        if (ctx.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error
         return `Could not read the document: ${error instanceof Error ? error.message : 'unknown error'}`
       }
     }
