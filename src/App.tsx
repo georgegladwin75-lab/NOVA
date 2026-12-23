@@ -655,12 +655,18 @@ export default function App() {
     stopFishAudio()
 window.speechSynthesis?.cancel?.()
 
-    // Speech follows the stream: sentences are read as soon as they arrive.
+    // Speech follows the stream: reveal voice-first text only after audio starts.
     streamSpeakerRef.current?.stop()
+    let latestPartialText = ''
     const streamSpeaker = createStreamingSpeaker({
       clean: cleanSpeechText,
       isMuted: () => mutedRef.current,
       language: voiceLanguage,
+      onSpeechStart: () => {
+        if (currentRequest !== requestId.current) return
+        setSpeaking(true)
+        setLiveReply(latestPartialText)
+      },
     })
     streamSpeakerRef.current = streamSpeaker
 
@@ -902,9 +908,9 @@ window.speechSynthesis?.cancel?.()
         pollDelay = partialText.trim() ? STREAMING_POLL_MS : TASK_POLL_MS
 
         if (partialText.trim()) {
-          setLiveReply(partialText)
+          latestPartialText = partialText
           streamSpeaker.update(partialText)
-          if (streamSpeaker.hasSpoken()) setSpeaking(true)
+          if (mutedRef.current) setLiveReply(partialText)
         } else if (statusPayload.status === 'running') {
           // A tool round starts a fresh answer: never leave the old text on screen.
           // A finished task also has no partial, but keeping the stream intact
