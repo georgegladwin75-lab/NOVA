@@ -618,12 +618,36 @@ function delimitedCell(value: unknown): string {
 }
 
 function dataUrlToBytes(dataUrl: string): Uint8Array {
+  if (typeof dataUrl !== 'string' || !/^data:[^;,]+;base64,[A-Za-z0-9+/=\\s]+$/i.test(dataUrl)) {
+    throw new Error('The attachment data is missing or is not a valid base64 file. Select the file again.')
+  }
   const comma = dataUrl.indexOf(',')
-  const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl
-  const binary = atob(base64.replace(/\s/g, ''))
+  const base64 = dataUrl.slice(comma + 1).replace(/\\s/g, '')
+  if (!base64 || base64.length % 4 === 1) {
+    throw new Error('The attachment data is incomplete or damaged. Select the file again.')
+  }
+  let binary: string
+  try {
+    binary = atob(base64)
+  } catch {
+    throw new Error('The attachment data could not be decoded. Select the file again.')
+  }
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
   return bytes
+}
+
+function attachmentDataError(attachment: Attachment): string | null {
+  if (attachment.size !== undefined && (!Number.isFinite(attachment.size) || attachment.size < 0 || attachment.size > 5 * 1024 * 1024)) {
+    return 'This attachment exceeds NOVA\\'s 5 MB per-file limit or has invalid size metadata.'
+  }
+  if (!attachment.dataUrl) return null
+  if (!/^data:[^;,]+;base64,[A-Za-z0-9+/=\\s]+$/i.test(attachment.dataUrl)) {
+    return 'NOVA could not validate the attached file data. Select the file again.'
+  }
+  const encoded = attachment.dataUrl.slice(attachment.dataUrl.indexOf(',') + 1).replace(/\\s/g, '')
+  if (!encoded || encoded.length % 4 === 1) return 'The attached file appears incomplete or damaged. Select it again.'
+  return null
 }
 
 function pdfAttachments(list: Attachment[]): Attachment[] {
@@ -839,6 +863,9 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
   }
   if (!attachment) return 'No attachment is available.'
 
+  const validationError = attachmentDataError(attachment)
+  if (validationError) return validationError
+
   const base = fileBase(attachment.name)
 
   if (kind === 'file-read' || kind === 'read-file' || kind === 'read') {
@@ -873,7 +900,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       const contentLimit = Math.max(0, outputLimit - warning.length)
       return selected.slice(0, contentLimit) + warning
     }
-    if (attachment.dataUrl && attachment.mime === 'application/pdf') {
+    if (attachment.dataUrl && (attachment.mime.toLowerCase().includes('pdf') || /\\.pdf$/i.test(attachment.name))) {
       let doc: any = null
       try {
         if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
