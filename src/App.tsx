@@ -19,6 +19,7 @@ import { isBiometricAvailable, isBiometricEnabled, biometricAuthenticate, setBio
 import MessageExtras from './components/MessageExtras'
 import AgentWorkflowMonitor from './components/AgentWorkflowMonitor'
 import PhoneActionHistoryPanel from './components/PhoneActionHistoryPanel'
+import SentinelPanel from './components/SentinelPanel'
 import CameraPanel from './components/CameraPanel'
 import NovaRing, { type RingState } from './components/NovaRing'
 import ReactMarkdown from 'react-markdown'
@@ -1707,6 +1708,8 @@ window.speechSynthesis?.cancel?.()
           </div>
         )}
       </section>
+
+      <SentinelPanel />
 
       <section className="activity-panel" hidden={!showMemory}>
         <div className="chat-heading">
