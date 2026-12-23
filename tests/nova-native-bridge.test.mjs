@@ -42,7 +42,8 @@ assert.ok(!app.includes('/api/google/') && !app.includes('/api/memory/extract'),
 assert.ok(!app.includes('nova-token') && !app.includes('memoryCloudConsent'), 'UI has no removed remote-server settings');
 
 assert.ok(!app.includes('ClaimReviewPanel') && !app.includes('ReviewedKnowledgePanel'), 'unfinished server-backed review panels are not mounted');
-assert.ok(!app.includes('SecurityPanel') && !app.includes('SentinelPanel'), 'server-only security and repair panels are not mounted');
+assert.ok(!app.includes('SecurityPanel'), 'server-only security panel is not mounted');
+assert.ok(app.includes('SentinelPanel'), 'local Sentinel diagnostics panel is mounted');
 assert.ok(!app.includes('/api/drafts/history') && !app.includes('/api/knowledge/reviews'), 'no unfinished server-only history routes are exposed');
 
 
