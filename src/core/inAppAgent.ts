@@ -874,35 +874,61 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       return selected.slice(0, contentLimit) + warning
     }
     if (attachment.dataUrl && attachment.mime === 'application/pdf') {
+      let doc: any = null
       try {
+        if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
         const pdfjsLib = await import('pdfjs-dist')
         if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
           try {
             const workerModule = await import('pdfjs-dist/build/pdf.worker.mjs?url')
             pdfjsLib.GlobalWorkerOptions.workerSrc = (workerModule as { default: string }).default
           } catch {
-            // fall through; pdfjs may still run without an explicit worker in some environments
+            // Some WebViews can run the parser without an explicit worker URL.
           }
         }
-        const base64 = attachment.dataUrl.split(',')[1] || ''
-        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
-        const doc = await pdfjsLib.getDocument({ data: bytes }).promise
+        const bytes = dataUrlToBytes(attachment.dataUrl)
+        doc = await pdfjsLib.getDocument({ data: bytes }).promise
         const parts: string[] = []
         const pagesNeedingOcr: number[] = []
         const outputLimit = 8000
         const pageLimit = 100
         let charCount = 0
         let truncated = doc.numPages > pageLimit
+        let pagesRead = 0
         for (let i = 1; i <= Math.min(doc.numPages, pageLimit); i += 1) {
           if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
           const page = await doc.getPage(i)
           const content = await page.getTextContent()
-          const pageText = content.items.map((item: any) => item.str || '').join(' ').trim()
+          const items = content.items.filter((item: any) => typeof item.str === 'string' && item.str.trim())
+          const lines = new Map<number, { x: number; text: string }[]>()
+          for (const item of items) {
+            const x = Number(item.transform?.[4] ?? 0)
+            const y = Number(item.transform?.[5] ?? 0)
+            const lineKey = Math.round(y / 2) * 2
+            const line = lines.get(lineKey) ?? []
+            line.push({ x, text: item.str })
+            lines.set(lineKey, line)
+          }
+          const pageText = [...lines.entries()]
+            .sort((a, b) => b[0] - a[0])
+            .map(([, line]) => {
+              line.sort((a, b) => a.x - b.x)
+              let previousX: number | null = null
+              return line.map((item) => {
+                const separator = previousX !== null && item.x - previousX > 28 ? '\t' : ' '
+                previousX = item.x
+                return (separator + item.text).trimStart()
+              }).join('').trim()
+            })
+            .filter(Boolean)
+            .join('\n')
+            .trim()
+          pagesRead = i
           if (!pageText) pagesNeedingOcr.push(i)
           const pageOutput = pageText ? `[Page ${i}]\n${pageText}\n` : ''
           const remaining = outputLimit - charCount
           if (pageOutput.length > remaining) {
-            parts.push(pageOutput.slice(0, remaining))
+            if (remaining > 0) parts.push(pageOutput.slice(0, remaining))
             truncated = true
             break
           }
@@ -916,37 +942,54 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
           }
         }
         let extracted = parts.join('').trim()
-        let ocrNote = ''
-        if (pagesNeedingOcr.length) {
-          const ocrParts: string[] = []
-          const ocrPages = pagesNeedingOcr.slice(0, 20)
-          for (const pageNumber of ocrPages) {
-            if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
-            const page = await doc.getPage(pageNumber)
-            const viewport = page.getViewport({ scale: 1.5 })
-            const canvas = document.createElement('canvas')
-            canvas.width = Math.ceil(viewport.width)
-            canvas.height = Math.ceil(viewport.height)
+        const ocrParts: string[] = []
+        const ocrPages = pagesNeedingOcr.slice(0, 20)
+        for (const pageNumber of ocrPages) {
+          if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+          const page = await doc.getPage(pageNumber)
+          const viewport = page.getViewport({ scale: 1.5 })
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.ceil(viewport.width)
+          canvas.height = Math.ceil(viewport.height)
+          try {
             const context = canvas.getContext('2d')
             if (!context) throw new Error('Could not prepare a PDF page for OCR.')
             await page.render({ canvas, canvasContext: context, viewport }).promise
-            const imageData = canvas.toDataURL('image/jpeg', 0.82)
-            const pageText = await recognizeImageDataUrl(imageData)
+            if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+            const pageText = await recognizeImageDataUrl(canvas.toDataURL('image/jpeg', 0.82))
             if (pageText) ocrParts.push(`[Page ${pageNumber} - OCR]\n${pageText}`)
+          } finally {
             canvas.width = 1
             canvas.height = 1
           }
-          const ocrText = ocrParts.join('\n\n')
-          const remaining = Math.max(0, outputLimit - extracted.length)
-          if (ocrText && remaining > 0) extracted = [extracted, ocrText.slice(0, remaining)].filter(Boolean).join('\n\n')
-          if (pagesNeedingOcr.length > ocrPages.length) ocrNote = ` OCR was limited to ${ocrPages.length} scanned pages.`
-          if (ocrParts.length) ocrNote = ` On-device OCR extracted text from ${ocrParts.length} scanned page(s).${ocrNote}`
         }
-        if (!extracted) return 'This PDF has no selectable text and OCR did not detect readable text in the scanned pages.'
-        return extracted + (truncated ? '\n\n[PDF extraction was limited to 8,000 characters or 100 pages.]' : '') + (ocrNote ? `\n\n[${ocrNote.trim()}]` : '')
+        const ocrText = ocrParts.join('\n\n')
+        const remaining = Math.max(0, outputLimit - extracted.length)
+        if (ocrText && remaining > 0) {
+          const separator = extracted ? '\n\n' : ''
+          const room = Math.max(0, remaining - separator.length)
+          extracted = [extracted, ocrText.slice(0, room)].filter(Boolean).join(separator)
+          if (ocrText.length > room) truncated = true
+        } else if (ocrText) {
+          truncated = true
+        }
+        if (!extracted) {
+          return pagesNeedingOcr.length
+            ? 'This PDF has no selectable text and on-device OCR did not detect readable text in the scanned pages.'
+            : 'This PDF has no readable text in the pages processed.'
+        }
+        const notes = [
+          truncated ? `PDF extraction was limited to ${outputLimit} characters or ${pageLimit} pages; ${pagesRead} page(s) were inspected.` : '',
+          pagesNeedingOcr.length ? `On-device OCR was attempted on ${ocrPages.length} scanned page(s); ${ocrParts.length} page(s) produced text.` : '',
+          pagesNeedingOcr.length > ocrPages.length ? 'OCR was limited to the first 20 scanned pages.' : '',
+          'Tab spacing is an approximate layout hint; complex PDF tables may not preserve exact cell boundaries.',
+        ].filter(Boolean)
+        return extracted + (notes.length ? '\n\n[' + notes.join(' ') + ']' : '')
       } catch (error) {
         if (ctx.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error
         return `Could not read the PDF: ${error instanceof Error ? error.message : 'unknown error'}`
+      } finally {
+        try { await doc?.destroy?.() } catch { /* cleanup must not hide extraction results */ }
       }
     }
     if (attachment.dataUrl && attachment.mime.startsWith('image/')) {
