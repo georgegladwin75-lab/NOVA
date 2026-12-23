@@ -106,4 +106,8 @@ assert.match(validation, /incomplete or damaged/, 'malformed attachment data mus
 assert.ok(source.includes("attachment.mime.toLowerCase().includes('pdf') || /\\.pdf$/i.test(attachment.name)"),
   'PDF extraction must recognize PDF MIME variants and .pdf filenames');
 assert.match(source, /validationError = attachmentDataError\(attachment\)/, 'attachment validation must run before processing');
-console.log('NOVA attachment validation and PDF MIME fallback regression checks passed.');
+assert.match(source, /text files \(TXT, MD, CSV, TSV, JSON and common code formats\)/,
+  'unsupported binary formats must list the supported readable file families');
+assert.match(source, /This binary format is not supported for content reading yet/,
+  'unsupported formats must have an explicit and actionable message');
+console.log('NOVA attachment validation, PDF fallback and unsupported-format regression checks passed.');
