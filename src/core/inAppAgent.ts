@@ -1079,7 +1079,8 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
             },
           }
           if (usedRange.e.r > boundedRange.e.r || usedRange.e.c > boundedRange.e.c) truncated = true
-          const csv = XLSX.utils.sheet_to_csv(sheet, { range: XLSX.utils.encode_range(boundedRange) })
+          const boundedSheet = { ...sheet, '!ref': XLSX.utils.encode_range(boundedRange) }
+          const csv = XLSX.utils.sheet_to_csv(boundedSheet)
           const heading = `# ${sheetName}\n`
           const remaining = 8000 - charCount
           if (remaining <= 0) { truncated = true; break }
