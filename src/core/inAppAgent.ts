@@ -1172,7 +1172,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         return extracted.slice(0, 8000) + (truncated ? '\n\n[OpenDocument text preview limited to 8,000 characters and 200 spreadsheet rows.]' : '')
       } catch (error) {
         if (ctx.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error
-        return \`Could not read the OpenDocument file: \${error instanceof Error ? error.message : 'unknown error'}\`
+        return `Could not read the OpenDocument file: ${error instanceof Error ? error.message : 'unknown error'}`
       }
     }
 
