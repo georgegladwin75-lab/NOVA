@@ -113,7 +113,7 @@ assert.match(source, /This binary format is not supported for content reading ye
   'unsupported formats must have an explicit and actionable message');
 console.log('NOVA attachment validation, PDF fallback and unsupported-format regression checks passed.');
 
-assert.match(source, /legacyOffice = \/\\\\\.\(doc\|xls\|ppt\)\$\/i\.test\(attachment\.name\)/,
+assert.match(source, /const legacyOffice = \/\\\.\(doc\|xls\|ppt\)\$\/i\.test\(attachment\.name\)/,
   'legacy binary Office formats must be identified explicitly')
 assert.match(source, /cannot read the older/,
   'legacy Office attachments must receive a clear format-specific explanation')
