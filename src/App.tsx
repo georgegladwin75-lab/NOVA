@@ -1964,7 +1964,7 @@ window.speechSynthesis?.cancel?.()
           reminders.map(reminder => (
             <div className="activity-item" key={reminder.id}>
               <span>{reminder.title}</span>
-              <small>{new Date(reminder.when).toLocaleString()} {reminder.deliveryStatus === 'blocked' ? '· Notification blocked — enable notifications and reschedule' : reminder.fired ? '· Delivered' : '· Scheduled'}</small>
+              <small>{new Date(reminder.when).toLocaleString()} {reminder.deliveryStatus === 'blocked' ? '· Notification blocked — enable notifications and reschedule' : reminder.deliveryStatus === 'unknown' ? '· Delivery unconfirmed — check notifications' : reminder.fired ? '· Delivered' : '· Scheduled'}</small>
               <button className="clear-chat" onClick={async () => {
                 setReminderError('')
                 setReminderNotice('')
