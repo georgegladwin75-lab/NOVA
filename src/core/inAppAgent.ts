@@ -1117,7 +1117,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         for (const slideFile of slideFiles.slice(0, 100)) {
           if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
           const xml = await zip.files[slideFile].async('text')
-          const matches = [...xml.matchAll(/<a:t(?:\s[^>]*)?>([\s\\S]*?)<\/a:t>/g)]
+          const matches = [...xml.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)]
           const slideText = matches.map((match) => xmlDecodeText(match[1])).join(' ').trim()
           if (!slideText) continue
           const remaining = 8000 - charCount
