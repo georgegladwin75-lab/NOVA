@@ -166,6 +166,10 @@ const schedulerPlugin = await read('../android/app/src/main/java/com/nova/assist
 assert.ok(manifest.includes('android.intent.action.BOOT_COMPLETED'));
 assert.ok(manifest.includes('android.permission.RECEIVE_BOOT_COMPLETED'));
 assert.ok(alarmReceiver.includes('Intent.ACTION_BOOT_COMPLETED'));
+assert.ok(alarmReceiver.includes('Intent.ACTION_MY_PACKAGE_REPLACED'), 'persisted reminders must be restored after NOVA is updated');
+assert.ok(alarmReceiver.includes('SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED'), 'reminders must be reconciled after exact-alarm access changes');
+assert.ok(manifest.includes('android.intent.action.MY_PACKAGE_REPLACED'), 'Android must deliver app-update recovery broadcasts');
+assert.ok(manifest.includes('android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED'), 'Android must deliver exact-alarm permission change broadcasts');
 assert.ok(alarmReceiver.includes('getSharedPreferences("nova_alarms"'));
 assert.ok(alarmReceiver.includes('long repeatMs = Math.max(0L, alarm.optLong("repeatMs", 0L))'));
 assert.ok(alarmReceiver.includes('Math.multiplyExact(intervals, repeatMs)'));
