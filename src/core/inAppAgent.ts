@@ -976,15 +976,35 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         const JSZip = (await import('jszip')).default
         const bytes = dataUrlToBytes(attachment.dataUrl)
         const zip = await JSZip.loadAsync(bytes)
-        const slideFiles = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).sort()
+        const slideFiles = Object.keys(zip.files)
+          .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name) && !zip.files[name].dir)
+          .sort((a, b) => {
+            const aNumber = Number(a.match(/slide(\d+)\.xml$/)?.[1] || 0)
+            const bNumber = Number(b.match(/slide(\d+)\.xml$/)?.[1] || 0)
+            return aNumber - bNumber
+          })
         const texts: string[] = []
-        for (const slideFile of slideFiles) {
+        let charCount = 0
+        let truncated = slideFiles.length > 100
+        for (const slideFile of slideFiles.slice(0, 100)) {
+          if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
           const xml = await zip.files[slideFile].async('text')
-          const matches = [...xml.matchAll(/<a:t[^>]*>([^<]*)<\/a:t>/g)]
-          const slideText = matches.map((m) => m[1]).join(' ').trim()
-          if (slideText) texts.push(slideText)
+          const matches = [...xml.matchAll(/<a:t(?:\\s[^>]*)?>([\\s\\S]*?)<\\/a:t>/g)]
+          const slideText = matches.map((match) => xmlDecodeText(match[1])).join(' ').trim()
+          if (!slideText) continue
+          const remaining = 8000 - charCount
+          if (remaining <= 0) { truncated = true; break }
+          const selected = slideText.slice(0, remaining)
+          texts.push(selected)
+          charCount += selected.length
+          if (selected.length < slideText.length || charCount >= 8000) {
+            truncated = true
+            break
+          }
         }
-        return texts.join('\n\n').trim().slice(0, 8000) || 'The presentation has no readable text.'
+        const extracted = texts.join('\n\n').trim()
+        if (!extracted) return 'The presentation has no readable text.'
+        return extracted + (truncated ? '\n\n[Presentation extraction was limited to 8,000 characters or 100 slides.]' : '')
       } catch (error) {
         return `Could not read the presentation: ${error instanceof Error ? error.message : 'unknown error'}`
       }
