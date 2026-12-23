@@ -3,6 +3,19 @@ import { localRoute } from '../src/core/localApi.ts'
 import { getChatTask } from '../src/core/inAppAgent.ts'
 import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
 
+// New in-app capabilities must be both advertised to the model and dispatched locally.
+{
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
+  for (const tool of ['device_status', 'get_task_status', 'notification_status', 'open_installed_app']) {
+    assert.match(source, new RegExp(`fn\\(['"]${tool}['"]`), `${tool} is registered in the agent tool schema`)
+    assert.match(source, new RegExp(`name === ['"]${tool}['"]`), `${tool} has a local implementation`)
+  }
+  assert.match(source, /getPendingReminderIds/)
+  assert.match(source, /getBlockedReminderIds/)
+  assert.match(source, /getChatTask\(id\)/)
+}
+ 
 function sseResponse(chunks) {
   const encoder = new TextEncoder()
   const body = new ReadableStream({
