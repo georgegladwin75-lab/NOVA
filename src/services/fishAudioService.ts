@@ -179,7 +179,8 @@ export async function fetchFishAudio(
 /** Plays one downloaded sentence and resolves when it ends. */
 export async function playFishAudio(
   blob: Blob,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onStarted?: () => void
 ): Promise<void> {
   const { controller, release } = beginRequest(signal)
   const url = URL.createObjectURL(blob)
@@ -195,7 +196,10 @@ export async function playFishAudio(
   }
 
   try {
-    await waitForAudio(audio, controller.signal, onFirstPlayback)
+    await waitForAudio(audio, controller.signal, () => {
+      onFirstPlayback()
+      onStarted?.()
+    })
   } finally {
     audio.pause()
     audio.src = ''
