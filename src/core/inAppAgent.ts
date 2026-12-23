@@ -900,7 +900,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
       const contentLimit = Math.max(0, outputLimit - warning.length)
       return selected.slice(0, contentLimit) + warning
     }
-    if (attachment.dataUrl && (attachment.mime.toLowerCase().includes('pdf') || /\\.pdf$/i.test(attachment.name))) {
+    if (attachment.dataUrl && (attachment.mime.toLowerCase().includes('pdf') || /\.pdf$/i.test(attachment.name))) {
       let doc: any = null
       try {
         if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
