@@ -80,7 +80,7 @@ assert.match(docxReader, /image-only content/, 'DOCX empty-text response must ex
 assert.match(docxReader, /original document is unchanged/, 'DOCX preview truncation must clarify that the source is unchanged');
 console.log('NOVA bounded DOCX extraction regression checks passed.');
 
-const pdfStart = source.indexOf("if (attachment.dataUrl && attachment.mime === 'application/pdf')");
+const pdfStart = source.indexOf("if (attachment.dataUrl && (attachment.mime.toLowerCase().includes('pdf') || /\\.pdf$/i.test(attachment.name))) {");
 const imageStart = source.indexOf("if (attachment.dataUrl && attachment.mime.startsWith('image/'))", pdfStart);
 assert.ok(pdfStart > -1 && imageStart > pdfStart, 'PDF extraction path must be present');
 const pdfReader = source.slice(pdfStart, imageStart);
