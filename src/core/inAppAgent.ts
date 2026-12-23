@@ -639,7 +639,7 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
 
 function attachmentDataError(attachment: Attachment): string | null {
   if (attachment.size !== undefined && (!Number.isFinite(attachment.size) || attachment.size < 0 || attachment.size > 5 * 1024 * 1024)) {
-    return 'This attachment exceeds NOVA\\'s 5 MB per-file limit or has invalid size metadata.'
+    return 'This attachment exceeds NOVA\'s 5 MB per-file limit or has invalid size metadata.'
   }
   if (!attachment.dataUrl) return null
   if (!/^data:[^;,]+;base64,[A-Za-z0-9+/=\s]+$/i.test(attachment.dataUrl)) {
