@@ -618,11 +618,11 @@ function delimitedCell(value: unknown): string {
 }
 
 function dataUrlToBytes(dataUrl: string): Uint8Array {
-  if (typeof dataUrl !== 'string' || !/^data:[^;,]+;base64,[A-Za-z0-9+/=\\s]+$/i.test(dataUrl)) {
+  if (typeof dataUrl !== 'string' || !/^data:[^;,]+;base64,[A-Za-z0-9+/=\s]+$/i.test(dataUrl)) {
     throw new Error('The attachment data is missing or is not a valid base64 file. Select the file again.')
   }
   const comma = dataUrl.indexOf(',')
-  const base64 = dataUrl.slice(comma + 1).replace(/\\s/g, '')
+  const base64 = dataUrl.slice(comma + 1).replace(/\s/g, '')
   if (!base64 || base64.length % 4 === 1) {
     throw new Error('The attachment data is incomplete or damaged. Select the file again.')
   }
@@ -642,10 +642,10 @@ function attachmentDataError(attachment: Attachment): string | null {
     return 'This attachment exceeds NOVA\\'s 5 MB per-file limit or has invalid size metadata.'
   }
   if (!attachment.dataUrl) return null
-  if (!/^data:[^;,]+;base64,[A-Za-z0-9+/=\\s]+$/i.test(attachment.dataUrl)) {
+  if (!/^data:[^;,]+;base64,[A-Za-z0-9+/=\s]+$/i.test(attachment.dataUrl)) {
     return 'NOVA could not validate the attached file data. Select the file again.'
   }
-  const encoded = attachment.dataUrl.slice(attachment.dataUrl.indexOf(',') + 1).replace(/\\s/g, '')
+  const encoded = attachment.dataUrl.slice(attachment.dataUrl.indexOf(',') + 1).replace(/\s/g, '')
   if (!encoded || encoded.length % 4 === 1) return 'The attached file appears incomplete or damaged. Select it again.'
   return null
 }
@@ -1117,7 +1117,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
         for (const slideFile of slideFiles.slice(0, 100)) {
           if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
           const xml = await zip.files[slideFile].async('text')
-          const matches = [...xml.matchAll(/<a:t(?:\\s[^>]*)?>([\\s\\S]*?)<\\/a:t>/g)]
+          const matches = [...xml.matchAll(/<a:t(?:\s[^>]*)?>([\s\\S]*?)<\\/a:t>/g)]
           const slideText = matches.map((match) => xmlDecodeText(match[1])).join(' ').trim()
           if (!slideText) continue
           const remaining = 8000 - charCount
