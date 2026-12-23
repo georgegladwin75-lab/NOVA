@@ -48,7 +48,7 @@ export function getNOVAIdentityPrompt() {
 }
 
 const READ_ONLY_TOOLS = new Set([
-  'project_inspect', 'web_search', 'fetch_url', 'research_audit',
+  'nova_capability_catalog', 'project_inspect', 'web_search', 'fetch_url', 'research_audit',
   'get_weather', 'get_datetime', 'show_cards', 'find_files',
   'list_calendar_events', 'search_gmail'
 ]);
