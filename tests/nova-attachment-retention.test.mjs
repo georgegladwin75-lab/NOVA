@@ -16,4 +16,15 @@ assert.ok(catchBlock > clearFiles, 'request failures happen after the success-on
 assert.match(app.slice(requestStart, successfulReply), /attachments:\s*allAttachmentsForAgent/,
   'all selected attachments must be included in the agent request')
 
+
+const agent = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
+const deterministicRead = agent.indexOf('const asksToInspectAttachment = attachedFiles.length > 0')
+const extraction = agent.indexOf("processAttachment('file-read', { file: file.name }, ctx)", deterministicRead)
+const injectedContext = agent.indexOf('Do not ask the user to attach these files again.', extraction)
+assert.notEqual(deterministicRead, -1, 'explicit file-inspection requests must trigger deterministic attachment reading')
+assert.ok(extraction > deterministicRead, 'attached files must be extracted before the model answers')
+assert.ok(injectedContext > extraction, 'extracted content and attachment identity must be supplied to the model')
+assert.match(agent.slice(deterministicRead, extraction), /!\\/\\\\b\\(create\\|write\\|generate\\|edit\\|replace\\|convert\\|merge\\|split\\|rotate\\|compress\\)\\\\b\\/i,
+  'file-creation and editing requests must not be diverted into read-only extraction')
+
 console.log('NOVA attachment retention regression checks passed.')
