@@ -9,6 +9,10 @@ import { assessLocalTaskCompletion, isLocalToolFailure } from '../src/core/taskO
   assert.equal(isLocalToolFailure('Tool failed: disk full'), true)
   assert.equal(isLocalToolFailure('Could not open the attached file.'), true)
   assert.equal(isLocalToolFailure('This operation is not supported on the phone yet.'), true)
+  assert.equal(isLocalToolFailure('NOVA cannot read the older DOC format on this phone yet.'), true)
+  assert.equal(isLocalToolFailure('The spreadsheet has no readable content.'), true)
+  assert.equal(isLocalToolFailure('The attachment data is incomplete or damaged. Select the file again.'), true)
+  assert.equal(isLocalToolFailure('[Spreadsheet preview limited to 20 sheets; original file is unchanged.]'), false)
   assert.equal(isLocalToolFailure('Created report.pdf.'), false)
   assert.equal(isLocalToolFailure('Found three useful sources.'), false)
 
