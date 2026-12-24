@@ -83,6 +83,7 @@ export type ChatTask = {
   result?: {
     reply: string
     model: string
+    completion?: { status: 'completed' | 'incomplete'; reasons: string[] }
     cards?: LocalCard[]
     actions?: LocalPhoneAction[]
     sources?: { title: string; url: string }[]
