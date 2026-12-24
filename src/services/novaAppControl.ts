@@ -22,6 +22,7 @@ type NovaAppControlBridge = {
   getStatus(): Promise<{ enabled: boolean; settingsAction: string }>
   openAccessibilitySettings(): Promise<void>
   inspectActiveScreen(): Promise<NovaVisibleScreen>
+  scrollActiveScreen(options: { direction: 'forward' | 'backward' }): Promise<{ enabled: boolean; success: boolean; direction?: string; message: string }>
   requestContactsPermission(): Promise<{ status: string }>
   findContacts(options: { query: string }): Promise<{ matches: { name: string; phoneNumbers: string[] }[]; count: number }>
 }
@@ -51,4 +52,9 @@ export async function requestNovaContactsPermission(): Promise<{ status: string 
 export async function findNovaContacts(query: string): Promise<{ matches: { name: string; phoneNumbers: string[] }[]; count: number }> {
   if (!Capacitor.isNativePlatform()) throw new Error('Contacts lookup is only available in the NOVA Android app.')
   return bridge.findContacts({ query })
+}
+
+export async function scrollNovaActiveApp(direction: 'forward' | 'backward'): Promise<{ enabled: boolean; success: boolean; direction?: string; message: string }> {
+  if (!Capacitor.isNativePlatform()) throw new Error('App scrolling is only available in the NOVA Android app.')
+  return bridge.scrollActiveScreen({ direction })
 }
