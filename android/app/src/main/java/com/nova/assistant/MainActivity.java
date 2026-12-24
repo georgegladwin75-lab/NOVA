@@ -3,6 +3,9 @@ package com.nova.assistant;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.content.SharedPreferences;
 import android.view.View;
 import android.view.Window;
 import android.webkit.WebSettings;
@@ -26,6 +29,10 @@ import com.getcapacitor.WebViewListener;
 public class MainActivity extends BridgeActivity {
     private static final long EXIT_WINDOW_MS = 2000L;
     private long lastBackPressAt = 0L;
+    private boolean rendererRecoveryScheduled = false;
+    private static final String RENDERER_RECOVERY_PREFS = "nova_renderer_recovery";
+    private static final String LAST_RENDERER_RECOVERY_AT = "last_recovery_at";
+    private static final long RENDERER_RECOVERY_COOLDOWN_MS = 5 * 60 * 1000L;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -57,10 +64,40 @@ public class MainActivity extends BridgeActivity {
                         MainActivity.this,
                         "Android WebView renderer process gone; reason=" + reason
                     );
-                    // We record the event but do not claim recovery: safely
-                    // rebuilding Capacitor's bridge requires a full WebView
-                    // lifecycle reset, not reuse of this terminated instance.
-                    return false;
+                    if (rendererRecoveryScheduled) {
+                        return true;
+                    }
+
+                    SharedPreferences recoveryPrefs = getSharedPreferences(
+                        RENDERER_RECOVERY_PREFS,
+                        MODE_PRIVATE
+                    );
+                    long now = System.currentTimeMillis();
+                    long lastRecoveryAt = recoveryPrefs.getLong(LAST_RENDERER_RECOVERY_AT, 0L);
+                    if (lastRecoveryAt > 0L && now - lastRecoveryAt < RENDERER_RECOVERY_COOLDOWN_MS) {
+                        NovaWebViewDiagnosticsPlugin.record(
+                            MainActivity.this,
+                            "Android WebView recovery suppressed; another recovery was attempted within five minutes"
+                        );
+                        return false;
+                    }
+
+                    // Capacitor owns this WebView and its Bridge references. Do not
+                    // reuse or manually replace the dead instance. Recreate the
+                    // Activity so BridgeActivity tears down the old Bridge/WebView
+                    // through its normal lifecycle and builds a fresh one in onCreate.
+                    rendererRecoveryScheduled = true;
+                    recoveryPrefs.edit().putLong(LAST_RENDERER_RECOVERY_AT, now).commit();
+                    NovaWebViewDiagnosticsPlugin.record(
+                        MainActivity.this,
+                        "Android WebView recovery scheduled through Activity recreation"
+                    );
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            recreate();
+                        }
+                    });
+                    return true;
                 }
             });
         }
