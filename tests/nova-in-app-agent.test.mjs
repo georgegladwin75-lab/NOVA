@@ -90,6 +90,23 @@ let lastRequest = null
   assert.match(bridge, /findNovaContacts/)
 }
 
+// App scrolling is bounded, permission-gated and only targets scrollable visible controls.
+{
+  const { readFile } = await import('node:fs/promises')
+  const agent = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
+  const native = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaAccessibilityService.java', import.meta.url), 'utf8')
+  const plugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaAppControlPlugin.java', import.meta.url), 'utf8')
+  const bridge = await readFile(new URL('../src/services/novaAppControl.ts', import.meta.url), 'utf8')
+  assert.match(agent, /fn\(['"]scroll_active_app['"]/)
+  assert.match(agent, /name === 'scroll_active_app'/)
+  assert.match(native, /node\.isScrollable\(\)/)
+  assert.match(native, /ACTION_SCROLL_FORWARD/)
+  assert.match(native, /ACTION_SCROLL_BACKWARD/)
+  assert.match(native, /visited < 80/)
+  assert.match(plugin, /scrollActiveScreen/)
+  assert.match(bridge, /scrollNovaActiveApp/)
+}
+
 // New in-app capabilities must be both advertised to the model and dispatched locally.
 {
   const { readFile } = await import('node:fs/promises')
