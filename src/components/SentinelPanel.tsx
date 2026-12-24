@@ -17,6 +17,7 @@ export default function SentinelPanel() {
   const [open, setOpen] = useState(false)
   const [events, setEvents] = useState<SentinelEvent[]>([])
   const [notice, setNotice] = useState('')
+  const [nativeStatus, setNativeStatus] = useState<'not-applicable' | 'available' | 'unavailable'>('not-applicable')
 
   const refresh = useCallback(async () => {
     const localEvents = getSentinelEvents()
@@ -25,14 +26,15 @@ export default function SentinelPanel() {
       try {
         const result = await NativeDiagnostics.getEvents()
         nativeEvents = Array.isArray(result.events) ? result.events : []
+        setNativeStatus('available')
       } catch {
-        // Native diagnostics are supplementary; local Sentinel remains available.
+        // Make incomplete reports visible instead of silently implying native logs were read.
+        setNativeStatus('unavailable')
       }
     }
     setEvents([...localEvents, ...nativeEvents]
       .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
       .slice(0, 100))
-    setNotice('')
   }, [])
 
   useEffect(() => {
@@ -47,6 +49,7 @@ export default function SentinelPanel() {
       product: 'NOVA',
       exportedAt: new Date().toISOString(),
       eventCount: events.length,
+      nativeDiagnostics: nativeStatus,
       events,
     }
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
@@ -77,6 +80,9 @@ export default function SentinelPanel() {
       {open && (
         <div>
           <p>Local runtime diagnostics. Events remain on this device unless you export them.</p>
+          {Capacitor.isNativePlatform() && (
+            <p role="status">Android diagnostics: {nativeStatus === 'available' ? 'connected' : nativeStatus === 'unavailable' ? 'unavailable — exported report may be incomplete' : 'checking'}.</p>
+          )}
           <div className="activity-item">
             <strong>{events.length} recorded events</strong>
             <div>
