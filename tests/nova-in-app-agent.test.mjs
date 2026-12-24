@@ -3,6 +3,7 @@ import { localRoute } from '../src/core/localApi.ts'
 import { getChatTask } from '../src/core/inAppAgent.ts'
 import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
 import { assessLocalTaskCompletion, isLocalToolFailure } from '../src/core/taskOutcome.ts'
+import { shouldRetryLocalTool, retryProgressMessage } from '../src/core/taskRecovery.ts'
 
 // Completion must be based on execution evidence, not merely a non-empty model reply.
 {
@@ -15,6 +16,19 @@ import { assessLocalTaskCompletion, isLocalToolFailure } from '../src/core/taskO
   assert.equal(isLocalToolFailure('[Spreadsheet preview limited to 20 sheets; original file is unchanged.]'), false)
   assert.equal(isLocalToolFailure('Created report.pdf.'), false)
   assert.equal(isLocalToolFailure('Found three useful sources.'), false)
+  assert.equal(isLocalToolFailure('Search failed (HTTP 503).'), true)
+  assert.equal(isLocalToolFailure('Weather service failed.'), false)
+
+  // Only transient failures in explicitly read-only network tools may retry.
+  assert.equal(shouldRetryLocalTool('web_search', 'Search failed (HTTP 503).', 0), true)
+  assert.equal(shouldRetryLocalTool('fetch_url', 'Tool failed: fetch failed', 0), true)
+  assert.equal(shouldRetryLocalTool('get_weather', 'Weather request timed out', 0), true)
+  assert.equal(shouldRetryLocalTool('create_pdf', 'Tool failed: network error', 0), false)
+  assert.equal(shouldRetryLocalTool('schedule_reminder', 'Tool failed: network error', 0), false)
+  assert.equal(shouldRetryLocalTool('web_search', 'Search failed (HTTP 503).', 1), false)
+  assert.equal(shouldRetryLocalTool('web_search', 'Search failed (HTTP 400).', 0), false)
+  assert.match(retryProgressMessage('fetch_url'), /Retrying once/)
+
 
   assert.deepEqual(assessLocalTaskCompletion({ reply: 'Finished.' }), {
     status: 'completed',
@@ -35,6 +49,8 @@ import { assessLocalTaskCompletion, isLocalToolFailure } from '../src/core/taskO
   assert.match(source, /for \(const call of answer\.toolCalls\)/, 'dependent tool calls execute in declared order')
   assert.doesNotMatch(source, /Promise\.all\(answer\.toolCalls\.map/, 'tool steps are not launched concurrently')
   assert.match(source, /task\.status = completion\.status/, 'task status uses deterministic completion checks')
+  assert.match(source, /shouldRetryLocalTool\(call\.name, output, attempt\)/, 'only classified read-only transient failures are retried')
+  assert.match(source, /attempt \+= 1/, 'retry attempts are bounded and tracked')
 }
 
 // New in-app capabilities must be both advertised to the model and dispatched locally.
