@@ -81,3 +81,14 @@ assert.ok(main.includes('addWebViewListener(new WebViewListener()'), 'renderer t
 assert.ok(main.includes('onRenderProcessGone(WebView view'), 'native renderer process termination is captured')
 assert.ok(main.includes('renderer process gone; reason='), 'native diagnostics record renderer crash versus system kill')
 assert.ok(main.includes('return false;'), 'NOVA does not falsely claim renderer recovery')
+
+const manifest = await read('../android/app/src/main/AndroidManifest.xml');
+const messageExtras = await read('../src/components/MessageExtras.tsx');
+assert.ok(shellPlugin.includes('runOnUiThread'), 'Android launches the external file handoff on the UI thread');
+assert.ok(shellPlugin.includes('queryIntentActivities(view'), 'Android checks for a compatible file viewer');
+assert.ok(shellPlugin.includes('Intent.ACTION_SEND'), 'Android offers a share-sheet fallback when no viewer is installed');
+assert.ok(shellPlugin.includes('The file was created, but Android has no app available'), 'missing file handlers produce an actionable error');
+assert.ok(manifest.includes('<action android:name="android.intent.action.VIEW" />') && manifest.includes('<data android:mimeType="*/*" />'), 'Android package visibility includes file viewers');
+assert.ok(manifest.includes('<action android:name="android.intent.action.SEND" />'), 'Android package visibility includes share handlers');
+assert.ok(messageExtras.includes('Preparing file for Android'), 'file card shows opening progress');
+assert.ok(messageExtras.includes('Android received the file'), 'file card confirms handoff only after native bridge resolves');
