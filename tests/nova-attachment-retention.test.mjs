@@ -29,4 +29,17 @@ assert.ok(injectedContext > extraction, 'extracted content and attachment identi
 assert.ok(agent.includes("!/" + String.raw`\b(create|write|generate|edit|replace|convert|merge|split|rotate|compress)\b` + "/i.test(latestRequest)"),
   'file-creation and editing requests must not be diverted into read-only extraction')
 
+const draftStore = await readFile(new URL('../src/core/attachmentDraftStore.ts', import.meta.url), 'utf8')
+assert.match(app, /loadAttachmentDraft\(\)\.then/, 'saved attachment drafts are restored on app startup')
+assert.match(app, /setSelectedImage\(current => current \|\| draft\.image\)/, 'recovery does not overwrite an image selected while storage is loading')
+assert.match(app, /setSelectedFiles\(current => current\.length \? current : draft\.files\)/, 'recovery does not overwrite files selected while storage is loading')
+assert.match(app, /saveAttachmentDraft\(selectedImage, selectedFiles\)/, 'composer attachment changes are persisted outside localStorage')
+assert.match(app, /Attachment recovery: saved local attachments restored/, 'successful attachment restoration is traced in Sentinel')
+assert.match(app, /clearAttachmentDraft\(\)/, 'completed requests clear the durable attachment draft')
+assert.match(draftStore, /indexedDB\.open\(DB_NAME, 1\)/, 'attachment bytes are stored in IndexedDB rather than localStorage')
+assert.match(draftStore, /MAX_AGE_MS = 24 \* 60 \* 60 \* 1000/, 'abandoned attachment drafts expire after 24 hours')
+assert.match(draftStore, /store\.put\(draft, DRAFT_KEY\)/, 'the current attachment draft is written atomically to IndexedDB')
+assert.match(draftStore, /store\.delete\(DRAFT_KEY\)/, 'empty or cleared attachment drafts are removed')
+assert.match(draftStore, /Date\.now\(\) - draft\.updatedAt > MAX_AGE_MS/, 'expired attachment drafts are discarded during recovery')
+
 console.log('NOVA attachment retention regression checks passed.')
