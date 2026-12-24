@@ -55,6 +55,23 @@ let lastRequest = null
   assert.match(source, /attempt \+= 1/, 'retry attempts are bounded and tracked')
 }
 
+// Cross-app awareness is read-only and must be registered, permission-gated and accurately described.
+{
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
+  const native = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaAccessibilityService.java', import.meta.url), 'utf8')
+  const manifest = await readFile(new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8')
+  for (const tool of ['app_control_status', 'inspect_active_app', 'enable_app_control']) {
+    assert.match(source, new RegExp(`fn\\(['"]${tool}['"]`), `${tool} is advertised`)
+    assert.match(source, new RegExp(`name === ['"]${tool}['"]`), `${tool} is dispatched`)
+  }
+  assert.match(native, /readVisibleScreen/)
+  assert.match(native, /node\.isPassword\(\)/, 'password fields are identified')
+  assert.match(native, /visited < 80/, 'screen inspection is bounded')
+  assert.match(manifest, /BIND_ACCESSIBILITY_SERVICE/)
+  assert.doesNotMatch(native, /performAction\(/, 'this milestone must not execute UI actions')
+}
+
 // New in-app capabilities must be both advertised to the model and dispatched locally.
 {
   const { readFile } = await import('node:fs/promises')
