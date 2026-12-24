@@ -1092,8 +1092,10 @@ for (const testCase of [
       now: () => 1000,
     }
   )
-  const task = await waitFor(started.json.taskId, 'completed')
-  assert.equal(task.result.reply, 'invalid range handled')
+  const task = await waitFor(started.json.taskId, 'incomplete')
+  assert.ok(task.result.reply.includes('invalid range handled'))
+  assert.equal(task.result.completion.status, 'incomplete')
+  assert.ok(task.result.completion.reasons.some((reason) => reason.includes('process_attachment did not complete successfully')))
 }
 
 // PDF text reading returns text from an attached PDF.
