@@ -1,0 +1,42 @@
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
+export type NovaVisibleControl = {
+  text: string
+  description: string
+  className: string
+  clickable: boolean
+  editable: boolean
+  password: boolean
+}
+
+export type NovaVisibleScreen = {
+  enabled: boolean
+  available: boolean
+  packageName?: string
+  controls?: NovaVisibleControl[]
+  truncated?: boolean
+  message?: string
+}
+
+type NovaAppControlBridge = {
+  getStatus(): Promise<{ enabled: boolean; settingsAction: string }>
+  openAccessibilitySettings(): Promise<void>
+  inspectActiveScreen(): Promise<NovaVisibleScreen>
+}
+
+const bridge = registerPlugin<NovaAppControlBridge>('NovaAppControl')
+
+export async function getNovaAppControlStatus(): Promise<{ enabled: boolean; settingsAction: string }> {
+  if (!Capacitor.isNativePlatform()) return { enabled: false, settingsAction: 'unsupported-on-web' }
+  return bridge.getStatus()
+}
+
+export async function openNovaAccessibilitySettings(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) throw new Error('Android app control is only available in the NOVA Android app.')
+  await bridge.openAccessibilitySettings()
+}
+
+export async function inspectNovaActiveApp(): Promise<NovaVisibleScreen> {
+  if (!Capacitor.isNativePlatform()) throw new Error('Android app inspection is only available in the NOVA Android app.')
+  return bridge.inspectActiveScreen()
+}
