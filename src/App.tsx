@@ -1002,6 +1002,13 @@ window.speechSynthesis?.cancel?.()
             throw new Error('NOVA returned an invalid task result.')
           }
         }
+
+        if (statusPayload.status === 'incomplete') {
+          data = statusPayload.result
+          if (!data || typeof data.reply !== 'string') {
+            throw new Error('NOVA returned an invalid incomplete-task report.')
+          }
+        }
       }
 
       if (currentRequest !== requestId.current) return
