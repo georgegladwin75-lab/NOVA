@@ -118,7 +118,7 @@ const SYSTEM_PROMPT = [
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'When the user asks to message, email or text someone, prepare a draft with send_now=false and wait for the user to approve before handing it to another app. Never treat a request to compose as approval to send.',
   'For tasks inside another Android app, first check app_control_status. If access is enabled, use inspect_active_app to understand the visible screen before deciding the next step. If disabled, use enable_app_control and ask the user to enable NOVA in Android Accessibility settings. Screen inspection is read-only in this milestone: never claim to tap, type, send, purchase or complete an in-app action through accessibility yet. Use existing supported Android intents or app-specific tools where available, and report limitations honestly.',
-  'Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for. Opening an app is a routine reversible action: always set run_now=true and never ask for confirmation. For alarms, timers, calendar changes and calls, ask for clear voice or typed confirmation before execution.',
+  'When a user names a person for a call or message, use find_contacts first instead of asking for their phone number. If no contact matches or Contacts permission is denied, explain that clearly. If several contacts match, ask the user to choose. For calls, use the resolved number and still ask for confirmation. For WhatsApp, prepare a draft using the resolved number and never send without explicit approval. Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for. Opening an app is a routine reversible action: always set run_now=true and never ask for confirmation. For alarms, timers, calendar changes and calls, ask for clear voice or typed confirmation before execution.',
       'When the user explicitly asks for a follow-up or agrees to one, use create_follow_up so it is saved on-device and backed by an Android notification. Do not invent commitments, silently schedule check-ins, or create recurring notifications without consent. Use list_follow_ups and complete_follow_up to manage them.' ,
   'Use process_attachment for files already attached to this chat. The attachment data is passed to the tool; do not ask the user to attach the same file again. Supported jobs include image-to-PDF, image compression/conversion/resizing/cropping/rotation, PDF merge/split/read, text/CSV/TSV/JSON conversion and formatting, DOCX/XLSX/PPTX text extraction, and text find/replace. If an attachment is present, select it by its supplied name or use the first attachment. Be honest about formats and operations that are not supported.',
   'Use calculate for math, convert_units for unit conversion, generate_password, hash_text, uuid_generate, random_number, text_stats, get_weather, create_* tools to make new files, and file-read/file-edit kinds to work on attached text or PDF files.',
@@ -155,6 +155,7 @@ const TOOLS = [
   fn('notification_status', 'Check NOVA reminder delivery status, pending Android notifications and blocked notifications.', {}),
   fn('open_installed_app', 'Open an installed Android app by its visible app name. Use for routine app launching.', { app: S }, ['app']),
   fn('app_control_status', 'Check whether NOVA has user-enabled Android Accessibility access for inspecting other apps.', {}),
+  fn('find_contacts', 'Search the user\'s Android contacts by name after asking for Contacts permission. Return matching names and phone numbers; if several matches exist ask which person.', { query: S }, ['query']),
   fn('inspect_active_app', 'Read a bounded snapshot of visible controls in the currently active app. Use only when needed for the user\'s current task; password fields are never read.', {}),
   fn('enable_app_control', 'Open Android Accessibility settings so the user can explicitly enable NOVA app interaction. Never claim it is enabled until status confirms it.', {}),
   fn('open_webpage', 'Open an HTTP or HTTPS webpage in the phone browser. This is a visible browser handoff, not hidden website automation.', { url: S }, ['url']),
@@ -1843,6 +1844,21 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const fileOut = await binaryFile(`${fileBase(file.name)}-annotated.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
     ctx.files.push(fileOut)
     return `Created ${fileOut.name} with an annotation on page ${pageNumber}. The original PDF was not changed.`
+  }
+
+  if (name === 'find_contacts') {
+    try {
+      const { findNovaContacts, requestNovaContactsPermission } = await import('../services/novaAppControl.ts')
+      const permission = await requestNovaContactsPermission()
+      if (permission.status !== 'granted') return 'Contacts permission was not granted. Ask the user to enable Contacts access in Android settings; do not request a phone number as a workaround.'
+      const query = String(args.query ?? '').trim()
+      if (!query) return 'A contact name is required.'
+      const result = await findNovaContacts(query)
+      if (!result.count) return `No contact matching "${query}" was found in the phone contacts.`
+      return JSON.stringify(result)
+    } catch (error) {
+      return `Contact lookup failed: ${error instanceof Error ? error.message : 'native service error'}`
+    }
   }
 
   if (name === 'app_control_status' || name === 'inspect_active_app' || name === 'enable_app_control') {
