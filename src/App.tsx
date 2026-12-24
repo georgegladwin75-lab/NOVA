@@ -135,6 +135,24 @@ function loadMessages(): Message[] {
   }
 }
 
+function persistMessages(messages: Message[]): void {
+  try {
+    const saved = messages.slice(-30).map(message => ({
+      id: message.id,
+      role: message.role,
+      // Keep local recovery storage bounded. The visible in-memory message is
+      // unchanged; only the durable transcript copy is capped.
+      content: message.content.slice(0, 4000),
+      cards: message.cards,
+      files: message.files,
+    }))
+    localStorage.setItem(CHAT_KEY, JSON.stringify(saved))
+  } catch {
+    // A storage quota/private-mode failure must not interrupt the conversation.
+    recordSentinelEvent('app-diagnostic', 'Chat history could not be saved to local storage')
+  }
+}
+
 const formatMarkdown = (content: string) =>
   content.replace(/<br\s*\/?\s*>/gi, "  \n").replace(/\\\[([\s\S]*?)\\\]/g, (_, math) => "\n$$\n" + math + "\n$$\n").replace(/\\\(([\s\S]*?)\\\)/g, (_, math) => "$" + math + "$")
 
@@ -427,12 +445,7 @@ export default function App() {
   }, [showFullHistory])
 
   useEffect(() => {
-    localStorage.setItem(
-      CHAT_KEY,
-      JSON.stringify(
-        messages.map(m => ({ id: m.id, role: m.role, content: m.content, cards: m.cards, files: m.files }))
-      )
-    )
+    persistMessages(messages)
     const container = messagesContainerRef.current
     if (container) container.scrollTop = container.scrollHeight
     const stage = stageRef.current
@@ -647,7 +660,9 @@ export default function App() {
           : await resolveAction(pending.item, verdict === 'yes' ? 'run' : 'cancel')
         const userMessage: Message = { id: createId(), role: 'user', content }
         const assistantMessage: Message = { id: createId(), role: 'assistant', content: result }
-        setMessages(current => [...current, userMessage, assistantMessage].slice(-40))
+        const nextMessages = [...messages, userMessage, assistantMessage].slice(-30)
+        persistMessages(nextMessages)
+        setMessages(nextMessages)
         setInput('')
         showReply(assistantMessage)
         await speakNow(result)
@@ -720,6 +735,9 @@ window.speechSynthesis?.cancel?.()
       content: outgoing || 'Please describe this image.',
     }
     const nextMessages = [...messages, userMessage].slice(-30)
+    // Persist the user's turn before starting network/agent work. If Android
+    // kills the WebView now, the submitted prompt remains in chat history.
+    persistMessages(nextMessages)
     setMessages(nextMessages)
     setInput('')
     // Keep attachments in the composer until the task succeeds. If the provider
