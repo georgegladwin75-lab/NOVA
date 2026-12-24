@@ -72,6 +72,24 @@ let lastRequest = null
   assert.doesNotMatch(native, /performAction\(/, 'this milestone must not execute UI actions')
 }
 
+// Android contact lookup must be permission-gated and used for named recipients.
+{
+  const { readFile } = await import('node:fs/promises')
+  const agent = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
+  const plugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaAppControlPlugin.java', import.meta.url), 'utf8')
+  const manifest = await readFile(new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8')
+  const bridge = await readFile(new URL('../src/services/novaAppControl.ts', import.meta.url), 'utf8')
+  assert.match(agent, /fn\(['"]find_contacts['"]/)
+  assert.match(agent, /name === 'find_contacts'/)
+  assert.match(agent, /use find_contacts first instead of asking for their phone number/)
+  assert.match(plugin, /READ_CONTACTS/)
+  assert.match(plugin, /requestPermissionForAlias\("contacts"/)
+  assert.match(plugin, /ContactsContract\.Contacts\.CONTENT_URI/)
+  assert.match(plugin, /ContactsContract\.CommonDataKinds\.Phone\.CONTENT_URI/)
+  assert.match(manifest, /android\.permission\.READ_CONTACTS/)
+  assert.match(bridge, /findNovaContacts/)
+}
+
 // New in-app capabilities must be both advertised to the model and dispatched locally.
 {
   const { readFile } = await import('node:fs/promises')
