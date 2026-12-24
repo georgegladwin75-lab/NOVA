@@ -72,6 +72,36 @@ async function waitFor(taskId, wanted, tries = 100) {
   throw new Error(`task never reached ${wanted}: ${JSON.stringify(getChatTask(taskId))}`)
 }
 
+// A successful-sounding final sentence cannot hide a failed tool operation.
+{
+  let round = 0
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'Read the attached file and summarize it.' }] },
+    deps(async () => {
+      round += 1
+      if (round === 1) {
+        const call = {
+          index: 0,
+          id: 'missing-attachment',
+          type: 'function',
+          function: { name: 'process_attachment', arguments: JSON.stringify({ kind: 'file-read' }) },
+        }
+        return sseResponse([
+          `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+          'data: [DONE]\n\n',
+        ])
+      }
+      return sseResponse([event('I completed the summary.'), 'data: [DONE]\n\n'])
+    })
+  )
+  const task = await waitFor(started.json.taskId, 'incomplete')
+  assert.equal(round, 2)
+  assert.equal(task.result.completion.status, 'incomplete')
+  assert.match(task.result.reply, /I have not completed the full task yet/)
+  assert.match(task.result.reply, /process_attachment did not complete successfully/)
+}
+
 let lastRequest = null
 
 function deps(reply) {
