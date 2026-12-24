@@ -21,14 +21,20 @@ const isAudio = (name: string) => /\.(mp3|wav|ogg)$/i.test(name)
 function FileView({ file }: { file: AgentFile }) {
   const local = isLocalFileUrl(file.url)
   const [message, setMessage] = useState('')
+  const [opening, setOpening] = useState(false)
 
   async function openFile() {
-    setMessage('')
+    if (opening) return
+    setOpening(true)
+    setMessage('Preparing file for Android…')
     try {
       if (!local) throw new Error('This is an old server file link. Recreate the file in this phone-only NOVA build.')
       await openLocalFile({ name: file.name, url: file.url })
+      setMessage('Android received the file. Choose an app if prompted.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not open the file.')
+    } finally {
+      setOpening(false)
     }
   }
 
@@ -38,8 +44,8 @@ function FileView({ file }: { file: AgentFile }) {
       {local && isImage(file.name) && <img src={file.url} alt={file.name} loading="lazy" decoding="async" />}
       {local && isAudio(file.name) && <audio controls preload="none" src={file.url} />}
       {local ? (
-        <button type="button" className="agent-go" onClick={() => void openFile()}>
-          Open {mimeForFile(file.name).startsWith('image/') ? 'image' : 'file'}
+        <button type="button" className="agent-go" disabled={opening} onClick={() => void openFile()}>
+          {opening ? 'Opening…' : `Open ${mimeForFile(file.name).startsWith('image/') ? 'image' : 'file'}`}
         </button>
       ) : (
         <p className="agent-status">This old file link is unavailable in the phone-only build.</p>
