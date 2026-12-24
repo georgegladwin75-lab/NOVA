@@ -82,12 +82,25 @@ public class MainActivity extends BridgeActivity {
                         return false;
                     }
 
+                    // Persist the loop guard before scheduling recovery. If storage
+                    // cannot confirm the write, let Android handle the renderer failure
+                    // instead of risking an uncontrolled Activity recreation loop.
+                    boolean recoveryGuardSaved = recoveryPrefs.edit()
+                        .putLong(LAST_RENDERER_RECOVERY_AT, now)
+                        .commit();
+                    if (!recoveryGuardSaved) {
+                        NovaWebViewDiagnosticsPlugin.record(
+                            MainActivity.this,
+                            "Android WebView recovery not scheduled; cooldown guard could not be persisted"
+                        );
+                        return false;
+                    }
+
                     // Capacitor owns this WebView and its Bridge references. Do not
                     // reuse or manually replace the dead instance. Recreate the
                     // Activity so BridgeActivity tears down the old Bridge/WebView
                     // through its normal lifecycle and builds a fresh one in onCreate.
                     rendererRecoveryScheduled = true;
-                    recoveryPrefs.edit().putLong(LAST_RENDERER_RECOVERY_AT, now).commit();
                     NovaWebViewDiagnosticsPlugin.record(
                         MainActivity.this,
                         "Android WebView recovery scheduled through Activity recreation"
