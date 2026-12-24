@@ -1,3 +1,4 @@
+import { recordSentinelEvent } from '../core/sentinel'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 type Props = { children: ReactNode }
@@ -13,6 +14,7 @@ export default class AppErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[NOVA] UI render failure', error, info.componentStack)
+    recordSentinelEvent('app-diagnostic', `UI render failure: ${error.message}`)
   }
 
   render() {
