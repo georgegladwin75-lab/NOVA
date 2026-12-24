@@ -118,6 +118,8 @@ let lastRequest = null
   assert.match(agent, /fn\(['"]set_active_text['"]/)
   assert.match(agent, /name === 'tap_active_control' \|\| name === 'set_active_text'/)
   assert.match(native, /blockedSensitiveLabel/)
+  assert.match(native, /allowedNavigationLabel/)
+  assert.match(native, /safe navigation allowlist/)
   assert.match(native, /ACTION_CLICK/)
   assert.match(native, /ACTION_SET_TEXT/)
   assert.match(native, /node\.isPassword\(\)/)
