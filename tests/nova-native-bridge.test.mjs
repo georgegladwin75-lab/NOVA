@@ -71,6 +71,7 @@ assert.ok(main.includes('setWebViewRenderProcessClient'), 'renderer responsivene
 assert.ok(main.includes('onRenderProcessUnresponsive') && main.includes('onRenderProcessResponsive'), 'both renderer health transitions are captured')
 assert.ok(webViewDiagnostics.includes('MAX_EVENTS = 50'), 'native diagnostic history is bounded')
 assert.ok(webViewDiagnostics.includes('SharedPreferences'), 'native diagnostics survive WebView reloads')
+assert.ok(webViewDiagnostics.includes('timestamp.setTimeZone(TimeZone.getTimeZone("UTC"))'), 'native diagnostic timestamps are genuinely UTC')
 assert.ok(webViewDiagnostics.includes('public void getEvents') && webViewDiagnostics.includes('public void clear'), 'native diagnostics can be exported and cleared')
 assert.ok(sentinelPanel.includes("registerPlugin<NativeWebViewDiagnostics>('NovaWebViewDiagnostics')"), 'Sentinel reads native WebView events')
 assert.ok(sentinelPanel.includes('nativeEvents = Array.isArray(result.events)'), 'Sentinel merges native and JavaScript events')
