@@ -16,6 +16,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 /**
  * The native shell around NOVA's web UI. It removes the things that made the
@@ -43,6 +44,26 @@ public class MainActivity extends BridgeActivity {
 
         applySystemBars();
         configureWebView();
+        // Capacitor's BridgeWebViewClient forwards renderer termination to
+        // WebViewListener. Observe it without replacing the client.
+        if (getBridge() != null) {
+            getBridge().addWebViewListener(new WebViewListener() {
+                @Override
+                public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                    String reason = detail != null && detail.didCrash()
+                        ? "crashed"
+                        : "was killed by the system";
+                    NovaWebViewDiagnosticsPlugin.record(
+                        MainActivity.this,
+                        "Android WebView renderer process gone; reason=" + reason
+                    );
+                    // We record the event but do not claim recovery: safely
+                    // rebuilding Capacitor's bridge requires a full WebView
+                    // lifecycle reset, not reuse of this terminated instance.
+                    return false;
+                }
+            });
+        }
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
