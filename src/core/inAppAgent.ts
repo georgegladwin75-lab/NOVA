@@ -22,6 +22,7 @@ import { recordLocalDraftHistory } from './localDraftHistory.ts'
 import { recognizeImageDataUrl } from '../services/ocrService.ts'
 import { listNOVACapabilities, getNOVACapabilitySummary } from './capabilityRegistry.ts'
 import { assessLocalTaskCompletion, isLocalToolFailure } from './taskOutcome.ts'
+import { retryProgressMessage, shouldRetryLocalTool } from './taskRecovery.ts'
 
 declare global {
   interface Uint8Array {
@@ -497,8 +498,7 @@ function buildMessages(messages: unknown[], memories: string[]) {
           return []
         })
         return { role: message.role, content: parts }
-      }
-      return { role: message.role, content: textOf(message.content).slice(0, 4000) }
+      }      return { role: message.role, content: textOf(message.content).slice(0, 4000) }
     })
     .filter((message) => Array.isArray(message.content) ? message.content.length > 0 : typeof message.content === 'string' && message.content.trim().length > 0)
 
@@ -997,8 +997,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
           const lines = new Map<number, { x: number; text: string }[]>()
           for (const item of items) {
             const x = Number(item.transform?.[4] ?? 0)
-            const y = Number(item.transform?.[5] ?? 0)
-            const lineKey = Math.round(y / 2) * 2
+            const y = Number(item.transform?.[5] ?? 0)            const lineKey = Math.round(y / 2) * 2
             const line = lines.get(lineKey) ?? []
             line.push({ x, text: item.str })
             lines.set(lineKey, line)
@@ -1497,8 +1496,7 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     if (records.length < 2) return `That ${delimiter === '\t' ? 'TSV' : 'CSV'} needs a header row and at least one data row.`
     const usedKeys = new Set<string>()
     const header = records[0].map((key, index) => {
-      const baseKey = key.trim() || `column${index + 1}`
-      let uniqueKey = baseKey
+      const baseKey = key.trim() || `column${index + 1}`      let uniqueKey = baseKey
       let suffix = 2
       while (usedKeys.has(uniqueKey)) uniqueKey = `${baseKey}_${suffix++}`
       usedKeys.add(uniqueKey)
@@ -1998,7 +1996,6 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     }
 
     if (!results.length && !data.answer) return 'No results.'
-
     const body = results
       .map((r, i) => `${i + 1}. ${r.title || 'Untitled'} — ${r.url}\n${(r.content || '').slice(0, 500)}`)
       .join('\n\n')
@@ -2497,8 +2494,7 @@ async function callGroq({
 
       for (const call of delta?.tool_calls || []) {
         if (!call || typeof call !== 'object') continue
-        const index = typeof call.index === 'number' && Number.isSafeInteger(call.index) ? call.index : calls.length
-        // Provider-controlled indexes must never create sparse, unbounded arrays.
+        const index = typeof call.index === 'number' && Number.isSafeInteger(call.index) ? call.index : calls.length        // Provider-controlled indexes must never create sparse, unbounded arrays.
         if (index < 0 || index >= maxToolCalls) continue
         const slot = (calls[index] ??= { id: '', name: '', arguments: '' })
         if (typeof call.id === 'string' && call.id) slot.id = call.id.slice(0, 200)
@@ -2785,10 +2781,18 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           } catch { args = {} }
           const childCtx = { ...ctx, cards: [], actions: [], sources: [], files: [], pendingDrafts: [] }
           let output = ''
-          try { output = await runLocalTool(call.name, args, childCtx) }
-          catch (error) {
-            if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) { task.status = 'cancelled'; task.partial = ''; return }
-            output = 'Tool failed: ' + (error instanceof Error ? error.message : 'unknown error')
+          let attempt = 0
+          for (;;) {
+            try { output = await runLocalTool(call.name, args, childCtx) }
+            catch (error) {
+              if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) { task.status = 'cancelled'; task.partial = ''; return }
+              output = 'Tool failed: ' + (error instanceof Error ? error.message : 'unknown error')
+            }
+            if (!shouldRetryLocalTool(call.name, output, attempt)) break
+            attempt += 1
+            task.progress.push({ message: retryProgressMessage(call.name) })
+            await new Promise<void>((resolve) => setTimeout(resolve, 250))
+            if (controller.signal.aborted) { task.status = 'cancelled'; task.partial = ''; return }
           }
           const ok = !isLocalToolFailure(output)
           toolRuns.push({ output, files: childCtx.files, cards: childCtx.cards, actions: childCtx.actions, sources: childCtx.sources, pendingDrafts: childCtx.pendingDrafts, ok })
