@@ -70,6 +70,14 @@ public class NovaAccessibilityService extends AccessibilityService {
         return result;
     }
 
+    private static boolean allowedNavigationLabel(String label) {
+        if (label == null) return false;
+        String value = label.trim().toLowerCase(java.util.Locale.ROOT);
+        String[] allowed = { "back", "up", "home", "menu", "navigation", "search", "chats", "chat", "settings", "profile", "photos", "albums", "library", "files", "downloads", "documents", "more", "close", "dismiss", "cancel", "help", "about" };
+        for (String term : allowed) if (value.equals(term)) return true;
+        return false;
+    }
+
     private static boolean blockedSensitiveLabel(String label) {
         String value = label == null ? "" : label.toLowerCase(java.util.Locale.ROOT);
         String[] blocked = { "send", "pay", "purchase", "buy now", "transfer", "delete", "remove account", "confirm payment", "place order", "call", "submit", "post", "publish", "share", "install", "uninstall", "log out", "sign out" };
@@ -91,7 +99,7 @@ public class NovaAccessibilityService extends AccessibilityService {
         JSObject result = new JSObject();
         result.put("enabled", service != null);
         if (service == null) { result.put("success", false); result.put("message", "NOVA app interaction is not enabled."); return result; }
-        if (blockedSensitiveLabel(label)) { result.put("success", false); result.put("message", "This control may perform a sensitive or externally visible action. NOVA will not tap it automatically."); return result; }
+        if (blockedSensitiveLabel(label) || !allowedNavigationLabel(label)) { result.put("success", false); result.put("message", "This tap is outside NOVA’s safe navigation allowlist. A user-approved app-specific action is required."); return result; }
         AccessibilityNodeInfo root = service.getRootInActiveWindow();
         if (root == null) { result.put("success", false); result.put("message", "No readable active app window."); return result; }
         Deque<AccessibilityNodeInfo> queue = new ArrayDeque<>(); queue.add(root);
