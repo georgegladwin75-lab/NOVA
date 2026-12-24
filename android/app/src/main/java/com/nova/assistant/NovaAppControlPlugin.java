@@ -94,6 +94,20 @@ public class NovaAppControlPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void tapActiveControl(PluginCall call) {
+        JSObject result = NovaAccessibilityService.tapVisibleControl(call.getString("label", ""));
+        if (!result.optBoolean("enabled", false)) { call.reject("NOVA app interaction is not enabled."); return; }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setActiveText(PluginCall call) {
+        JSObject result = NovaAccessibilityService.setVisibleText(call.getString("label", ""), call.getString("value", ""));
+        if (!result.optBoolean("enabled", false)) { call.reject("NOVA app interaction is not enabled."); return; }
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void inspectActiveScreen(PluginCall call) {
         JSObject result = NovaAccessibilityService.readVisibleScreen();
         if (!result.optBoolean("enabled", false)) {
