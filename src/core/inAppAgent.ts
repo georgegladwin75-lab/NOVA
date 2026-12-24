@@ -117,6 +117,7 @@ const SYSTEM_PROMPT = [
   'Use web_search for anything current or factual you are not sure about, and open pages with fetch_url when a snippet is not enough.',
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
   'When the user asks to message, email or text someone, prepare a draft with send_now=false and wait for the user to approve before handing it to another app. Never treat a request to compose as approval to send.',
+  'For app interaction, inspect_active_app first and use exact accessible labels. tap_active_control is restricted to non-sensitive navigation controls; never try to bypass its sensitive-action block. set_active_text only fills a non-password field and never submits. After every action inspect the screen again. Never claim that a message was sent or a form submitted.',
   'When the user asks to scroll or navigate a long screen, inspect_active_app first, then use scroll_active_app with forward or backward, and inspect again to verify the visible content changed. Do not claim success if the scroll result is false.',
   'For tasks inside another Android app, first check app_control_status. If access is enabled, use inspect_active_app to understand the visible screen before deciding the next step. If disabled, use enable_app_control and ask the user to enable NOVA in Android Accessibility settings. Screen inspection is read-only in this milestone: never claim to tap, type, send, purchase or complete an in-app action through accessibility yet. Use existing supported Android intents or app-specific tools where available, and report limitations honestly.',
   'When a user names a person for a call or message, use find_contacts first instead of asking for their phone number. If no contact matches or Contacts permission is denied, explain that clearly. If several contacts match, ask the user to choose. For calls, use the resolved number and still ask for confirmation. For WhatsApp, prepare a draft using the resolved number and never send without explicit approval. Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for. Opening an app is a routine reversible action: always set run_now=true and never ask for confirmation. For alarms, timers, calendar changes and calls, ask for clear voice or typed confirmation before execution.',
@@ -159,6 +160,8 @@ const TOOLS = [
   fn('find_contacts', 'Search the user\'s Android contacts by name after asking for Contacts permission. Return matching names and phone numbers; if several matches exist ask which person.', { query: S }, ['query']),
   fn('inspect_active_app', 'Read a bounded snapshot of visible controls in the currently active app. Use only when needed for the user\'s current task; password fields are never read.', {}),
   fn('scroll_active_app', 'Scroll the currently active app forward or backward when the user requests navigation or when needed to continue their task. Inspect the screen before and after scrolling.', { direction: S }, ['direction']),
+  fn('tap_active_control', 'Tap one uniquely matching visible non-sensitive control by its exact accessible label. Never use for send, pay, purchase, delete, submit, call, post, share or account actions.', { label: S }, ['label']),
+  fn('set_active_text', 'Enter text into one uniquely matching visible non-password editable field. This only fills the field and never submits or sends it.', { label: S, value: S }, ['label', 'value']),
   fn('enable_app_control', 'Open Android Accessibility settings so the user can explicitly enable NOVA app interaction. Never claim it is enabled until status confirms it.', {}),
   fn('open_webpage', 'Open an HTTP or HTTPS webpage in the phone browser. This is a visible browser handoff, not hidden website automation.', { url: S }, ['url']),
   fn('list_attached_files', 'List files already attached to this conversation with names, types and sizes. Do not ask the user to reattach them.', {}),
@@ -1846,6 +1849,22 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const fileOut = await binaryFile(`${fileBase(file.name)}-annotated.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
     ctx.files.push(fileOut)
     return `Created ${fileOut.name} with an annotation on page ${pageNumber}. The original PDF was not changed.`
+  }
+
+  if (name === 'tap_active_control' || name === 'set_active_text') {
+    try {
+      const { getNovaAppControlStatus, tapNovaActiveControl, setNovaActiveText } = await import('../services/novaAppControl.ts')
+      const status = await getNovaAppControlStatus()
+      if (!status.enabled) return 'NOVA app interaction is not enabled. Ask the user to enable it in Android Accessibility settings first.'
+      const label = String(args.label ?? '').trim()
+      if (!label) return 'An exact visible control or field label is required.'
+      const result = name === 'tap_active_control'
+        ? await tapNovaActiveControl(label)
+        : await setNovaActiveText(label, String(args.value ?? ''))
+      return result.success ? result.message : `App interaction was not completed: ${result.message}`
+    } catch (error) {
+      return `App interaction failed: ${error instanceof Error ? error.message : 'native service error'}`
+    }
   }
 
   if (name === 'scroll_active_app') {
