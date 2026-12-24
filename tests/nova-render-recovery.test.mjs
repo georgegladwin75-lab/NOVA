@@ -11,6 +11,7 @@ const extras = await read('../src/components/MessageExtras.tsx')
 
 assert.match(main, /<AppErrorBoundary><App \/><\/AppErrorBoundary>/, 'the root app is protected by a render error boundary')
 assert.match(boundary, /componentDidCatch/, 'render errors are logged')
+assert.match(boundary, /recordSentinelEvent\('app-diagnostic'/, 'React render failures are included in the exportable Sentinel report')
 assert.match(boundary, /Reload NOVA/, 'the user gets a visible recovery action')
 assert.match(app, /rx-scrim rx-security-gate/, 'the startup lock uses its dedicated gate layout')
 assert.match(css, /\.rx-app \.security-gate-panel[\s\S]*?height: auto/, 'the startup lock is a centered dialog, not a full-screen panel')
