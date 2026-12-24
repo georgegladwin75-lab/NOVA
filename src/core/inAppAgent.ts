@@ -153,6 +153,9 @@ const TOOLS = [
   fn('get_task_status', 'Check the status and recent progress of a NOVA task by task id.', { task_id: S }, ['task_id']),
   fn('notification_status', 'Check NOVA reminder delivery status, pending Android notifications and blocked notifications.', {}),
   fn('open_installed_app', 'Open an installed Android app by its visible app name. Use for routine app launching.', { app: S }, ['app']),
+  fn('app_control_status', 'Check whether NOVA has user-enabled Android Accessibility access for inspecting other apps.', {}),
+  fn('inspect_active_app', 'Read a bounded snapshot of visible controls in the currently active app. Use only when needed for the user\'s current task; password fields are never read.', {}),
+  fn('enable_app_control', 'Open Android Accessibility settings so the user can explicitly enable NOVA app interaction. Never claim it is enabled until status confirms it.', {}),
   fn('open_webpage', 'Open an HTTP or HTTPS webpage in the phone browser. This is a visible browser handoff, not hidden website automation.', { url: S }, ['url']),
   fn('list_attached_files', 'List files already attached to this conversation with names, types and sizes. Do not ask the user to reattach them.', {}),
   fn('edit_office_document', 'Edit an attached DOCX, XLSX or PPTX by replacing exact text in supported editable text runs. The original is preserved; a new edited file is created.', { file: S, find: S, replace: S }, ['find', 'replace']),
@@ -1839,6 +1842,23 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     const fileOut = await binaryFile(`${fileBase(file.name)}-annotated.pdf`, new Blob([bytes.slice()], { type: 'application/pdf' }))
     ctx.files.push(fileOut)
     return `Created ${fileOut.name} with an annotation on page ${pageNumber}. The original PDF was not changed.`
+  }
+
+  if (name === 'app_control_status' || name === 'inspect_active_app' || name === 'enable_app_control') {
+    try {
+      const { getNovaAppControlStatus, inspectNovaActiveApp, openNovaAccessibilitySettings } = await import('../services/novaAppControl.ts')
+      if (name === 'enable_app_control') {
+        await openNovaAccessibilitySettings()
+        return 'Opened Android Accessibility settings. Ask the user to enable NOVA app interaction, then check app_control_status again. Do not claim access is enabled yet.'
+      }
+      const status = await getNovaAppControlStatus()
+      if (!status.enabled) return 'NOVA app interaction is not enabled. Explain that the user must enable it in Android Accessibility settings, and offer to open those settings.'
+      if (name === 'app_control_status') return 'NOVA app interaction is enabled. Visible-screen inspection is available when the user requests it.'
+      const screen = await inspectNovaActiveApp()
+      return JSON.stringify(screen)
+    } catch (error) {
+      return `NOVA app inspection is unavailable: ${error instanceof Error ? error.message : 'native service error'}`
+    }
   }
 
   if (name === 'open_installed_app') {
