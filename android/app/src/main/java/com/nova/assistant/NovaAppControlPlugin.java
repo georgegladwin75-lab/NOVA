@@ -86,6 +86,14 @@ public class NovaAppControlPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void scrollActiveScreen(PluginCall call) {
+        String direction = call.getString("direction", "");
+        JSObject result = NovaAccessibilityService.scrollVisibleScreen(direction);
+        if (!result.optBoolean("enabled", false)) { call.reject("NOVA app interaction is not enabled."); return; }
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void inspectActiveScreen(PluginCall call) {
         JSObject result = NovaAccessibilityService.readVisibleScreen();
         if (!result.optBoolean("enabled", false)) {
