@@ -107,6 +107,27 @@ let lastRequest = null
   assert.match(bridge, /scrollNovaActiveApp/)
 }
 
+// Cross-app tap and text-entry primitives are bounded and refuse sensitive action labels.
+{
+  const { readFile } = await import('node:fs/promises')
+  const agent = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
+  const native = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaAccessibilityService.java', import.meta.url), 'utf8')
+  const plugin = await readFile(new URL('../android/app/src/main/java/com/nova/assistant/NovaAppControlPlugin.java', import.meta.url), 'utf8')
+  const bridge = await readFile(new URL('../src/services/novaAppControl.ts', import.meta.url), 'utf8')
+  assert.match(agent, /fn\(['"]tap_active_control['"]/)
+  assert.match(agent, /fn\(['"]set_active_text['"]/)
+  assert.match(agent, /name === 'tap_active_control' \|\| name === 'set_active_text'/)
+  assert.match(native, /blockedSensitiveLabel/)
+  assert.match(native, /ACTION_CLICK/)
+  assert.match(native, /ACTION_SET_TEXT/)
+  assert.match(native, /node\.isPassword\(\)/)
+  assert.match(native, /visited < 80/)
+  assert.match(plugin, /tapActiveControl/)
+  assert.match(plugin, /setActiveText/)
+  assert.match(bridge, /tapNovaActiveControl/)
+  assert.match(bridge, /setNovaActiveText/)
+}
+
 // New in-app capabilities must be both advertised to the model and dispatched locally.
 {
   const { readFile } = await import('node:fs/promises')
