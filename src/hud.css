@@ -864,3 +864,28 @@ html, body { background: var(--rx-bg) !important; }
 }
 .rx-app .security-gate-panel p { color: #b5c8d7; line-height: 1.55; }
 .rx-app .security-gate-panel button { width: 100%; min-height: 42px; margin-top: 12px; }
+
+/* Sentinel is an inline, collapsed diagnostics control on the home screen.
+   Do not let the shared full-screen activity-panel sheet rules turn it into
+   a fixed overlay that covers the NOVA home UI at startup. */
+.rx-app .activity-panel.sentinel-panel {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  height: auto;
+  margin: 8px 0 0;
+  overflow: visible;
+  padding: 10px 12px;
+  border: 1px solid rgba(140, 205, 255, 0.18);
+  border-radius: 12px;
+  background: rgba(8, 15, 24, 0.92);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+.rx-app .activity-panel.sentinel-panel > button.activity-button {
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
+}
