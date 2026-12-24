@@ -34,6 +34,42 @@ public class NovaAccessibilityService extends AccessibilityService {
 
     public static boolean isEnabled() { return active != null; }
 
+    public static JSObject scrollVisibleScreen(String direction) {
+        NovaAccessibilityService service = active;
+        JSObject result = new JSObject();
+        result.put("enabled", service != null);
+        if (service == null) { result.put("success", false); result.put("message", "NOVA app interaction is not enabled."); return result; }
+        boolean forward;
+        if ("forward".equals(direction)) forward = true;
+        else if ("backward".equals(direction)) forward = false;
+        else { result.put("success", false); result.put("message", "Direction must be forward or backward."); return result; }
+        AccessibilityNodeInfo root = service.getRootInActiveWindow();
+        if (root == null) { result.put("success", false); result.put("message", "No readable active app window."); return result; }
+        Deque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
+        queue.add(root);
+        int visited = 0;
+        while (!queue.isEmpty() && visited < 80) {
+            AccessibilityNodeInfo node = queue.removeFirst();
+            visited++;
+            if (node.isScrollable()) {
+                boolean success = node.performAction(forward
+                    ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+                result.put("success", success);
+                result.put("direction", direction);
+                result.put("message", success ? "Scrolled the active app." : "The app did not accept the scroll action.");
+                return result;
+            }
+            for (int i = 0; i < node.getChildCount() && visited + queue.size() < 80; i++) {
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child != null) queue.addLast(child);
+            }
+        }
+        result.put("success", false);
+        result.put("message", "No scrollable control was found in the active app.");
+        return result;
+    }
+
     public static JSObject readVisibleScreen() {
         NovaAccessibilityService service = active;
         JSObject result = new JSObject();
