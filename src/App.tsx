@@ -1,4 +1,5 @@
 import { createId } from './core/createId'
+import { recordSentinelEvent } from './core/sentinel'
 import { apiFetch } from './services/api'
 import { getDeviceKeys, setDeviceKeys, clearDeviceKeys } from './core/deviceKeys'
 import {
@@ -298,7 +299,10 @@ export default function App() {
       const visible = document.visibilityState === 'visible'
       // Re-lock whenever the WebView leaves the foreground; the existing lock gate
       // will require native biometric/device-credential authentication on return.
-      if (!visible && biometricEnabledState) setAppLocked(true)
+      if (!visible && biometricEnabledState) {
+        recordSentinelEvent('app-diagnostic', 'Security gate: app locked after leaving foreground')
+        setAppLocked(true)
+      }
       if (visible) {
         window.dispatchEvent(new Event('online'))
         // Android may deliver a reminder while NOVA is backgrounded. Reconcile
@@ -368,6 +372,7 @@ export default function App() {
   const [securityCheckError, setSecurityCheckError] = useState('')
 
   const verifySecuritySettings = async () => {
+    recordSentinelEvent('app-diagnostic', 'Security gate: checking device lock setting')
     setSecurityReady(false)
     setSecurityCheckError('')
     try {
@@ -375,26 +380,31 @@ export default function App() {
       setBiometricEnabledState(enabled)
       setAppLocked(enabled)
       setSecurityReady(true)
+      recordSentinelEvent('app-diagnostic', `Security gate: settings verified; biometric lock ${enabled ? 'enabled' : 'disabled'}`)
     } catch {
       // Fail closed: never interpret a failed native settings read as "lock disabled".
       setAppLocked(true)
       setSecurityCheckError('NOVA could not verify its lock setting. Retry the check before continuing.')
       setSecurityReady(true)
+      recordSentinelEvent('app-diagnostic', 'Security gate: native lock-setting check failed')
     }
   }
 
   useEffect(() => {
     let active = true
+    recordSentinelEvent('app-diagnostic', 'Security gate: startup lock-setting check started')
     void isBiometricEnabled().then(enabled => {
       if (!active) return
       setBiometricEnabledState(enabled)
       if (enabled) setAppLocked(true)
       setSecurityReady(true)
+      recordSentinelEvent('app-diagnostic', `Security gate: startup settings verified; biometric lock ${enabled ? 'enabled' : 'disabled'}`)
     }).catch(() => {
       if (!active) return
       setAppLocked(true)
       setSecurityCheckError('NOVA could not verify its lock setting. Retry the check before continuing.')
       setSecurityReady(true)
+      recordSentinelEvent('app-diagnostic', 'Security gate: startup native lock-setting check failed')
     })
     return () => { active = false }
   }, [])
