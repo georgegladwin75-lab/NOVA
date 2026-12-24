@@ -1745,8 +1745,10 @@ for (const testCase of [
     const output = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join(' ')
     return sseResponse([event(output.includes('limited to 8 sheets') ? 'Workbook limit explained.' : 'Workbook limit was not enforced.'), 'data: [DONE]\\n\\n'])
   }))
-  const task = await waitFor(started.json.taskId, 'completed')
-  assert.equal(task.result.reply, 'Workbook limit explained.')
+  const task = await waitFor(started.json.taskId, 'incomplete')
+  assert.ok(task.result.reply.includes('Workbook limit explained.'))
+  assert.equal(task.result.completion.status, 'incomplete')
+  assert.ok(task.result.completion.reasons.some(reason => reason.includes('create_xlsx did not complete successfully')))
   assert.equal(task.result.files?.length ?? 0, 0)
 }
 
