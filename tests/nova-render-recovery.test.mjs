@@ -32,7 +32,7 @@ assert.match(nativeActivity, /onRenderProcessGone/, 'Android renderer terminatio
 assert.match(nativeActivity, /RENDERER_RECOVERY_COOLDOWN_MS = 5 \* 60 \* 1000L/, 'renderer recovery has a five-minute loop guard')
 assert.match(nativeActivity, /recoveryPrefs\.edit\(\)\.putLong\(LAST_RENDERER_RECOVERY_AT, now\)\.commit\(\)/, 'the recovery guard is persisted before recreation')
 assert.match(nativeActivity, /new Handler\(Looper\.getMainLooper\(\)\)\.post\(\(\) -> \{[\s\S]*?recreate\(\)/, 'renderer recovery recreates the Activity on the main thread')
-assert.match(nativeActivity, /Activity recreation so BridgeActivity tears down the old Bridge\/WebView/, 'recovery uses the Capacitor lifecycle rather than reusing the dead WebView')
+assert.match(nativeActivity, /Activity so BridgeActivity tears down the old Bridge\\/WebView/, 'recovery uses the Capacitor lifecycle rather than reusing the dead WebView')
 assert.match(css, /\.rx-app \.security-gate-panel[\s\S]*?height: auto/, 'the startup lock is a centered dialog, not a full-screen panel')
 assert.match(biometric, /setTimeout\([\s\S]*?8000/, 'native lock checks have a finite timeout')
 
