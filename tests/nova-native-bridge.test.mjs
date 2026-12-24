@@ -75,3 +75,8 @@ assert.ok(webViewDiagnostics.includes('public void getEvents') && webViewDiagnos
 assert.ok(sentinelPanel.includes("registerPlugin<NativeWebViewDiagnostics>('NovaWebViewDiagnostics')"), 'Sentinel reads native WebView events')
 assert.ok(sentinelPanel.includes('nativeEvents = Array.isArray(result.events)'), 'Sentinel merges native and JavaScript events')
 assert.ok(sentinelPanel.includes('await NativeDiagnostics.clear()'), 'Sentinel clears native diagnostic history')
+
+assert.ok(main.includes('addWebViewListener(new WebViewListener()'), 'renderer termination is observed through Capacitor listener')
+assert.ok(main.includes('onRenderProcessGone(WebView view'), 'native renderer process termination is captured')
+assert.ok(main.includes('renderer process gone; reason='), 'native diagnostics record renderer crash versus system kill')
+assert.ok(main.includes('return false;'), 'NOVA does not falsely claim renderer recovery')
