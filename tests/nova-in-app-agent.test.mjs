@@ -5,6 +5,8 @@ import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionAppro
 import { assessLocalTaskCompletion, isLocalToolFailure } from '../src/core/taskOutcome.ts'
 import { shouldRetryLocalTool, retryProgressMessage } from '../src/core/taskRecovery.ts'
 
+let lastRequest = null
+
 // Completion must be based on execution evidence, not merely a non-empty model reply.
 {
   assert.equal(isLocalToolFailure('Tool failed: disk full'), true)
@@ -121,8 +123,6 @@ async function waitFor(taskId, wanted, tries = 100) {
   assert.match(task.result.reply, /I have not completed the full task yet/)
   assert.match(task.result.reply, /process_attachment did not complete successfully/)
 }
-
-let lastRequest = null
 
 function deps(reply) {
   return {
