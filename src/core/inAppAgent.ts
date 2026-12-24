@@ -997,7 +997,8 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
           const lines = new Map<number, { x: number; text: string }[]>()
           for (const item of items) {
             const x = Number(item.transform?.[4] ?? 0)
-            const y = Number(item.transform?.[5] ?? 0)            const lineKey = Math.round(y / 2) * 2
+            const y = Number(item.transform?.[5] ?? 0)
+            const lineKey = Math.round(y / 2) * 2
             const line = lines.get(lineKey) ?? []
             line.push({ x, text: item.str })
             lines.set(lineKey, line)
