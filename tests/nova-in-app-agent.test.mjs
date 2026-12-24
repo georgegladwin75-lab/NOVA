@@ -2,6 +2,36 @@ import assert from 'node:assert/strict'
 import { localRoute } from '../src/core/localApi.ts'
 import { getChatTask } from '../src/core/inAppAgent.ts'
 import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
+import { assessLocalTaskCompletion, isLocalToolFailure } from '../src/core/taskOutcome.ts'
+
+// Completion must be based on execution evidence, not merely a non-empty model reply.
+{
+  assert.equal(isLocalToolFailure('Tool failed: disk full'), true)
+  assert.equal(isLocalToolFailure('Could not open the attached file.'), true)
+  assert.equal(isLocalToolFailure('This operation is not supported on the phone yet.'), true)
+  assert.equal(isLocalToolFailure('Created report.pdf.'), false)
+  assert.equal(isLocalToolFailure('Found three useful sources.'), false)
+
+  assert.deepEqual(assessLocalTaskCompletion({ reply: 'Finished.' }), {
+    status: 'completed',
+    reasons: [],
+  })
+  assert.equal(assessLocalTaskCompletion({
+    reply: 'Finished.',
+    toolOutcomes: [{ name: 'create_pdf', ok: false, detail: 'Tool failed: disk full' }],
+  }).status, 'incomplete')
+  assert.equal(assessLocalTaskCompletion({
+    reply: 'Still working.',
+    reachedToolRoundLimit: true,
+  }).status, 'incomplete')
+  assert.equal(assessLocalTaskCompletion({ reply: '' }).status, 'incomplete')
+
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
+  assert.match(source, /for \(const call of answer\.toolCalls\)/, 'dependent tool calls execute in declared order')
+  assert.doesNotMatch(source, /Promise\.all\(answer\.toolCalls\.map/, 'tool steps are not launched concurrently')
+  assert.match(source, /task\.status = completion\.status/, 'task status uses deterministic completion checks')
+}
 
 // New in-app capabilities must be both advertised to the model and dispatched locally.
 {
