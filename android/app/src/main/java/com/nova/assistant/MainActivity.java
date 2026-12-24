@@ -45,6 +45,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaBiometricPlugin.class);
         registerPlugin(NovaSecureStoragePlugin.class);
         registerPlugin(NovaPermissionsPlugin.class);
+        registerPlugin(NovaAppControlPlugin.class);
         registerPlugin(NovaOcrPlugin.class);
         registerPlugin(NovaWebViewDiagnosticsPlugin.class);
         super.onCreate(savedInstanceState);
