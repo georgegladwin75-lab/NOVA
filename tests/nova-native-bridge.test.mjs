@@ -61,3 +61,17 @@ assert.ok(shellPlugin.includes('ClipData.newRawUri(safeName, uri)'), 'native fil
 assert.ok(shellPlugin.includes('chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'URI read permission is granted on the chooser itself');
 assert.ok(shellPlugin.includes('intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'URI read permission remains on the target viewer intent');
 assert.ok(filePaths.includes('<cache-path name="nova_cache" path="nova-open/"'), 'FileProvider exposes only NOVA generated-file cache');
+
+
+const webViewDiagnostics = await read('../android/app/src/main/java/com/nova/assistant/NovaWebViewDiagnosticsPlugin.java')
+const sentinelPanel = await read('../src/components/SentinelPanel.tsx')
+assert.ok(main.includes('registerPlugin(NovaWebViewDiagnosticsPlugin.class)'), 'native WebView diagnostics plugin is registered')
+assert.ok(main.includes('Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q'), 'renderer monitoring is guarded to Android 10+')
+assert.ok(main.includes('setWebViewRenderProcessClient'), 'renderer responsiveness is monitored without replacing WebViewClient')
+assert.ok(main.includes('onRenderProcessUnresponsive') && main.includes('onRenderProcessResponsive'), 'both renderer health transitions are captured')
+assert.ok(webViewDiagnostics.includes('MAX_EVENTS = 50'), 'native diagnostic history is bounded')
+assert.ok(webViewDiagnostics.includes('SharedPreferences'), 'native diagnostics survive WebView reloads')
+assert.ok(webViewDiagnostics.includes('public void getEvents') && webViewDiagnostics.includes('public void clear'), 'native diagnostics can be exported and cleared')
+assert.ok(sentinelPanel.includes("registerPlugin<NativeWebViewDiagnostics>('NovaWebViewDiagnostics')"), 'Sentinel reads native WebView events')
+assert.ok(sentinelPanel.includes('nativeEvents = Array.isArray(result.events)'), 'Sentinel merges native and JavaScript events')
+assert.ok(sentinelPanel.includes('await NativeDiagnostics.clear()'), 'Sentinel clears native diagnostic history')
