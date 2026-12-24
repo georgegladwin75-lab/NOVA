@@ -221,7 +221,7 @@ function deps(reply) {
       error: { message: 'Rate limit reached on tokens per minute (TPM): Limit 8000, Used 4460, Requested 5000' },
     }), { status: 429, headers: { 'Content-Type': 'application/json' } }))
   )
-  const task = await waitFor(started.json.taskId, 'failed')
+  const task = await waitFor(started.json.taskId, 'failed', 500)
   assert.match(task.error, /temporarily at its token limit/)
   assert.match(task.error, /attachment is still selected/)
   assert.match(task.error, /do not need to attach the file again/)
