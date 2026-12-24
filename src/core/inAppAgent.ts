@@ -1497,7 +1497,8 @@ async function processAttachment(kind: string, args: Record<string, unknown>, ct
     if (records.length < 2) return `That ${delimiter === '\t' ? 'TSV' : 'CSV'} needs a header row and at least one data row.`
     const usedKeys = new Set<string>()
     const header = records[0].map((key, index) => {
-      const baseKey = key.trim() || `column${index + 1}`      let uniqueKey = baseKey
+      const baseKey = key.trim() || `column${index + 1}`
+      let uniqueKey = baseKey
       let suffix = 2
       while (usedKeys.has(uniqueKey)) uniqueKey = `${baseKey}_${suffix++}`
       usedKeys.add(uniqueKey)
