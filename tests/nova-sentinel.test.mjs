@@ -29,8 +29,33 @@ assert.equal(getSentinelEvents().length, 0)
 
 // Installation is safe in non-browser environments.
 const originalWindow = globalThis.window
+const originalDocument = globalThis.document
 delete globalThis.window
+delete globalThis.document
 assert.doesNotThrow(() => installSentinelRuntimeMonitor())
+
+// Browser lifecycle events are captured so a report can show whether the WebView
+// was backgrounded or restored around a reported blank-screen incident.
+const listeners = new Map()
+globalThis.window = {
+  addEventListener: (name, callback) => listeners.set(name, callback),
+}
+globalThis.document = {
+  visibilityState: 'hidden',
+  addEventListener: (name, callback) => listeners.set(`document:${name}`, callback),
+}
+installSentinelRuntimeMonitor()
+listeners.get('pagehide')({ persisted: true })
+listeners.get('pageshow')({ persisted: false })
+listeners.get('document:visibilitychange')()
+const lifecycleEvents = getSentinelEvents()
+assert.ok(lifecycleEvents.some(event => event.message.includes('pagehide; persisted=true')))
+assert.ok(lifecycleEvents.some(event => event.message.includes('pageshow; persisted=false')))
+assert.ok(lifecycleEvents.some(event => event.message.includes('visibility: hidden')))
+
 if (originalWindow !== undefined) globalThis.window = originalWindow
+else delete globalThis.window
+if (originalDocument !== undefined) globalThis.document = originalDocument
+else delete globalThis.document
 
 console.log('NOVA Sentinel tests passed')
