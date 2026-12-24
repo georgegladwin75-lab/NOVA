@@ -2,10 +2,12 @@ package com.nova.assistant;
 
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Build;
 import android.view.View;
 import android.view.Window;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewRenderProcessClient;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
@@ -36,6 +38,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaSecureStoragePlugin.class);
         registerPlugin(NovaPermissionsPlugin.class);
         registerPlugin(NovaOcrPlugin.class);
+        registerPlugin(NovaWebViewDiagnosticsPlugin.class);
         super.onCreate(savedInstanceState);
 
         applySystemBars();
@@ -71,6 +74,27 @@ public class MainActivity extends BridgeActivity {
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
+
+        // Observe renderer responsiveness without replacing Capacitor's WebViewClient.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            webView.setWebViewRenderProcessClient(new WebViewRenderProcessClient() {
+                @Override
+                public void onRenderProcessUnresponsive(WebView view, android.webkit.WebViewRenderProcess renderer) {
+                    NovaWebViewDiagnosticsPlugin.record(
+                        MainActivity.this,
+                        "Android WebView renderer became unresponsive"
+                    );
+                }
+
+                @Override
+                public void onRenderProcessResponsive(WebView view, android.webkit.WebViewRenderProcess renderer) {
+                    NovaWebViewDiagnosticsPlugin.record(
+                        MainActivity.this,
+                        "Android WebView renderer became responsive again"
+                    );
+                }
+            });
+        }
 
         WebSettings settings = webView.getSettings();
         settings.setSupportZoom(false);
