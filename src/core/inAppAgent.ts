@@ -21,6 +21,7 @@ import {
 import { recordLocalDraftHistory } from './localDraftHistory.ts'
 import { recognizeImageDataUrl } from '../services/ocrService.ts'
 import { listNOVACapabilities, getNOVACapabilitySummary } from './capabilityRegistry.ts'
+import { assessLocalTaskCompletion, isLocalToolFailure } from './taskOutcome.ts'
 
 declare global {
   interface Uint8Array {
@@ -34,7 +35,7 @@ if (typeof Uint8Array.prototype.toHex !== 'function') {
   }
 }
 
-export type ChatTaskStatus = 'running' | 'completed' | 'failed' | 'cancelled'
+export type ChatTaskStatus = 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled'
 
 export type LocalDraft = {
   id: string
@@ -2595,6 +2596,8 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
       let reply = ''
       let model = DEFAULT_MODEL
+      let reachedToolRoundLimit = false
+      const toolOutcomes: { name: string; ok: boolean; detail?: string }[] = []
 
       // Deterministic file actions must not depend on the language model choosing
       // a tool. In particular, the configured Groq text model cannot inspect image
@@ -2751,7 +2754,12 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
           return
         }
 
-        if (!answer.toolCalls.length || round === MAX_TOOL_ROUNDS) break
+        if (!answer.toolCalls.length) break
+        if (round === MAX_TOOL_ROUNDS) {
+          reachedToolRoundLimit = true
+          task.progress.push({ message: 'The execution limit was reached before NOVA could verify the final result.' })
+          break
+        }
 
         conversation.push({
           role: 'assistant',
@@ -2764,38 +2772,27 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         })
 
         const selfReporting = new Set(['web_search', 'fetch_url', 'process_attachment', 'create_audio', 'propose_phone_action'])
-        const toolRuns = await Promise.all(answer.toolCalls.map(async (call) => {
-          if (controller.signal.aborted) {
-            task.status = 'cancelled'
-            task.partial = ''
-            return { output: '', files: [] as LocalFile[], cards: [], actions: [], sources: [], pendingDrafts: [] }
-          }
-          if (!selfReporting.has(call.name)) {
-            ctx.task.progress.push({ message: `Running ${call.name.replace(/_/g, ' ')}...` })
-          }
+        const toolRuns: { output: string; files: LocalFile[]; cards: LocalCard[]; actions: LocalPhoneAction[]; sources: { title: string; url: string }[]; pendingDrafts: LocalDraft[]; ok: boolean }[] = []
+        // Preserve the model's declared order because later steps may depend on earlier outputs.
+        for (const call of answer.toolCalls) {
+          if (controller.signal.aborted) { task.status = 'cancelled'; task.partial = ''; return }
+          if (!selfReporting.has(call.name)) task.progress.push({ message: 'Running ' + call.name.replace(/_/g, ' ') + '...' })
           let args: Record<string, unknown> = {}
           try {
             const parsed = JSON.parse(call.arguments || '{}') as unknown
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed as Record<string, unknown>
-          } catch {
-            args = {}
-          }
-
+          } catch { args = {} }
           const childCtx = { ...ctx, cards: [], actions: [], sources: [], files: [], pendingDrafts: [] }
           let output = ''
-          try {
-            output = await runLocalTool(call.name, args, childCtx)
-          } catch (error) {
-            if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
-              task.status = 'cancelled'
-              task.partial = ''
-              return { output: '', files: [] as LocalFile[], cards: [], actions: [], sources: [], pendingDrafts: [] }
-            }
-            output = `Tool failed: ${error instanceof Error ? error.message : 'unknown error'}`
+          try { output = await runLocalTool(call.name, args, childCtx) }
+          catch (error) {
+            if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) { task.status = 'cancelled'; task.partial = ''; return }
+            output = 'Tool failed: ' + (error instanceof Error ? error.message : 'unknown error')
           }
-
-          return { output, files: childCtx.files, cards: childCtx.cards, actions: childCtx.actions, sources: childCtx.sources, pendingDrafts: childCtx.pendingDrafts }
-        }))
+          const ok = !isLocalToolFailure(output)
+          toolRuns.push({ output, files: childCtx.files, cards: childCtx.cards, actions: childCtx.actions, sources: childCtx.sources, pendingDrafts: childCtx.pendingDrafts, ok })
+          toolOutcomes.push({ name: call.name, ok, ...(ok ? {} : { detail: output }) })
+        }
 
         for (const run of toolRuns) {
           for (const card of run.cards ?? []) ctx.cards.push(card)
@@ -2820,15 +2817,20 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
 
       if (!reply) throw new Error('NOVA returned an empty reply.')
 
-      if (needsExecutionPlan) {
+      const completion = assessLocalTaskCompletion({ reply, toolOutcomes, reachedToolRoundLimit })
+      if (needsExecutionPlan && completion.status === 'completed') {
         completeExecutionPlanStep(task, 2)
         completeExecutionPlanStep(task, 3)
+      } else if (needsExecutionPlan) {
+        task.progress.push({ message: 'Execution is incomplete; verification did not pass.' })
       }
-      task.status = 'completed'
+      const finalReply = completion.status === 'completed' ? reply : reply + '\n\nI have not completed the full task yet. ' + completion.reasons.join(' ') + ' I will not mark it as done.'
+      task.status = completion.status
       task.partial = ''
-      task.progress.push({ message: 'Done.' })
+      task.progress.push({ message: completion.status === 'completed' ? 'Task completed and checks passed.' : 'Task incomplete — see the report for what remains.' })
       task.result = {
-        reply,
+        reply: finalReply,
+        completion,
         model,
         ...(ctx.cards.length ? { cards: ctx.cards } : {}),
         ...(ctx.actions.length ? { actions: ctx.actions } : {}),
@@ -2862,7 +2864,7 @@ export function chatTaskPayload(task: ChatTask) {
     status: task.status,
     progress: task.progress,
     partial: task.status === 'running' && task.partial.trim() ? task.partial : undefined,
-    result: task.status === 'completed' ? task.result : undefined,
+    result: task.status === 'completed' || task.status === 'incomplete' ? task.result : undefined,
     error: task.status === 'failed' ? task.error : undefined,
   }
 }
