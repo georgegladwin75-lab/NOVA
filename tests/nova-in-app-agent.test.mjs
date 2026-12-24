@@ -1720,8 +1720,10 @@ for (const testCase of [
       const expected = args.labels.length > 100 ? 'limited to 100 data points' : 'finite numbers'
       return sseResponse([event(output.includes(expected) ? 'Chart input rejected safely.' : 'Chart validation failed.'), 'data: [DONE]\\n\\n'])
     }))
-    const task = await waitFor(started.json.taskId, 'completed')
-    assert.equal(task.result.reply, 'Chart input rejected safely.')
+    const task = await waitFor(started.json.taskId, 'incomplete')
+    assert.ok(task.result.reply.includes('Chart input rejected safely.'))
+    assert.equal(task.result.completion.status, 'incomplete')
+    assert.ok(task.result.completion.reasons.some(reason => reason.includes('create_chart did not complete successfully')))
     assert.equal(task.result.files?.length ?? 0, 0)
   }
 }
