@@ -11,6 +11,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /** Small, local-only store for Android WebView renderer health events. */
 @CapacitorPlugin(name = "NovaWebViewDiagnostics")
@@ -25,7 +28,7 @@ public class NovaWebViewDiagnosticsPlugin extends Plugin {
             JSONArray events = new JSONArray(prefs.getString(EVENTS, "[]"));
             JSONObject event = new JSONObject();
             event.put("id", "native-webview-" + System.currentTimeMillis() + "-" + events.length());
-            event.put("time", java.time.Instant.now().toString());
+            event.put("time", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new Date()));
             event.put("kind", "app-diagnostic");
             event.put("message", message);
             events.put(event);
