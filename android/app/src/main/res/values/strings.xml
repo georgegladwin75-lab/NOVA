@@ -4,4 +4,5 @@
     <string name="title_activity_main">NOVA</string>
     <string name="package_name">com.nova.assistant</string>
     <string name="custom_url_scheme">com.nova.assistant</string>
+    <string name="nova_accessibility_description">Allows NOVA to inspect visible app controls only when you request an action. NOVA does not collect screen content in the background.</string>
 </resources>
