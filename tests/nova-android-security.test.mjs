@@ -91,7 +91,7 @@ const shellPlugin = await read('../android/app/src/main/java/com/nova/assistant/
 assert.ok(shellPlugin.includes('OPEN_SCHEMES = { "http", "https", "mailto" }'));
 assert.ok(!shellPlugin.includes('"sms", "tel", "whatsapp"'), 'SMS and dialer handoffs must use their native confirmation plugins');
 assert.ok(!shellPlugin.includes('Open file outside NOVA?'), 'opening a file requested by the user must not require a second confirmation');
-assert.ok(shellPlugin.includes('writeAndOpenFile(call, displayName, mime, bytes);'), 'open the selected file directly in the Android MIME chooser');
+assert.ok(shellPlugin.includes('writeAndOpenFile(call, safeName, mime, bytes);'), 'open the selected file directly in the Android MIME chooser');
 assert.ok(shellPlugin.includes('safeOpenMime(requestedMime)'), 'external file MIME types must be restricted');
 assert.ok(shellPlugin.includes('Do not hand HTML, SVG, scripts, or arbitrary active content to a viewer.'));
 assert.ok(shellPlugin.includes('java.util.UUID.randomUUID()'), 'external file cache names must not overwrite prior files');
