@@ -121,15 +121,28 @@ function cleanSpeechText(text: string): string {
 function loadMessages(): Message[] {
   try {
     const saved = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]')
-    return Array.isArray(saved)
-      ? saved.filter((message: any) =>
-          message &&
-          typeof message.id === 'string' &&
-          ['user', 'assistant'].includes(message.role) &&
-          typeof message.content === 'string' &&
-          message.content.length <= 4000
-        ).slice(-30)
-      : []
+    if (!Array.isArray(saved)) return []
+    const messages = saved.filter((message: any) =>
+      message &&
+      typeof message.id === 'string' &&
+      ['user', 'assistant'].includes(message.role) &&
+      typeof message.content === 'string' &&
+      message.content.length <= 4000
+    ).slice(-30)
+
+    // A persisted user turn with no assistant reply means the WebView likely
+    // restarted while the request was running. Never auto-replay the request;
+    // explain the interruption so the user can choose to send it again.
+    if (messages.at(-1)?.role === 'user') {
+      const interruptedMessage: Message = {
+        id: `recovered-${messages.at(-1).id}`,
+        role: 'assistant',
+        content: 'NOVA restarted before completing this request. Please send it again.',
+      }
+      recordSentinelEvent('app-diagnostic', 'Chat recovery: previous assistant request was interrupted by an app restart')
+      return [...messages, interruptedMessage].slice(-30)
+    }
+    return messages
   } catch {
     return []
   }
