@@ -1,5 +1,6 @@
 import { createId } from './core/createId'
 import { recordSentinelEvent } from './core/sentinel'
+import { clearAttachmentDraft, loadAttachmentDraft, saveAttachmentDraft } from './core/attachmentDraftStore'
 import { apiFetch } from './services/api'
 import { getDeviceKeys, setDeviceKeys, clearDeviceKeys } from './core/deviceKeys'
 import {
@@ -268,6 +269,30 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
   const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string; dataUrl?: string; truncated?: boolean }>>([])
+  const attachmentDraftHydrated = useRef(false)
+  useEffect(() => {
+    let active = true
+    void loadAttachmentDraft().then(draft => {
+      if (!active) return
+      if (draft) {
+        setSelectedImage(current => current || draft.image)
+        setSelectedFiles(current => current.length ? current : draft.files)
+        recordSentinelEvent('app-diagnostic', 'Attachment recovery: saved local attachments restored after app restart')
+      }
+      attachmentDraftHydrated.current = true
+    }).catch(() => {
+      if (!active) return
+      attachmentDraftHydrated.current = true
+      recordSentinelEvent('app-diagnostic', 'Attachment recovery: saved local attachments could not be read')
+    })
+    return () => { active = false }
+  }, [])
+  useEffect(() => {
+    if (!attachmentDraftHydrated.current) return
+    void saveAttachmentDraft(selectedImage, selectedFiles).catch(() => {
+      recordSentinelEvent('app-diagnostic', 'Attachment recovery: local attachment draft could not be saved')
+    })
+  }, [selectedImage, selectedFiles])
   const [isReadingAttachments, setIsReadingAttachments] = useState(false)
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
@@ -987,6 +1012,9 @@ window.speechSynthesis?.cancel?.()
       // The request is complete: only now release the selected attachment data.
       setSelectedImage(null)
       setSelectedFiles([])
+      void clearAttachmentDraft().catch(() => {
+        recordSentinelEvent('app-diagnostic', 'Attachment recovery: completed attachment draft could not be cleared')
+      })
       setLastModel(typeof data.model === 'string' ? data.model : '')
 
       const assistantMessage: Message = {
