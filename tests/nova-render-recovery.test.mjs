@@ -8,6 +8,7 @@ const app = await read('../src/App.tsx')
 const css = await read('../src/hud.css')
 const biometric = await read('../src/services/biometricService.ts')
 const extras = await read('../src/components/MessageExtras.tsx')
+const sentinelPanel = await read('../src/components/SentinelPanel.tsx')
 
 assert.match(main, /<AppErrorBoundary><App \/><\/AppErrorBoundary>/, 'the root app is protected by a render error boundary')
 assert.match(boundary, /componentDidCatch/, 'render errors are logged')
@@ -23,6 +24,9 @@ assert.match(app, /Assistant task: voice playback started/, 'actual voice playba
 assert.match(app, /Assistant task: response received/, 'model response arrival is traced')
 assert.match(app, /Assistant task: final voice playback finished/, 'voice completion is traced')
 assert.match(app, /Assistant task: request failed/, 'task failures are traced')
+assert.match(sentinelPanel, /nativeStatus/, 'Sentinel reports whether Android diagnostics were read')
+assert.match(sentinelPanel, /exported report may be incomplete/, 'Sentinel warns when native diagnostics are unavailable')
+assert.match(sentinelPanel, /nativeDiagnostics: nativeStatus/, 'exported reports disclose native diagnostic coverage')
 assert.match(css, /\.rx-app \.security-gate-panel[\s\S]*?height: auto/, 'the startup lock is a centered dialog, not a full-screen panel')
 assert.match(biometric, /setTimeout\([\s\S]*?8000/, 'native lock checks have a finite timeout')
 
