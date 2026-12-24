@@ -1,17 +1,37 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import {
   clearSentinelEvents,
   getSentinelEvents,
   type SentinelEvent,
 } from '../core/sentinel'
 
+type NativeWebViewDiagnostics = {
+  getEvents(): Promise<{ events: SentinelEvent[] }>
+  clear(): Promise<void>
+}
+
+const NativeDiagnostics = registerPlugin<NativeWebViewDiagnostics>('NovaWebViewDiagnostics')
+
 export default function SentinelPanel() {
   const [open, setOpen] = useState(false)
   const [events, setEvents] = useState<SentinelEvent[]>([])
   const [notice, setNotice] = useState('')
 
-  const refresh = useCallback(() => {
-    setEvents(getSentinelEvents().slice().reverse())
+  const refresh = useCallback(async () => {
+    const localEvents = getSentinelEvents()
+    let nativeEvents: SentinelEvent[] = []
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const result = await NativeDiagnostics.getEvents()
+        nativeEvents = Array.isArray(result.events) ? result.events : []
+      } catch {
+        // Native diagnostics are supplementary; local Sentinel remains available.
+      }
+    }
+    setEvents([...localEvents, ...nativeEvents]
+      .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+      .slice(0, 100))
     setNotice('')
   }, [])
 
@@ -39,10 +59,13 @@ export default function SentinelPanel() {
     setNotice('Sanitized diagnostic report exported.')
   }
 
-  function clearHistory() {
+  async function clearHistory() {
     if (!window.confirm('Clear all locally stored NOVA diagnostic events?')) return
     clearSentinelEvents()
-    refresh()
+    if (Capacitor.isNativePlatform()) {
+      try { await NativeDiagnostics.clear() } catch { /* Keep UI usable if native storage is unavailable. */ }
+    }
+    await refresh()
     setNotice('Local diagnostic history cleared.')
   }
 
