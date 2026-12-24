@@ -1696,8 +1696,10 @@ for (const testCase of [
     const output = body.messages.filter(m => m.role === 'tool').map(m => m.content).join(' ')
     return sseResponse([event(output.includes('could not find an attached file') ? 'Filename check passed.' : 'WRONG FILE SELECTED'), 'data: [DONE]\n\n'])
   }))
-  const task = await waitFor(started.json.taskId, 'completed')
-  assert.equal(task.result.reply, 'Filename check passed.')
+  const task = await waitFor(started.json.taskId, 'incomplete')
+  assert.ok(task.result.reply.includes('Filename check passed.'))
+  assert.equal(task.result.completion.status, 'incomplete')
+  assert.ok(task.result.completion.reasons.some(reason => reason.includes('process_attachment did not complete successfully')))
 }
 
 
