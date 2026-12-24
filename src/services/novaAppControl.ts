@@ -22,6 +22,8 @@ type NovaAppControlBridge = {
   getStatus(): Promise<{ enabled: boolean; settingsAction: string }>
   openAccessibilitySettings(): Promise<void>
   inspectActiveScreen(): Promise<NovaVisibleScreen>
+  requestContactsPermission(): Promise<{ status: string }>
+  findContacts(options: { query: string }): Promise<{ matches: { name: string; phoneNumbers: string[] }[]; count: number }>
 }
 
 const bridge = registerPlugin<NovaAppControlBridge>('NovaAppControl')
@@ -39,4 +41,14 @@ export async function openNovaAccessibilitySettings(): Promise<void> {
 export async function inspectNovaActiveApp(): Promise<NovaVisibleScreen> {
   if (!Capacitor.isNativePlatform()) throw new Error('Android app inspection is only available in the NOVA Android app.')
   return bridge.inspectActiveScreen()
+}
+
+export async function requestNovaContactsPermission(): Promise<{ status: string }> {
+  if (!Capacitor.isNativePlatform()) throw new Error('Contacts lookup is only available in the NOVA Android app.')
+  return bridge.requestContactsPermission()
+}
+
+export async function findNovaContacts(query: string): Promise<{ matches: { name: string; phoneNumbers: string[] }[]; count: number }> {
+  if (!Capacitor.isNativePlatform()) throw new Error('Contacts lookup is only available in the NOVA Android app.')
+  return bridge.findContacts({ query })
 }
