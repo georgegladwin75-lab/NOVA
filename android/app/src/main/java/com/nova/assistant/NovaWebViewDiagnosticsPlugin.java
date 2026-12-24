@@ -14,6 +14,7 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /** Small, local-only store for Android WebView renderer health events. */
 @CapacitorPlugin(name = "NovaWebViewDiagnostics")
@@ -28,7 +29,9 @@ public class NovaWebViewDiagnosticsPlugin extends Plugin {
             JSONArray events = new JSONArray(prefs.getString(EVENTS, "[]"));
             JSONObject event = new JSONObject();
             event.put("id", "native-webview-" + System.currentTimeMillis() + "-" + events.length());
-            event.put("time", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new Date()));
+            SimpleDateFormat timestamp = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+            timestamp.setTimeZone(TimeZone.getTimeZone("UTC"));
+            event.put("time", timestamp.format(new Date()));
             event.put("kind", "app-diagnostic");
             event.put("message", message);
             events.put(event);
