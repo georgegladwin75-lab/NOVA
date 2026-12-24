@@ -667,6 +667,7 @@ export default function App() {
 window.speechSynthesis?.cancel?.()
 
     // Speech follows the stream: reveal voice-first text only after audio starts.
+    recordSentinelEvent('app-diagnostic', 'Assistant task: request started')
     streamSpeakerRef.current?.stop()
     let latestPartialText = ''
     const streamSpeaker = createStreamingSpeaker({
@@ -675,6 +676,7 @@ window.speechSynthesis?.cancel?.()
       language: voiceLanguage,
       onSpeechStart: () => {
         if (currentRequest !== requestId.current) return
+        recordSentinelEvent('app-diagnostic', 'Assistant task: voice playback started')
         setSpeaking(true)
         setLiveReply(latestPartialText)
       },
@@ -725,6 +727,7 @@ window.speechSynthesis?.cancel?.()
     setLiveReply('')
     setAgentProgressSteps([])
     setBusy(true)
+    recordSentinelEvent('app-diagnostic', 'Assistant task: waiting for response')
     logActivity('Message sent', content.slice(0, 80))
     refreshActivity()
 
@@ -965,6 +968,7 @@ window.speechSynthesis?.cancel?.()
         actions: Array.isArray(data.actions) && data.actions.length ? data.actions : undefined,
         taskId,
       }
+      recordSentinelEvent('app-diagnostic', 'Assistant task: response received')
       setMessages((current) => [...current, assistantMessage].slice(-40))
       showReply(assistantMessage)
       setBusy(false)
@@ -982,8 +986,10 @@ window.speechSynthesis?.cancel?.()
         } else {
           // Reads only what has not been heard yet, so a streamed answer is never
           // repeated and a short reply is still read once.
+          recordSentinelEvent('app-diagnostic', 'Assistant task: final voice playback requested')
           setSpeaking(true)
           await streamSpeaker.finish(data.reply)
+          recordSentinelEvent('app-diagnostic', 'Assistant task: final voice playback finished')
         }
       } catch (error) {
         if (!(error instanceof Error && error.name === 'AbortError')) {
@@ -1017,6 +1023,7 @@ window.speechSynthesis?.cancel?.()
     } catch (error) {
       if (controller.signal.aborted || currentRequest !== requestId.current) return
 
+      recordSentinelEvent('app-diagnostic', 'Assistant task: request failed')
       const message = error instanceof Error ? error.message : 'Something went wrong.'
       const errorReply: Message = {
         id: createId(),
@@ -1029,6 +1036,7 @@ window.speechSynthesis?.cancel?.()
     } finally {
   streamSpeaker.stop()
   if (currentRequest === requestId.current) {
+    recordSentinelEvent('app-diagnostic', 'Assistant task: request lifecycle ended')
     setBusy(false)
     setAgentProgress('')
     setLiveReply('')
