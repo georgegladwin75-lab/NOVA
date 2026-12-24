@@ -70,6 +70,66 @@ public class NovaAccessibilityService extends AccessibilityService {
         return result;
     }
 
+    private static boolean blockedSensitiveLabel(String label) {
+        String value = label == null ? "" : label.toLowerCase(java.util.Locale.ROOT);
+        String[] blocked = { "send", "pay", "purchase", "buy now", "transfer", "delete", "remove account", "confirm payment", "place order", "call", "submit", "post", "publish", "share", "install", "uninstall", "log out", "sign out" };
+        for (String term : blocked) if (value.contains(term)) return true;
+        return false;
+    }
+
+    private static boolean matchesLabel(AccessibilityNodeInfo node, String label) {
+        if (label == null || label.trim().isEmpty()) return false;
+        CharSequence text = node.isPassword() ? null : node.getText();
+        CharSequence desc = node.isPassword() ? null : node.getContentDescription();
+        String wanted = label.trim().toLowerCase(java.util.Locale.ROOT);
+        return (text != null && text.toString().trim().equalsIgnoreCase(wanted)) ||
+               (desc != null && desc.toString().trim().equalsIgnoreCase(wanted));
+    }
+
+    public static JSObject tapVisibleControl(String label) {
+        NovaAccessibilityService service = active;
+        JSObject result = new JSObject();
+        result.put("enabled", service != null);
+        if (service == null) { result.put("success", false); result.put("message", "NOVA app interaction is not enabled."); return result; }
+        if (blockedSensitiveLabel(label)) { result.put("success", false); result.put("message", "This control may perform a sensitive or externally visible action. NOVA will not tap it automatically."); return result; }
+        AccessibilityNodeInfo root = service.getRootInActiveWindow();
+        if (root == null) { result.put("success", false); result.put("message", "No readable active app window."); return result; }
+        Deque<AccessibilityNodeInfo> queue = new ArrayDeque<>(); queue.add(root);
+        int visited = 0, matches = 0; AccessibilityNodeInfo target = null;
+        while (!queue.isEmpty() && visited < 80) {
+            AccessibilityNodeInfo node = queue.removeFirst(); visited++;
+            if (node.isClickable() && matchesLabel(node, label)) { matches++; target = node; }
+            for (int i = 0; i < node.getChildCount() && visited + queue.size() < 80; i++) { AccessibilityNodeInfo child = node.getChild(i); if (child != null) queue.addLast(child); }
+        }
+        if (matches != 1 || target == null) { result.put("success", false); result.put("message", matches > 1 ? "More than one control matches that label; use a more specific label." : "No unique clickable control matches that exact label."); return result; }
+        boolean success = target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        result.put("success", success); result.put("label", label); result.put("message", success ? "Tapped the requested visible control." : "The app rejected the tap.");
+        return result;
+    }
+
+    public static JSObject setVisibleText(String label, String value) {
+        NovaAccessibilityService service = active;
+        JSObject result = new JSObject();
+        result.put("enabled", service != null);
+        if (service == null) { result.put("success", false); result.put("message", "NOVA app interaction is not enabled."); return result; }
+        if (label == null || label.trim().isEmpty() || value == null || value.length() > 4000) { result.put("success", false); result.put("message", "A field label and text up to 4000 characters are required."); return result; }
+        AccessibilityNodeInfo root = service.getRootInActiveWindow();
+        if (root == null) { result.put("success", false); result.put("message", "No readable active app window."); return result; }
+        Deque<AccessibilityNodeInfo> queue = new ArrayDeque<>(); queue.add(root);
+        int visited = 0, matches = 0; AccessibilityNodeInfo target = null;
+        while (!queue.isEmpty() && visited < 80) {
+            AccessibilityNodeInfo node = queue.removeFirst(); visited++;
+            if (node.isEditable() && !node.isPassword() && matchesLabel(node, label)) { matches++; target = node; }
+            for (int i = 0; i < node.getChildCount() && visited + queue.size() < 80; i++) { AccessibilityNodeInfo child = node.getChild(i); if (child != null) queue.addLast(child); }
+        }
+        if (matches != 1 || target == null) { result.put("success", false); result.put("message", matches > 1 ? "More than one editable field matches that label." : "No unique non-password editable field matches that exact label."); return result; }
+        android.os.Bundle args = new android.os.Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
+        boolean success = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        result.put("success", success); result.put("label", label); result.put("message", success ? "Entered text into the requested field. Nothing was submitted or sent." : "The app rejected text entry.");
+        return result;
+    }
+
     public static JSObject readVisibleScreen() {
         NovaAccessibilityService service = active;
         JSObject result = new JSObject();
