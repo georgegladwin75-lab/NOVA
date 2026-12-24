@@ -86,6 +86,7 @@ public class NovaShellPlugin extends Plugin {
     }
 
     private String safeOpenMime(String requested) {
+        // Do not hand HTML, SVG, scripts, or arbitrary active content to a viewer.
         if (requested == null) return "application/octet-stream";
         String mime = requested.trim().toLowerCase(Locale.ROOT);
         switch (mime) {
