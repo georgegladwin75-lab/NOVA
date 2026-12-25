@@ -21,6 +21,7 @@ import path from 'node:path'
 import { verifyFileSignature, createSignedFileUrl } from './server/file-links.js'
 import { accessMiddleware, securityHeaders, clientIp, pairDevice, listDevices, revokeDevice } from './server/jarvis/access.js'
 import { auditLog, readAudit, verifyAudit } from './server/jarvis/audit-log.js'
+import { createRequestMetrics } from './server/jarvis/request-metrics.js'
 import {
   runAgent,
   generateSentinelRepair,
@@ -212,6 +213,10 @@ app.use(cors({
 app.use(securityHeaders)
 app.use(express.json({ limit: '10mb' }))
 
+// Hosted-server observability; phone-only app requests never pass through this server.
+const requestMetrics = createRequestMetrics({ capacity: 1000 })
+app.use(requestMetrics.middleware)
+
 // ---------- security: access token + rate limit ----------
 const NOVA_TOKEN = process.env.NOVA_TOKEN || ''
 if (NOVA_TOKEN.length < 16 && process.env.NOVA_LOCAL_NO_TOKEN !== 'true') {
@@ -347,6 +352,11 @@ app.post('/api/file-link', async (req, res) => {
 })
 
 // ---------- security centre: audit log and device keys ----------
+app.get('/api/metrics/latency', (req, res) => {
+  if (req.auth?.kind !== 'master') return res.status(403).json({ error: 'Master access required.' })
+  res.json({ metrics: requestMetrics.snapshot(), window: 'most recent 1000 completed requests' })
+})
+
 app.get('/api/security/status', async (req, res) => {
   const devices = await listDevices()
   res.json({
