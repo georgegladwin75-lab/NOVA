@@ -1955,10 +1955,39 @@ for (const testCase of [
   assert.equal(task.result.files?.length ?? 0, 0)
 }
 
+// A clearly requested call must not run automatically.
+{
+  const started = await localRoute('/api/agent', {
+    messages: [{ role: 'user', content: 'Call Alex' }],
+  }, deps(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (!body.messages.some(message => message.role === 'tool')) {
+      const call = {
+        index: 0, id: 'call-confirmation',
+        type: 'function',
+        function: {
+          name: 'propose_phone_action',
+          arguments: JSON.stringify({ kind: 'call', number: '+15551234567', run_now: true }),
+        },
+      }
+      return sseResponse([
+        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\\n\\n`,
+        'data: [DONE]\\n\\n',
+      ])
+    }
+    return sseResponse([event('Please confirm before I open the dialer.'), 'data: [DONE]\\n\\n'])
+  }))
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.actions.length, 1)
+  assert.equal(task.result.actions[0].kind, 'call')
+  assert.equal(task.result.actions[0].runNow, undefined,
+    'a model run_now flag must not bypass call confirmation')
+}
+
 console.log('NOVA in-app agent tests passed.')
 
 
-// Model-generated run_now flags cannot bypass confirmation for sensitive phone actions.
+// Routine phone actions run without an extra NOVA confirmation; calls remain gated.
 {
   const started = await localRoute('/api/agent', {
     messages: [{ role: 'user', content: 'Set an alarm for 7 AM' }],
