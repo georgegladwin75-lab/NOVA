@@ -1119,10 +1119,19 @@ window.speechSynthesis?.cancel?.()
         }
       }
 
-      // A model-generated flag is never user consent. Every outbound draft
-      // requires an explicit confirmation through the app's approval flow.
+      // A clear user send command is authorization for that exact message.
+      // Start its available send/handoff path immediately; draft-only requests
+      // continue to use the review flow.
       if (currentRequest === requestId.current && assistantMessage.drafts?.length) {
-        await confirmDraftsByVoice(assistantMessage.drafts)
+        const directSends = assistantMessage.drafts.filter(draft => draft.sendNow)
+        const reviewDrafts = assistantMessage.drafts.filter(draft => !draft.sendNow)
+        for (const draft of directSends) {
+          const result = await resolveDraft(draft, 'send')
+          logActivity('Message handoff', `${draft.kind} to ${draft.to}: ${result}`)
+          refreshActivity()
+          await speakNow(result)
+        }
+        if (reviewDrafts.length) await confirmDraftsByVoice(reviewDrafts)
       }
 
       // Phone actions the user asked for run at once; the rest wait for a yes.
