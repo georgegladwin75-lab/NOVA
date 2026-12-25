@@ -70,7 +70,7 @@ let lastRequest = null
   assert.match(native, /visited < 80/, 'screen inspection is bounded')
   assert.match(manifest, /BIND_ACCESSIBILITY_SERVICE/)
   const readOnlyMethod = native.slice(native.indexOf('public static JSObject readVisibleScreen()'))
-  assert.doesNotMatch(readOnlyMethod, /performAction\\s*\\(|ACTION_CLICK|ACTION_SET_TEXT/, 'screen inspection must not execute UI actions')
+  assert.doesNotMatch(readOnlyMethod, /performAction\s*\(|ACTION_CLICK|ACTION_SET_TEXT/, 'screen inspection must not execute UI actions')
   assert.match(native, /ACTION_SCROLL_FORWARD|ACTION_SCROLL_BACKWARD/, 'bounded scrolling is an explicitly supported navigation action')
 }
 
