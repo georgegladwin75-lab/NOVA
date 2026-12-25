@@ -1260,7 +1260,6 @@ async function persistAgentTaskState() {
 }
 const MAX_TASKS = 50;
 const agentTaskScheduler = createNOVAAgentTaskScheduler({
-const agentTaskIdempotency = new NOVAIdempotencyStore({ ttlMs: TASK_TTL, maxEntries: 10000 });
   maxConcurrent: 1,
   maxQueued: 49,
   onError: async (error, task) => {
@@ -1281,6 +1280,7 @@ const agentTaskIdempotency = new NOVAIdempotencyStore({ ttlMs: TASK_TTL, maxEntr
     await persistAgentTaskState();
   }
 });
+const agentTaskIdempotency = new NOVAIdempotencyStore({ ttlMs: TASK_TTL, maxEntries: 10000 });
 
 function cleanAgentTasks() {
   const now = Date.now();
