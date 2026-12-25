@@ -21,8 +21,9 @@ const device = registerPlugin<NovaDevicePlugin>('NovaDevice')
 const text = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback)
 const num = (value: unknown) => (typeof value === 'number' ? value : Number(value))
 
-// Runs only after the user said yes (or tapped Do it). Alarms and timers are set quietly;
-// calendar events open the calendar form so you press Save; calls only open the dialer.
+// Runs automatically for routine user-requested actions after NOVA creates an exact-action
+// authorization capability. Calls remain confirmation-gated; calendar events hand off to the
+// calendar form, where Android's own Save control remains under the user's control.
 export async function runPhoneAction(action: AgentAction): Promise<{ spoken: string; text: string }> {
   const p = action.params
   let sessionToken = ''
