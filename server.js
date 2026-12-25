@@ -36,6 +36,7 @@ import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
 import { createNOVAPCDiscoveryJobsRouter } from './server/nova-pc-discovery-jobs-route.js'
+import { createNOVAPersistentPCDiscoveryJobStore } from './server/nova-pc-discovery-job-persistence.js'
 import { consumeNOVAActionApproval } from './server/nova-action-approval.js'
 import { createNOVAPhoneActionSession, advanceNOVAPhoneActionSession, listNOVAPhoneActionHistory, recoverInterruptedNOVAPhoneActions } from './server/nova-phone-action-history.js'
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
@@ -199,6 +200,7 @@ Use clear mathematical formatting and KaTeX-compatible Markdown.
 `
 
 const app = express()
+const novaPCDiscoveryJobStore = await createNOVAPersistentPCDiscoveryJobStore()
 
 const allowedOrigins = new Set([
   'https://localhost',
@@ -316,7 +318,7 @@ app.use('/api', accessMiddleware, (req, res, next) => {
 })
 
 // PC discovery requests are phone-authenticated; approval/completion remain PC-local only.
-app.use('/api/pc/discovery/jobs', createNOVAPCDiscoveryJobsRouter(express))
+app.use('/api/pc/discovery/jobs', createNOVAPCDiscoveryJobsRouter(express, { store: novaPCDiscoveryJobStore }))
 
 // Record sensitive actions: repairs, investigations, Google connection changes.
 app.use(['/api/sentinel/repairs', '/api/sentinel/investigate', '/api/google'], (req, res, next) => {
