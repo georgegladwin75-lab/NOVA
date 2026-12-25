@@ -280,6 +280,7 @@ export default function App() {
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
   const [inAppKeys, setInAppKeys] = useState({
     groq: '',
+    nvidia: '',
     fish: '',
     tavily: '',
     voice: '',
@@ -1614,12 +1615,22 @@ window.speechSynthesis?.cancel?.()
             </button>
           </div>
           <div className="settings-token">
-            <label>Provider keys (Groq, Fish Audio and Tavily)</label>
+            <label>Provider keys (NVIDIA, Groq, Fish Audio and Tavily)</label>
             <p>Keys are encrypted at rest with an Android Keystore-backed key. NOVA briefly uses them in memory when calling the provider you select.</p>
             <input
               type="password"
               autoComplete="off"
-              placeholder="Groq API key"
+              placeholder="NVIDIA API key (primary AI model)"
+              value={inAppKeys.nvidia}
+              onChange={event => {
+                setInAppKeys(current => ({ ...current, nvidia: event.target.value }))
+                setInAppKeysMessage('')
+              }}
+            />
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="Groq API key (optional fallback)"
               value={inAppKeys.groq}
               onChange={event => {
                 setInAppKeys(current => ({ ...current, groq: event.target.value }))
@@ -1675,7 +1686,7 @@ window.speechSynthesis?.cancel?.()
                 if (!window.confirm('Delete all saved provider keys and voice ID from this device? You will need to enter them again to use those services.')) return
                 try {
                   await clearDeviceKeys()
-                  setInAppKeys({ groq: '', fish: '', tavily: '', voice: '' })
+                  setInAppKeys({ groq: '', nvidia: '', fish: '', tavily: '', voice: '' })
                   setInAppKeysMessage('All saved provider credentials were deleted from this device.')
                   logActivity('Credentials deleted', 'All saved provider credentials removed from secure storage.')
                   refreshActivity()
