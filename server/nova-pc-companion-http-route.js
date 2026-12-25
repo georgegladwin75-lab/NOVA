@@ -14,7 +14,7 @@ export function createNOVAPCCompanionHttpRouter(express, { transport } = {}) {
     nonce: req.get('x-nova-pc-nonce'),
     signature: req.get('x-nova-pc-signature'),
     method: req.method,
-    path: req.path,
+    path: String(req.originalUrl || req.path).split('?')[0],
     body: typeof req.rawBody === 'string' ? req.rawBody : ''
   });
   const send = (res, result) => res.status(result.status).json(result.body);
