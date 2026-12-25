@@ -1983,11 +1983,11 @@ console.log('NOVA in-app agent tests passed.')
   const task = await waitFor(started.json.taskId, 'completed')
   assert.equal(task.result.actions.length, 1)
   assert.equal(task.result.actions[0].kind, 'alarm')
-  assert.equal(task.result.actions[0].runNow, undefined,
-    'alarms must remain behind the explicit approval UI even if the model requests run_now')
+  assert.equal(task.result.actions[0].runNow, true,
+    'a clearly requested alarm should execute without a second NOVA confirmation')
 }
 
-// Opening an app remains the only automatic phone action.
+// Routine user-requested phone actions run automatically; calls remain gated.
 {
   const started = await localRoute('/api/agent', {
     messages: [{ role: 'user', content: 'Open Settings' }],
