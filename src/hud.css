@@ -8,7 +8,7 @@
   --rx-ink: #dff2ff;
   --rx-dim: #7fa2bd;
   --rx-line: rgba(140, 205, 255, 0.7);
-  --rx-red: #87384d; /* restrained wine-red accent */
+  --rx-red: #ff2442;
   --rx-mono: ui-monospace, 'Share Tech Mono', SFMono-Regular, Consolas, 'Liberation Mono', monospace;
 }
 
@@ -219,7 +219,7 @@ html, body { background: var(--rx-bg) !important; }
 }
 
 .rx-response { grid-column: 1 / -1; padding-bottom: 12px; }
-.rx-response.rx-fresh { border-color: rgba(255, 179, 189, 0.5); box-shadow: 0 10px 30px rgba(135, 56, 77, 0.13); }
+.rx-response.rx-fresh { border-color: rgba(255, 179, 189, 0.5); box-shadow: 0 10px 30px rgba(255, 36, 66, 0.2); }
 .rx-query { margin: 0 0 8px; font-size: 11px; color: var(--rx-dim); word-break: break-word; }
 .rx-query::before { content: '> '; color: var(--rx-red); }
 .rx-response .rx-md { font: 400 14px/1.55 var(--rx-mono); min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
@@ -247,14 +247,14 @@ html, body { background: var(--rx-bg) !important; }
   padding: 6px 14px;
   border: 1px solid rgba(255, 90, 110, 0.5);
   border-radius: 8px;
-  background: rgba(135, 56, 77, 0.13);
+  background: rgba(255, 36, 66, 0.15);
   color: #ffd0d6;
   font: 700 10px/1 var(--rx-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   cursor: pointer;
 }
-.rx-stop-button:active { background: rgba(135, 56, 77, 0.24); }
+.rx-stop-button:active { background: rgba(255, 36, 66, 0.3); }
 .agent-meta { position: absolute; left: 12px; bottom: 5px; font: 400 8px var(--rx-mono); letter-spacing: 0.16em; color: #5b7d94; }
 .agent-big { font: 700 36px/1.05 Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif !important; letter-spacing: 0.01em; color: #fff !important; margin: 4px 0 8px !important; }
 .agent-stat { border-color: #ffd0d6; }
@@ -295,6 +295,131 @@ html, body { background: var(--rx-bg) !important; }
 }
 .rx-grid .camera-panel p { font: 400 10px var(--rx-mono); color: var(--rx-dim); margin: 6px 0 0; }
 @keyframes rx-fade { from { opacity: 0; } to { opacity: 1; } }
+
+
+/* ---------- thumb-friendly primary navigation ---------- */
+.nova-bottom-nav {
+  position: relative;
+  z-index: 30;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+  margin: 5px 12px calc(7px + env(safe-area-inset-bottom, 0px));
+  padding: 7px 8px;
+  border: 1px solid rgba(140, 205, 255, 0.18);
+  border-radius: 22px;
+  background: rgba(8, 15, 26, 0.88);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.nova-bottom-nav button {
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: #8198b3;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.nova-bottom-nav button > span { font: 600 19px/1 var(--rx-mono); }
+.nova-bottom-nav button small { font: 600 9px/1.2 var(--rx-mono); letter-spacing: .04em; }
+.nova-bottom-nav button.active { color: #e8f6ff; background: rgba(120, 175, 255, .13); }
+.nova-bottom-nav button:active { transform: scale(.94); }
+.nova-bottom-nav button:focus-visible, .nova-quick-actions button:focus-visible {
+  outline: 2px solid #9bd8ff;
+  outline-offset: 2px;
+}
+.nova-bottom-nav .nova-nav-primary {
+  color: #071321;
+  background: linear-gradient(135deg, #78d9ff, #a7a0ff);
+  box-shadow: 0 3px 14px rgba(100, 180, 255, .25);
+}
+.nova-bottom-nav .nova-nav-primary > span { font-size: 25px; }
+.nova-quick-actions {
+  position: absolute;
+  z-index: 35;
+  left: 14px;
+  right: 14px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid rgba(140, 205, 255, .24);
+  border-radius: 18px;
+  background: rgba(8, 16, 29, .96);
+  box-shadow: 0 14px 36px rgba(0,0,0,.5);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.nova-quick-actions button {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(140, 205, 255, .15);
+  border-radius: 12px;
+  background: rgba(255,255,255,.035);
+  color: #e8f6ff;
+  text-align: left;
+  cursor: pointer;
+}
+.nova-quick-actions button span { font: 600 11px/1.2 var(--rx-mono); }
+@media (prefers-reduced-motion: reduce) {
+  .nova-bottom-nav button { transition: none; }
+  .nova-bottom-nav button:active { transform: none; }
+}
+@media (max-width: 360px) {
+  .nova-bottom-nav { margin-left: 7px; margin-right: 7px; padding: 6px 4px; gap: 1px; }
+  .nova-bottom-nav button small { font-size: 8px; }
+}
+
+
+.nova-chat-search {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(140, 205, 255, .2);
+  border-radius: 14px;
+  background: rgba(5, 12, 21, .96);
+  color: #9ec4dc;
+}
+.nova-chat-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--rx-ink);
+  font: 400 12px/1.4 var(--rx-mono);
+}
+.nova-chat-search input::placeholder { color: #70869c; }
+.nova-chat-search button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(140, 205, 255, .1);
+  color: #e8f6ff;
+  font-size: 20px;
+}
+.nova-chat-search:focus-within { border-color: rgba(140, 205, 255, .65); }
 
 /* ---------- the ring ---------- */
 .rx-ring {
@@ -703,97 +828,64 @@ html, body { background: var(--rx-bg) !important; }
   .rx-r-dots, .rx-r-ticks, .rx-r-main, .rx-ring svg, .rx-level.live i, .rx-card, .agent-card { animation: none !important; }
 }
 
+/* NOVA live workflow monitor */
+.nova-workflow{margin-top:14px;padding:14px;border:1px solid rgba(125,170,195,.22);border-radius:16px;background:rgba(7,18,29,.72);color:#d9e8f2}.nova-workflow-heading{display:flex;justify-content:space-between;gap:10px;align-items:center;font:600 10px/1.4 monospace;letter-spacing:.16em;color:#a9c2d2}.nova-workflow-heading span{color:#55d9ad}.nova-workflow-track{display:flex;align-items:flex-start;gap:3px;margin:15px 0 10px}.nova-workflow-node{min-width:0;flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;color:#637889}.nova-workflow-dot{width:24px;height:24px;display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;font:600 11px monospace}.nova-workflow-node strong{font:600 9px monospace;letter-spacing:.08em}.nova-workflow-node small{font:9px/1.3 monospace;opacity:.78;max-width:82px}.nova-workflow-node.done{color:#55d9ad}.nova-workflow-node.active{color:#78c9ff}.nova-workflow-node.active .nova-workflow-dot{box-shadow:0 0 12px rgba(90,190,255,.35)}.nova-workflow-node.waiting{color:#f4c66a}.nova-workflow-node.failed{color:#ff6680}.nova-workflow-link{height:1px;flex:0 0 12px;margin-top:12px;background:rgba(125,170,195,.25)}.nova-workflow-link.done{background:#55d9ad}.nova-workflow-current{margin:8px 0 0;font:11px/1.5 monospace;color:#d8e6ef}.nova-workflow-note{margin:5px 0 0;font:9px/1.4 monospace;color:#71899a}@media(max-width:420px){.nova-workflow{padding:11px}.nova-workflow-track{gap:1px}.nova-workflow-link{flex-basis:6px}.nova-workflow-node small{font-size:8px;max-width:64px}}
 
-/* ---------- NOVA visual refinement: safe header, balanced feed, compact controls ---------- */
-.rx-header {
-  padding-top: max(30px, calc(10px + env(safe-area-inset-top, 0px)));
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
-  gap: 8px;
+
+/* Readable research and file cards on narrow Android screens. */
+@media (max-width: 420px) {
+  .agent-card p, .agent-card li { font-size: 14px; line-height: 1.6; }
+  .agent-card a { font-size: 12px; overflow-wrap: anywhere; }
 }
-.rx-header-main { gap: 8px; }
-.rx-brand-name { font-size: 13px; letter-spacing: .18em; }
-.rx-mode-switch { gap: 2px; padding: 3px; }
-.rx-mode-switch button { padding: 9px 10px; font-size: 9px; letter-spacing: .11em; }
-.rx-icon { width: 40px; height: 40px; border-radius: 13px; }
-.rx-mode-note { font-size: 9px; letter-spacing: .09em; }
-.rx-stage { padding: 12px 16px 20px; }
-.rx-response { max-width: 100%; }
-.rx-response .rx-md { font-size: 14px; line-height: 1.6; }
-.rx-ring { width: min(56vw, 250px); }
-.rx-has-stage .rx-ring, .rx-ring.rx-ring-small {
-  right: 16px;
-  bottom: calc(146px + env(safe-area-inset-bottom, 0px));
-  width: 76px;
-}
-.rx-ring svg { filter: drop-shadow(0 0 8px rgba(135, 56, 77, .28)); }
-.rx-ring-listening svg { filter: drop-shadow(0 0 16px rgba(135, 56, 77, .55)); }
-.rx-ring-speaking svg { filter: drop-shadow(0 0 13px rgba(135, 56, 77, .48)); }
-.rx-r-dots circle { stroke: rgba(190, 125, 145, .38); }
-.rx-r-ticks line { stroke: rgba(169, 91, 116, .6); }
-.rx-r-main .rx-r-thin { stroke: #c18a9c; }
-.rx-r-cross { stroke: rgba(169, 91, 116, .72); }
-.rx-r-name { stroke: rgba(135, 56, 77, .5); }
-.rx-statusbar { padding-left: 16px; padding-right: 16px; gap: 6px; }
-.rx-readout { gap: 4px 12px; align-items: center; }
-.rx-readout span { white-space: nowrap; }
-.rx-readout .rx-model { max-width: min(42vw, 190px); }
-.rx-composer {
+
+
+/* Startup lock gate: keep it a centered, readable dialog rather than a full-screen sheet. */
+.rx-security-gate {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto auto auto;
-  grid-template-rows: auto auto;
-  align-items: center;
-  gap: 7px;
-  margin-left: 12px;
-  margin-right: 12px;
-  padding: 9px 9px 8px;
-  border-color: rgba(135, 56, 77, .35);
+  place-items: center;
+  padding: 20px;
 }
-.rx-prompt { grid-column: 1; grid-row: 1; align-self: center; }
-.rx-composer textarea {
-  grid-column: 2 / -1;
-  grid-row: 1;
+.rx-app .security-gate-panel {
+  position: relative;
+  inset: auto;
+  z-index: 10000;
+  width: min(320px, 100%);
+  max-width: 320px;
+  max-height: calc(100% - 40px);
+  height: auto;
+  margin: 0;
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid rgba(140, 205, 255, 0.3);
+  border-radius: 16px;
+  background: #081522;
+  color: var(--rx-ink);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.72);
+}
+.rx-app .security-gate-panel p { color: #b5c8d7; line-height: 1.55; }
+.rx-app .security-gate-panel button { width: 100%; min-height: 42px; margin-top: 12px; }
+
+/* Sentinel is an inline, collapsed diagnostics control on the home screen.
+   Do not let the shared full-screen activity-panel sheet rules turn it into
+   a fixed overlay that covers the NOVA home UI at startup. */
+.rx-app .activity-panel.sentinel-panel {
+  position: relative;
+  inset: auto;
+  z-index: auto;
   width: 100%;
-  min-width: 0;
-  min-height: 36px;
-  max-height: 76px;
-  padding: 8px 3px;
-  font-size: 14px;
+  max-width: none;
+  max-height: none;
+  height: auto;
+  margin: 8px 0 0;
+  overflow: visible;
+  padding: 10px 12px;
+  border: 1px solid rgba(140, 205, 255, 0.18);
+  border-radius: 12px;
+  background: rgba(8, 15, 24, 0.92);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
 }
-.rx-composer .rx-btn {
-  grid-row: 2;
-  width: auto;
-  min-width: 0;
-  min-height: 36px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  font-size: 9px;
-}
-.rx-composer > button:nth-of-type(1) { grid-column: 2; justify-self: stretch; }
-.rx-composer > button:nth-of-type(2) { grid-column: 3; }
-.rx-composer > button:nth-of-type(3) { grid-column: 4; }
-.rx-composer > button:nth-of-type(4) { grid-column: 5; }
-.rx-composer .rx-btn.send { min-width: 58px; }
-.rx-composer .rx-btn.send:not(:disabled) { box-shadow: 0 0 10px rgba(135, 56, 77, .22); }
-.rx-statusbar .rx-btn.on { background: rgba(135, 56, 77, .14); border-color: rgba(135, 56, 77, .48); color: #d7a5b3; }
-.rx-btn.alert, .rx-stop-button { border-color: var(--rx-red); }
-.rx-stop-button { background: rgba(135, 56, 77, .12); }
-.rx-card-head i, .rx-card > header i, .agent-card h4::before { background: var(--rx-red); box-shadow: 0 0 6px rgba(135,56,77,.55); }
-
-@media (max-width: 380px) {
-  .rx-header-main { gap: 6px; }
-  .rx-brand-name { font-size: 11px; letter-spacing: .13em; }
-  .rx-mode-switch button { padding: 8px 7px; font-size: 8px; }
-  .rx-icon { width: 36px; height: 36px; }
-  .rx-composer { grid-template-columns: 14px minmax(0, 1fr) repeat(4, auto); gap: 5px; }
-  .rx-composer .rx-btn { padding: 8px 7px; font-size: 8px; }
-}
-
-/* Keep the four composer actions compact and evenly readable on narrow phones. */
-@media (max-width: 380px) {
-  .rx-composer { grid-template-columns: 14px minmax(0, 1fr) auto auto auto auto; gap: 5px; }
-  .rx-composer > button:nth-of-type(1) { min-width: 48px; }
-  .rx-composer > button:nth-of-type(2),
-  .rx-composer > button:nth-of-type(3) { padding-left: 7px; padding-right: 7px; }
-  .rx-composer .rx-btn.send { min-width: 54px; }
+.rx-app .activity-panel.sentinel-panel > button.activity-button {
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cancelNOVAAgentTask } from '../server/nova-task-lifecycle.js';
+import { cancelNOVAAgentTask, shouldExpireNOVAAgentTask } from '../server/nova-task-lifecycle.js';
 
 function task(status = 'running') {
   return {
@@ -44,5 +44,24 @@ for (const status of ['completed', 'failed', 'cancelled', 'interrupted', 'expire
 
 const noController = { id: 'legacy', status: 'running', progress: [] };
 assert.equal(cancelNOVAAgentTask(noController, { kind: 'master' }).statusCode, 409);
+
+// Active work must never expire solely because it has been quiet.
+assert.equal(shouldExpireNOVAAgentTask(task('running'), 20_000_000_000_000), false);
+assert.equal(shouldExpireNOVAAgentTask(task('cancelling'), 20_000_000_000_000), false);
+
+// Terminal tasks expire only after their TTL; equality is not yet expired.
+const completed = task('completed');
+completed.updatedAt = 10_000;
+assert.equal(shouldExpireNOVAAgentTask(completed, 40_000, 30_000), false);
+assert.equal(shouldExpireNOVAAgentTask(completed, 40_001, 30_000), true);
+assert.equal(shouldExpireNOVAAgentTask(task('failed'), 99_999_999_999_999), true);
+
+// Invalid timestamps, invalid TTLs, and non-terminal states fail closed.
+const invalidTimestamp = task('completed');
+invalidTimestamp.updatedAt = Number.NaN;
+assert.equal(shouldExpireNOVAAgentTask(invalidTimestamp, 99_999_999_999_999), false);
+assert.equal(shouldExpireNOVAAgentTask(task('completed'), Number.NaN), false);
+assert.equal(shouldExpireNOVAAgentTask(task('completed'), 99_999_999_999_999, -1), false);
+assert.equal(shouldExpireNOVAAgentTask(task('running'), 99_999_999_999_999), false);
 
 console.log('NOVA task lifecycle tests passed.');

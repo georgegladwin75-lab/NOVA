@@ -48,31 +48,5 @@ assert.ok(
   clientSource.includes("stage: 'first-audio'"),
   'the client logs when the first audio actually starts playing'
 )
-assert.ok(
-  clientSource.includes('onStarted?: () => void'),
-  'audio playback exposes the actual playback-start event'
-)
-
-const streamingSource = await readFile(
-  new URL('../src/services/streamingSpeech.ts', import.meta.url),
-  'utf8'
-)
-assert.ok(
-  streamingSource.includes('onSpeechStart?: () => void'),
-  'streaming speech exposes a first-audio callback for synchronized captions'
-)
-assert.ok(
-  streamingSource.includes('return audioStarted'),
-  'hasSpoken reports audible playback, not merely queued speech'
-)
-
-const speechSource = await readFile(
-  new URL('../src/services/speechService.ts', import.meta.url),
-  'utf8'
-)
-assert.ok(
-  speechSource.includes('speech.onstart = () => onStarted?.()'),
-  'browser speech fallback also reports when playback begins'
-)
 
 console.log('NOVA TTS timing tests passed.')

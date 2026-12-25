@@ -11,18 +11,24 @@
     "setup:server": "npm --prefix server install",
     "test:security": "node tests/jarvis-unit.mjs",
     "test:nova-core": "node tests/nova-core.test.mjs",
+    "test:nova-capability-registry": "node tests/nova-capability-registry.test.mjs",
+    "test:nova-phone-capability-registry": "node tests/nova-phone-capability-registry.test.mjs",
     "test:nova-cognition": "node tests/nova-cognition.test.mjs",
     "test:nova-claim-verification": "node tests/nova-claim-verification.test.mjs",
     "test:nova-intelligence": "node tests/nova-intelligence.test.mjs",
-    "test:nova": "npm run test:nova-connectivity-failover && npm run test:nova-core && npm run test:nova-cognition && npm run test:nova-claim-verification && npm run test:nova-reviewed-knowledge && npm run test:nova-memory-policy && npm run test:nova-memory-backup && npm run test:nova-memory-ranking && npm run test:nova-memory-search && npm run test:nova-reminder-service && npm run test:nova-followups && npm run test:nova-memory-controls && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-action-approval && npm run test:nova-draft-approval && npm run test:nova-draft-history && npm run test:nova-draft-history-route && npm run test:nova-draft-recovery && npm run test:nova-model-adapter && npm run test:nova-speech-chunks && npm run test:nova-fish-audio-tts && npm run test:nova-poll-retry && npm run test:nova-tts-timing && npm run test:nova-local-api && npm run test:nova-runtime && npm run test:nova-capability-evaluation && npm run test:nova-model-registry && npm run test:nova-benchmark && npm run test:nova-evaluation && npm run test:nova-native-bridge && npm run test:nova-android-security && npm run test:nova-task-lifecycle && npm run test:nova-task-retention && npm run test:nova-agent-task-store && npm run test:nova-task-progress && npm run test:nova-task-scheduler && npm run test:nova-phone-action-history && npm run test:nova-research-history && npm run test:nova-persistent-store && npm run test:nova-sentinel-repair",
-    "test:nova-connectivity-failover": "node tests/nova-connectivity-failover.test.mjs",
+    "test:nova": "npm run test:nova-idempotency && npm run test:nova-server-sentinel-store && npm run test:nova-sentinel && npm run test:nova-capability-registry && npm run test:nova-phone-capability-registry && npm run test:nova-battery-policy && npm run test:nova-voice-transcript && npm run test:nova-core && npm run test:nova-cognition && npm run test:nova-claim-verification && npm run test:nova-reviewed-knowledge && npm run test:nova-memory-policy && npm run test:nova-memory-backup && npm run test:nova-memory-ranking && npm run test:nova-memory-search && npm run test:nova-reminder-service && npm run test:nova-followups && npm run test:nova-memory-controls && npm run test:nova-intelligence && npm run test:nova-agent-engine && npm run test:nova-action-approval && npm run test:nova-draft-approval && npm run test:nova-draft-history && npm run test:nova-draft-history-route && npm run test:nova-draft-recovery && npm run test:nova-model-adapter && npm run test:nova-speech-chunks && npm run test:nova-speech-service && npm run test:nova-fish-audio-tts && npm run test:nova-poll-retry && npm run test:nova-tts-timing && npm run test:nova-attachment-retention && npm run test:nova-office-edit && npm run test:nova-render-recovery && npm run test:nova-local-api && npm run test:nova-phone-api-route-audit && npm run test:nova-in-app-agent && npm run test:nova-runtime && npm run test:nova-capability-evaluation && npm run test:nova-model-registry && npm run test:nova-benchmark && npm run test:nova-evaluation && npm run test:nova-native-bridge && npm run test:nova-ocr && npm run test:nova-android-security && npm run test:nova-task-lifecycle && npm run test:nova-task-retention && npm run test:nova-agent-task-store && npm run test:nova-task-progress && npm run test:nova-task-scheduler && npm run test:nova-phone-action-history && npm run test:nova-research-history && npm run test:nova-persistent-store && npm run test:nova-request-metrics && npm run test:nova-circuit-breaker && npm run test:nova-brotli-compression",
+    "test:nova-sentinel": "node tests/nova-sentinel.test.mjs",
+    "test:nova-server-sentinel-store": "node tests/nova-server-sentinel-store.test.mjs",
     "test:nova-agent-engine": "node tests/nova-agent-engine.test.mjs",
     "test:nova-model-adapter": "node tests/nova-model-adapter.test.mjs",
     "test:nova-speech-chunks": "node tests/nova-speech-chunks.test.mjs",
+    "test:nova-speech-service": "node tests/nova-speech-service.test.mjs",
     "test:nova-fish-audio-tts": "node tests/nova-fish-audio-tts.test.mjs",
     "test:nova-poll-retry": "node tests/nova-poll-retry.test.mjs",
     "test:nova-tts-timing": "node tests/nova-tts-timing.test.mjs",
+    "test:nova-attachment-retention": "node tests/nova-attachment-retention.test.mjs",
     "test:nova-local-api": "node tests/nova-local-api.test.mjs",
+    "test:nova-in-app-agent": "node tests/nova-in-app-agent.test.mjs",
     "test:nova-runtime": "node tests/nova-runtime.test.mjs",
     "test:nova-capability-evaluation": "node tests/nova-capability-evaluation.test.mjs",
     "test:nova-model-registry": "node tests/nova-model-registry.test.mjs",
@@ -51,7 +57,16 @@
     "test:nova-research-history": "node tests/nova-research-history.test.mjs",
     "test:nova-persistent-store": "node tests/nova-persistent-store.test.mjs",
     "test:nova-android-security": "node tests/nova-android-security.test.mjs",
-    "test:nova-sentinel-repair": "node tests/nova-sentinel-repair.test.mjs"
+    "test:nova-ocr": "node tests/nova-ocr.test.mjs",
+    "test:nova-render-recovery": "node tests/nova-render-recovery.test.mjs",
+    "test:nova-voice-transcript": "node tests/nova-voice-transcript.test.mjs",
+    "test:nova-office-edit": "node tests/nova-office-edit.test.mjs",
+    "test:nova-battery-policy": "node tests/nova-battery-policy.test.mjs",
+    "test:nova-phone-api-route-audit": "node tests/nova-phone-api-route-audit.test.mjs",
+    "test:nova-request-metrics": "node tests/nova-request-metrics.test.mjs",
+    "test:nova-circuit-breaker": "node tests/nova-circuit-breaker.test.mjs",
+    "test:nova-brotli-compression": "node tests/nova-brotli-compression.test.mjs",
+    "test:nova-idempotency": "node tests/nova-idempotency.test.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
@@ -60,7 +75,7 @@
     "@vitejs/plugin-react": "^6.2.1",
     "canvas": "^3.2.3",
     "typescript": "^5.9.3",
-    "vite": "^8.3.5"
+    "vite": "^8.3.7"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^7.0.1",
@@ -83,10 +98,11 @@
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
     "katex": "^0.18.2",
-    "tar": "^8.0.2"
+    "tar": "^8.0.2",
+    "image-size": "2.0.3"
   }
 }

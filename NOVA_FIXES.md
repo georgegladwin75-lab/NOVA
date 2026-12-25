@@ -1,7 +1,5 @@
 # NOVA fixes and new features
 
-> **Current direction (2026-12-14):** This file contains historical change notes and may describe older defaults. The active NOVA direction is a provider-neutral, server-backed general-purpose agent; the default provider order is `groq,gemini,openrouter`. Dhīr/offline model and Android native llama.cpp inference are retired from the current scope. All outbound messages and phone actions require explicit user confirmation; model flags cannot bypass it. See `HOSTING.md`, `docs/NOVA_INTELLIGENCE_ENGINE.md`, and `docs/PRODUCTION_RELEASE_CHECKLIST.md` for current guidance.
-
 ## What changed
 
 **Security (server.js)**

@@ -71,25 +71,15 @@ export function selectNOVAIntelligenceProfile({
   const profileConfig = NOVA_TASK_PROFILES[profile];
   const explicit = String(env[profileConfig.envKey] || '').trim();
   const general = String(env.NOVA_MODEL_GENERAL || '').trim();
-  const provider = String(env.NOVA_DEFAULT_PROVIDER || 'groq').trim().toLowerCase();
-  const defaultModel = provider === 'groq'
-    ? (env.GROQ_MODEL || 'openai/gpt-oss-120b')
-    : provider === 'gemini'
-      ? (env.GEMINI_MODEL || 'gemini-3.1-flash-lite')
-      : provider === 'openrouter'
-        ? (env.OPENROUTER_MODEL || 'inclusionai/ling-3.2-flash:free')
-        : provider === 'cloudflare'
-          ? (env.CLOUDFLARE_MODEL || '@cf/meta/llama-3.2-3b-instruct')
-          : (profile === 'vision'
-              ? (env.NOVA_LOCAL_VISION_MODEL || env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct')
-              : (env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct'));
+  const provider = String(env.NOVA_DEFAULT_PROVIDER || 'ollama').trim().toLowerCase();
+  const localModel = String(
+    profile === 'vision'
+      ? (env.NOVA_LOCAL_VISION_MODEL || env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct')
+      : (env.NOVA_LOCAL_MODEL || 'qwen2.5:7b-instruct')
+  ).trim();
 
-  // The local Ollama registry is consulted only when the user explicitly selects
-  // Ollama as the default provider; it must not silently re-enable offline inference.
-  const registered = provider === 'ollama'
-    ? selectNOVAModelFromRegistry(profile, registryModels)
-    : null;
-  const preferredModel = explicit || general || registered || (provider + ':' + defaultModel);
+  const registered = selectNOVAModelFromRegistry(profile, registryModels);
+  const preferredModel = explicit || general || registered || (provider + ':' + localModel);
 
   return Object.freeze({
     profile,

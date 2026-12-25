@@ -7,7 +7,6 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ServiceInfo;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
@@ -20,8 +19,6 @@ import com.k2fsa.sherpa.onnx.*;
 
 public class NovaWakeWordService extends Service {
     public static final String ACTION_DETECTED = "com.nova.assistant.WAKE_WORD_DETECTED";
-    public static final String ACTION_ERROR = "com.nova.assistant.WAKE_WORD_ERROR";
-    public static final String EXTRA_ERROR = "error";
     public static final String EXTRA_KEYWORD = "keyword";
     private static final int NOTIF_ID = 4201;
     private static final String CHANNEL_ID = "nova_wakeword";
@@ -42,21 +39,8 @@ public class NovaWakeWordService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (running) return START_STICKY;
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIF_ID, buildNotification("Listening for \"Hey NOVA\"..."), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-            } else {
-                startForeground(NOTIF_ID, buildNotification("Listening for \"Hey NOVA\"..."));
-            }
-            startEngine();
-        } catch (Exception e) {
-            Intent error = new Intent(ACTION_ERROR);
-            error.putExtra(EXTRA_ERROR, e.getMessage() == null
-                ? "Android could not start the wake-word foreground service."
-                : e.getMessage());
-            sendBroadcast(error);
-            stopSelf();
-        }
+        startForeground(NOTIF_ID, buildNotification("Listening for \"Hey NOVA\"..."));
+        startEngine();
         return START_STICKY;
     }
 
@@ -133,9 +117,6 @@ public class NovaWakeWordService extends Service {
             worker.start();
         } catch (Exception e) {
             running = false;
-            Intent error = new Intent(ACTION_ERROR);
-            error.putExtra(EXTRA_ERROR, e.getMessage() == null ? "Wake-word engine could not start." : e.getMessage());
-            sendBroadcast(error);
             stopSelf();
         }
     }
@@ -160,11 +141,11 @@ public class NovaWakeWordService extends Service {
                             Intent b = new Intent(ACTION_DETECTED);
                             b.putExtra(EXTRA_KEYWORD, "Hey NOVA");
                             sendBroadcast(b);
-                            // Also launch the app.
-                            Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
-                            if (open != null) {
-                                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                                startActivity(open);
+                            // Do not launch an Activity from the background service.
+                            // Update the ongoing notification; the user opens NOVA by tapping it.
+                            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                            if (manager != null) {
+                                manager.notify(NOTIF_ID, buildNotification("Hey NOVA detected — tap to open."));
                             }
                         }
                         spotter.reset(stream);
@@ -172,16 +153,10 @@ public class NovaWakeWordService extends Service {
                 }
             }
         } catch (Exception e) {
-            Intent error = new Intent(ACTION_ERROR);
-            error.putExtra(EXTRA_ERROR, e.getMessage() == null
-                ? "Wake-word audio processing stopped unexpectedly."
-                : e.getMessage());
-            sendBroadcast(error);
+            // ignore
         } finally {
             running = false;
             releaseResources();
-            stopForeground(true);
-            stopSelf();
         }
     }
 

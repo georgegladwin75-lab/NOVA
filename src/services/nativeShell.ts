@@ -52,6 +52,28 @@ export async function openExternalUrl(url: string): Promise<void> {
   await NovaShell.openUrl({ url })
 }
 
+function dataUrlToBlob(url: string): Blob {
+  const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/i.exec(url)
+  if (!match) throw new Error('The generated file data is invalid.')
+
+  const mime = match[1] || 'application/octet-stream'
+  const payload = match[3]
+  if (match[2]) {
+    if (payload.length > Math.ceil(MAX_OPEN_BYTES * 4 / 3) + 8) {
+      throw new Error('That file is too large to open on this phone.')
+    }
+    const binary = atob(payload)
+    if (binary.length > MAX_OPEN_BYTES) throw new Error('That file is too large to open on this phone.')
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+    return new Blob([bytes], { type: mime })
+  }
+
+  const decoded = decodeURIComponent(payload)
+  if (new Blob([decoded]).size > MAX_OPEN_BYTES) throw new Error('That file is too large to open on this phone.')
+  return new Blob([decoded], { type: mime })
+}
+
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -71,9 +93,13 @@ export async function openLocalFile(file: { name: string; url: string }): Promis
     return
   }
 
-  const response = await fetch(file.url)
-  if (!response.ok) throw new Error('The file is no longer available.')
-  const blob = await response.blob()
+  const blob = /^data:/i.test(file.url)
+    ? dataUrlToBlob(file.url)
+    : await (async () => {
+        const response = await fetch(file.url)
+        if (!response.ok) throw new Error('The file is no longer available.')
+        return response.blob()
+      })()
   if (blob.size > MAX_OPEN_BYTES) throw new Error('That file is too large to open on this phone.')
 
   const data = await blobToBase64(blob)

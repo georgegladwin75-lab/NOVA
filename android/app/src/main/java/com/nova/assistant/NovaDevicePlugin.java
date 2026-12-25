@@ -1,7 +1,10 @@
 package com.nova.assistant;
 
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.provider.AlarmClock;
 import android.provider.CalendarContract;
@@ -13,13 +16,16 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.text.Normalizer;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * Phone actions for NOVA. The app only calls these AFTER the user said yes or tapped "Do it".
- * Alarms and timers are set quietly. Calendar events open the calendar form so the user presses Save.
- * Calls only open the dialer. Apps can only be opened from the fixed list below.
+ * Routine app/file handoffs launch directly. High-impact actions are handed to Android's
+ * own review UI: alarms and timers must not bypass the Clock app, calendar events open
+ * the event editor, and calls only open the dialer. App discovery is limited to launcher activities.
  */
 @CapacitorPlugin(name = "NovaDevice")
 public class NovaDevicePlugin extends Plugin {
@@ -27,6 +33,7 @@ public class NovaDevicePlugin extends Plugin {
 
     static {
         APPS.put("whatsapp", "com.whatsapp");
+        APPS.put("instagram", "com.instagram.android");
         APPS.put("youtube", "com.google.android.youtube");
         APPS.put("maps", "com.google.android.apps.maps");
         APPS.put("chrome", "com.android.chrome");
@@ -37,6 +44,12 @@ public class NovaDevicePlugin extends Plugin {
         APPS.put("messages", "com.google.android.apps.messaging");
     }
 
+    // This helper deliberately does not add a second NOVA dialog. For actions with
+    // side effects, the intent must leave final review/save/start to the Android app.
+    private void confirmAndLaunch(PluginCall call, String summary, Intent intent) {
+        launch(call, intent);
+    }
+
     private void launch(PluginCall call, Intent intent) {
         try {
             getActivity().startActivity(intent);
@@ -44,7 +57,7 @@ public class NovaDevicePlugin extends Plugin {
         } catch (ActivityNotFoundException e) {
             call.reject("No app on this phone can do that.");
         } catch (Exception e) {
-            call.reject("Could not do that: " + e.getMessage());
+            call.reject("Could not do that.");
         }
     }
 
@@ -60,8 +73,8 @@ public class NovaDevicePlugin extends Plugin {
         intent.putExtra(AlarmClock.EXTRA_HOUR, hour.intValue());
         intent.putExtra(AlarmClock.EXTRA_MINUTES, minutes.intValue());
         intent.putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("message", "NOVA"));
-        intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
-        launch(call, intent);
+        // Never skip the Clock UI: a compromised WebView must not silently create alarms.
+        confirmAndLaunch(call, String.format(java.util.Locale.ROOT, "Set an alarm for %02d:%02d", hour, minutes), intent);
     }
 
     @PluginMethod
@@ -74,8 +87,8 @@ public class NovaDevicePlugin extends Plugin {
         Intent intent = new Intent(AlarmClock.ACTION_SET_TIMER);
         intent.putExtra(AlarmClock.EXTRA_LENGTH, seconds.intValue());
         intent.putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("message", "NOVA"));
-        intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
-        launch(call, intent);
+        // Never skip the Clock UI: the user reviews and starts the timer in Android.
+        confirmAndLaunch(call, "Start a timer for " + seconds + " seconds", intent);
     }
 
     @PluginMethod
@@ -94,38 +107,86 @@ public class NovaDevicePlugin extends Plugin {
         intent.putExtra(CalendarContract.Events.TITLE, title);
         intent.putExtra(CalendarContract.Events.EVENT_LOCATION, call.getString("location", ""));
         intent.putExtra(CalendarContract.Events.DESCRIPTION, call.getString("description", ""));
-        launch(call, intent);
+        confirmAndLaunch(call, "Open calendar to add: " + title, intent);
     }
 
     @PluginMethod
     public void openApp(PluginCall call) {
         String key = call.getString("app", "");
-        if ("files".equals(key) || "file manager".equals(key) || "file_manager".equals(key)) {
-            // Use Android's system document picker rather than guessing a vendor file-manager package.
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            launch(call, intent);
+        if ("files".equals(key)) {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            confirmAndLaunch(call, "Open the file picker", intent);
             return;
         }
         if ("camera".equals(key)) {
-            launch(call, new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+            confirmAndLaunch(call, "Open the camera", new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
             return;
         }
         if ("settings".equals(key)) {
-            launch(call, new Intent(Settings.ACTION_SETTINGS));
+            confirmAndLaunch(call, "Open Android settings", new Intent(Settings.ACTION_SETTINGS));
             return;
         }
-        String packageName = APPS.get(key);
+        String packageName = resolveInstalledLaunchableApp(key);
         if (packageName == null) {
-            call.reject("I can not open that app.");
+            call.reject("I couldn't find one installed app matching \"" + key + "\". Try its full app name.");
             return;
         }
         Intent intent = getContext().getPackageManager().getLaunchIntentForPackage(packageName);
         if (intent == null) {
-            call.reject("That app is not installed.");
+            call.reject("That app is installed but does not provide a launchable activity.");
             return;
         }
-        launch(call, intent);
+        confirmAndLaunch(call, "Open " + key, intent);
+    }
+
+    /**
+     * Discover only apps that expose a normal launcher icon. This avoids requesting visibility into every installed package
+     * and never launches arbitrary exported components or package names supplied by the model.
+     */
+    private String normalizeAppName(String value) {
+        String normalized = Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFKD)
+            .replaceAll("\\p{M}+", "")
+            .toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9]+", " ")
+            .trim();
+        return normalized.replaceAll("\\s+", " ");
+    }
+
+    private String resolveInstalledLaunchableApp(String requestedName) {
+        String requested = normalizeAppName(requestedName);
+        if (requested.isEmpty() || requested.length() > 100) return null;
+
+        String knownPackage = APPS.get(requested);
+        PackageManager pm = getContext().getPackageManager();
+        if (knownPackage != null && pm.getLaunchIntentForPackage(knownPackage) != null) {
+            return knownPackage;
+        }
+
+        Intent launcherQuery = new Intent(Intent.ACTION_MAIN);
+        launcherQuery.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> launchers = pm.queryIntentActivities(launcherQuery, 0);
+        String exactMatch = null;
+        String partialMatch = null;
+        for (ResolveInfo info : launchers) {
+            if (info.activityInfo == null) continue;
+            String packageName = info.activityInfo.packageName;
+            if (getContext().getPackageName().equals(packageName)) continue;
+            CharSequence label = info.loadLabel(pm);
+            String appLabel = normalizeAppName(label == null ? "" : label.toString());
+            String packageLabel = normalizeAppName(packageName.substring(packageName.lastIndexOf('.') + 1));
+            if (requested.equals(appLabel) || requested.equals(packageLabel)) {
+                if (exactMatch != null && !exactMatch.equals(packageName)) return null;
+                exactMatch = packageName;
+            } else if (appLabel.contains(requested) || requested.contains(appLabel)
+                    || packageLabel.contains(requested)) {
+                if (partialMatch != null && !partialMatch.equals(packageName)) partialMatch = "";
+                else if (partialMatch == null) partialMatch = packageName;
+            }
+        }
+        if (exactMatch != null) return exactMatch;
+        return partialMatch == null || partialMatch.isEmpty() ? null : partialMatch;
     }
 
     @PluginMethod
@@ -135,6 +196,6 @@ public class NovaDevicePlugin extends Plugin {
             call.reject("That phone number is not valid.");
             return;
         }
-        launch(call, new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))));
+        confirmAndLaunch(call, "Open the phone dialer for " + number + ". You must press Call yourself.", new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))));
     }
 }

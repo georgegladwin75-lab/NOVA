@@ -1,6 +1,7 @@
 # NOVA security: how it protects you and how to set it up
 
 ## What protects NOVA
+- **Android credential vault.** In the phone-only Android build, Groq, Fish Audio, Tavily and voice settings are encrypted with AES-256-GCM. The encryption key is generated and held by Android Keystore; only ciphertext is stored in app-private preferences. Existing legacy WebView entries are migrated on first secure-storage read and then deleted. Credentials are not persisted in browser localStorage by the new build.
 - **Per-device keys.** Each phone or PC gets its own private key. The master token (from `.env`) is only used to pair devices.
   Keys are stored on the server only as hashes. You can remove one device without changing anything else.
 - **Lockout.** 8 wrong keys within 10 minutes block that address for 15 minutes, even if it then tries the right key.
@@ -31,6 +32,10 @@ You have no home server, so run NOVA on a hosting service or small server (see `
 - Behind a hosting proxy or tunnel set `NOVA_TRUST_PROXY=true`, so lockouts and limits work per visitor. Never set it when the server is reachable directly.
 - Keep `NOVA_ENABLE_SELF_REPAIR` off on any public server.
 - Put `STORAGE_DIR` on a persistent disk, or the device keys and the action log disappear when the host restarts.
+
+## Android credential-vault limits
+- Keystore encryption protects credentials at rest. NOVA must briefly read a provider key into app memory to make a provider request; a compromised app process or malicious script running inside the trusted app WebView could still access runtime data. Keep NOVA updated and do not load untrusted scripts into the app.
+- If Android clears app data or the Keystore key is lost, encrypted credentials cannot be recovered. Re-enter provider keys in NOVA Settings. Do not rely on the app as the only copy of a credential.
 
 ## Limits you should know
 - The scanner is pattern based. It catches common tricks but not every trick. The ask-first steps are the real safety net.

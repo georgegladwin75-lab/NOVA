@@ -17,23 +17,43 @@ docker build -t nova-server .
 docker run -d --restart unless-stopped -p 3001:3001 -v nova-data:/data --env-file .env nova-server
 ```
 Put HTTPS in front (Caddy or the host's built-in https). The `nova-data` volume keeps files and Google sign-in.
-A VPS with persistent storage also works. Hosts that erase the disk on restart will
+Hosts with persistent disks (Fly.io volumes, a VPS, Render paid disks) work. Hosts that erase the disk on restart will
 lose generated files and the Google connection. Check each host's current pricing and free-tier terms.
 
-## AI provider configuration
+## Zero-paid-token AI inference (self-hosted Ollama)
 
-NOVA uses a provider-neutral server agent. The default provider order is `groq,gemini,openrouter`; NOVA uses the first configured provider that is available. Configure only the providers you intend to use:
+NOVA can run without an AI-provider API key by using Ollama on the same machine as the NOVA server.
+This avoids per-token provider billing; it does not make compute or electricity free.
+
+1. Install Ollama on the machine that runs NOVA's server: https://ollama.com/download
+2. Pull a tool-capable model, for example: `ollama pull qwen2.5:7b-instruct`.
+3. Confirm Ollama is listening locally on `http://127.0.0.1:11434`.
+4. Set these server environment variables:
 
 ```env
-NOVA_PROVIDER_ORDER=groq,gemini,openrouter
-NOVA_CHAT_PROVIDER=groq
-GROQ_API_KEY=your_groq_key
-GROQ_MODEL=openai/gpt-oss-120b
+NOVA_PROVIDER_ORDER=ollama
+NOVA_CHAT_PROVIDER=ollama
+NOVA_LOCAL_MODEL=qwen2.5:7b-instruct
+NOVA_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions
 ```
 
-Groq may offer free usage subject to its current limits; availability and quotas can change. Gemini and OpenRouter require their own credentials and may have paid or free models depending on the provider. NOVA does not guarantee unlimited free inference. If no configured provider is available, the agent returns a clear configuration error instead of silently starting a local model.
+`NOVA_LOCAL_MODEL_KEY` is optional and normally left empty. The default provider order is now `ollama`, so NOVA does not silently fall back to a metered cloud provider. To opt into a provider fallback, explicitly list it in `NOVA_PROVIDER_ORDER` and configure its credentials.
 
-Ollama and Android native GGUF inference are not part of the current product direction. Do not configure a local model unless you intentionally choose to re-enable that separate path.
+If NOVA runs inside Docker while Ollama runs on the host machine, `127.0.0.1` points to the container, not the host. Use the host gateway address (often `host.docker.internal` where supported) or a private LAN address, and restrict access with a firewall. For a separate Ollama machine on your private LAN, set `NOVA_LOCAL_MODEL_URL` to its private address and firewall it so only the NOVA server can reach it. Do not expose Ollama's port directly to the public internet. For a remote home server, use a private VPN such as Tailscale rather than opening port 11434 publicly.
+
+The model must support OpenAI-compatible chat completions and tool calling for full agent functionality. Vision requests additionally require a vision-capable model configured with `NOVA_LOCAL_VISION_MODEL`; a text-only model cannot inspect images. Smaller models may make more tool-selection mistakes than hosted frontier models.
+
+If NOVA is hosted in a cloud container and Ollama runs on your home PC, the home PC must remain powered on and reachable over the private network. The phone does not need to run the model itself.
+
+## Android on-device inference (implemented; physical-device validation pending)
+
+The Android app now includes a native llama.cpp runtime through JNI and a Capacitor plugin. It downloads the recommended Qwen2.5 1.5B Q4_K_M GGUF into app-private storage, verifies the pinned Hugging Face revision's published SHA-256 before installation, and routes chat explicitly between This Phone and NOVA Server. Local chat is text-only, bounded, and thermal-aware; it does not silently fall back to a remote provider. The APK does not bundle the 1.12 GB model weights, so the model is downloaded after installation.
+
+For a Realme GT 6 with 16 GB RAM, start with the recommended 1.5B quantized model and validate temperature, battery, memory use, cancellation and sustained responsiveness before attempting larger weights. Performance and thermal behavior must be measured on the actual device; CI cannot establish those results.
+
+Local mode is intended for offline text inference. Web search, remote tools, server integrations and image understanding are not available in local chat. Select NOVA Server mode for capabilities that require the deployed backend. The backend must be configured with HTTPS, authentication, monitoring, backups and rate limits. Do not expose Ollama or llama.cpp inference ports directly to the public internet.
+
+The separate phone-hosted Ollama route described below is an optional experimental architecture; it is not required for the native This Phone mode.
 
 ## Settings that matter
 - `NOVA_TOKEN` must be set on the server and entered in the app (Settings > Access token).

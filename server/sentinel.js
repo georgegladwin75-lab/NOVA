@@ -2,9 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DATA_DIR } from './paths.js';
+import { readNOVAJsonFile, writeNOVAJsonFile, serializeNOVAFileWrite } from './nova-journal-store.js';
 
 const STORE = path.join(DATA_DIR, 'sentinel-errors.json');
 const MAX_ERRORS = 500;
+const MAX_STORE_BYTES = 2 * 1024 * 1024;
 let writeQueue = Promise.resolve();
 let history = [];
 let loaded = false;
@@ -126,35 +128,39 @@ function diagnose(category, message, status, source) {
   return result;
 }
 
+function validHistory(value) {
+  if (!Array.isArray(value) || value.length > MAX_ERRORS) return false;
+  return value.every(item =>
+    item && typeof item === 'object' && !Array.isArray(item) &&
+    typeof item.id === 'string' && /^[a-f0-9-]{36}$/.test(item.id) &&
+    typeof item.fingerprint === 'string' && /^[a-f0-9]{24}$/.test(item.fingerprint) &&
+    typeof item.source === 'string' && item.source.length <= 50 &&
+    typeof item.operation === 'string' && item.operation.length <= 80 &&
+    typeof item.category === 'string' && item.category.length <= 80 &&
+    typeof item.message === 'string' && item.message.length <= 700 &&
+    typeof item.stack === 'string' && item.stack.length <= 3000 &&
+    (item.taskId === null || (typeof item.taskId === 'string' && item.taskId.length <= 80)) &&
+    Number.isFinite(item.firstSeen) && Number.isFinite(item.lastSeen) &&
+    Number.isInteger(item.occurrences) && item.occurrences >= 1 &&
+    item.diagnosis && typeof item.diagnosis === 'object' && !Array.isArray(item.diagnosis)
+  );
+}
+
 async function load() {
   if (loaded) return;
+  // Do not mark the store loaded until its contents have been validated. A
+  // malformed file must block writes rather than being silently replaced.
+  const parsed = await readNOVAJsonFile(STORE, {
+    maxBytes: MAX_STORE_BYTES,
+    validate: validHistory,
+    emptyValue: () => []
+  });
+  history = parsed.slice(-MAX_ERRORS);
   loaded = true;
-
-  try {
-    const raw = await fs.readFile(STORE, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) history = parsed.slice(-MAX_ERRORS);
-  } catch (error) {
-    if (error.code !== 'ENOENT') {
-      console.error('[SENTINEL] Could not read error history:', clean(error.message));
-    }
-  }
 }
 
 async function persist() {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const temp = STORE + '.' + crypto.randomUUID() + '.tmp';
-
-  try {
-    await fs.writeFile(temp, JSON.stringify(history, null, 2), {
-      encoding: 'utf8',
-      mode: 0o600
-    });
-    await fs.rename(temp, STORE);
-  } catch (error) {
-    await fs.rm(temp, { force: true }).catch(() => {});
-    throw error;
-  }
+  await writeNOVAJsonFile(STORE, history, MAX_STORE_BYTES);
 }
 
 export async function recordSentinelError({
@@ -207,12 +213,7 @@ export async function recordSentinelError({
 
     history = history.slice(-MAX_ERRORS);
 
-    writeQueue = writeQueue
-      .then(persist)
-      .catch(error => {
-        console.error('[SENTINEL] Could not save error history:', clean(error.message));
-      });
-
+    writeQueue = serializeNOVAFileWrite(STORE, persist);
     await writeQueue;
 
     return { category, fingerprint, diagnosis };

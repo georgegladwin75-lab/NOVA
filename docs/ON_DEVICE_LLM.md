@@ -1,8 +1,5 @@
 # NOVA on-device language model
 
-**Decision update (2026-12-14):** The project has retired Android-native/offline chat inference from the active roadmap. The llama.cpp notes below are historical implementation context only. Current NOVA uses the authenticated server-side agent with interchangeable configured providers.
-
-
 ## Decision
 
 NOVA needs a real Android-native inference path before it can claim that chat runs on the phone without an AI-provider API or a separate model server.

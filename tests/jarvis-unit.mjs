@@ -33,4 +33,40 @@ now+=1000; ok('refills 1 token per second at 60/min', rl.check('x').allowed&&!rl
 ok('per-tool limit is separate', rl.check('img').allowed&&rl.check('img').allowed&&!rl.check('img').allowed)
 const blocked=rl.check('img'); ok('tells how long to wait', blocked.retryAfter>=1&&blocked.retryAfter<=15, 'retryAfter='+blocked.retryAfter)
 
+// 6. Sentinel repair controls are master-only, including source/proposal reads.
+const serverSource = fs.readFileSync(here('../server.js'), 'utf8');
+const masterGuard = serverSource.slice(
+  serverSource.indexOf('function requireMasterForSentinel'),
+  serverSource.indexOf("app.post('/api/sentinel/investigate'")
+);
+ok('Sentinel repair authorization requires master identity', /req\.auth\?\.kind !== 'master'/.test(masterGuard));
+ok('Sentinel proposal listing is master-only', /app\.get\('\/api\/sentinel\/repairs', requireMasterForSentinel/.test(masterGuard));
+ok('Sentinel learning is master-only', /app\.get\('\/api\/sentinel\/learning', requireMasterForSentinel/.test(masterGuard));
+ok('Sentinel proposal detail is master-only', /app\.get\('\/api\/sentinel\/repairs\/:id', requireMasterForSentinel/.test(masterGuard));
+ok('Sentinel mutation retains explicit self-repair feature gate', /NOVA_ENABLE_SELF_REPAIR !== 'true'/.test(masterGuard));
+
+// 7. Authentication lockout state must remain bounded under high-cardinality failed-auth traffic.
+const accessSource = fs.readFileSync(here('../server/jarvis/access.js'), 'utf8');
+ok('failed-authentication state has a finite cap', /const MAX_FAIL_ENTRIES = 10000/.test(accessSource));
+ok('new failed-auth entries evict the oldest bucket at capacity',
+  /if \(!fails\.has\(ip\) && fails\.size >= MAX_FAIL_ENTRIES\)[\s\S]*?fails\.keys\(\)\.next\(\)\.value[\s\S]*?fails\.delete\(oldestIp\)/.test(accessSource));
+
+// 8. Device registry corruption must fail closed rather than resetting registered devices.
+ok('device registry uses bounded validated journal reads',
+  /readNOVAJsonFile\(DEVICE_FILE\(\), \{[\s\S]*?maxBytes: MAX_DEVICE_STORE_BYTES,[\s\S]*?validate: validDeviceStore/.test(accessSource));
+ok('device registry treats only a missing file as an empty registry',
+  /emptyValue: \(\) => \(\{ devices: \[\] \}\)/.test(accessSource) &&
+  !/catch\s*\{\s*devices\s*=\s*\[\]/.test(accessSource));
+ok('device registry writes atomically through the shared journal',
+  /serializeNOVAFileWrite\(DEVICE_FILE\(\), \(\) =>[\s\S]*?writeNOVAJsonFile/.test(accessSource));
+
+// 9. Sentinel rollback must preserve changes made after a repair was applied.
+const repairSource = fs.readFileSync(here('../server/sentinel-repair.js'), 'utf8');
+const rollbackBody = repairSource.slice(
+  repairSource.indexOf('export async function rollbackRepair'),
+  repairSource.indexOf('function runSafeCommand', repairSource.indexOf('export async function rollbackRepair'))
+);
+ok('Sentinel rollback checks the current file before restoring backup', /current !== item\.proposed/.test(rollbackBody));
+ok('Sentinel rollback reports a conflict instead of overwriting newer work', /Rollback stopped: the target file changed after the repair/.test(rollbackBody));
+
 if (process.exitCode) console.log('\nSome checks failed.'); else console.log('\nAll checks passed.')

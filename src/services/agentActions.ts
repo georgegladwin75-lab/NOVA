@@ -57,7 +57,10 @@ export async function sendDraft(draft: AgentDraft): Promise<DraftResult> {
       if (Capacitor.isNativePlatform() && isSms) {
         try {
           await sendSmsNative(draft.to, draft.body)
-          return { spoken: 'Sent the message.', text: 'Sent.' }
+          return {
+            spoken: 'Opened your SMS app with the message ready. Tap Send there to finish.',
+            text: 'SMS composer opened. The message has not been sent; tap Send to finish.',
+          }
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Could not send.'
           // Fall back to the SMS app handoff.

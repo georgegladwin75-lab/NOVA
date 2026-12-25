@@ -14,14 +14,15 @@ This is routing infrastructure, not a new trained model. Profile names do not gu
 
 ## Configuration
 
-The default provider order is `groq,gemini,openrouter`, with Groq selected as the default reasoning backend. Configure the credentials and model names for the providers you choose. Optional per-profile overrides use provider:model syntax:
+The current default remains local Ollama and the configured local model. Optional per-profile overrides use provider:model syntax:
 
-    NOVA_PROVIDER_ORDER=groq,gemini,openrouter
-    NOVA_DEFAULT_PROVIDER=groq
-    NOVA_MODEL_GENERAL=groq:openai/gpt-oss-120b
-    NOVA_MODEL_REASONING=groq:openai/gpt-oss-120b
+    NOVA_MODEL_GENERAL=ollama:qwen2.5:7b-instruct
+    NOVA_MODEL_REASONING=ollama:<your-reasoning-model>
+    NOVA_MODEL_CODING=ollama:<your-coding-model>
+    NOVA_MODEL_RESEARCH=ollama:<your-tool-capable-model>
+    NOVA_MODEL_VISION=ollama:<your-vision-model>
 
-Do not add a profile override until the model is configured, reachable and evaluated. Provider availability remains governed by NOVA_PROVIDER_ORDER and each provider's own credentials. Free quotas are provider-controlled and are not guaranteed. Ollama is retained only as an explicit legacy option; it is not the default and must not be silently selected.
+Do not add a profile override until the model is actually installed, reachable and tested. Provider availability remains governed by NOVA_PROVIDER_ORDER and each provider's own configuration. No paid provider is silently enabled.
 
 ## Selection behavior
 

@@ -1,7 +1,8 @@
 import { createId } from './core/createId'
-import { apiFetch, getApiToken, setApiToken, getApiBaseUrl, setApiBaseUrl, initializeApiTokenStorage } from './services/api'
-import { getDeviceKey, setDeviceKey, initializeDeviceKeys } from './core/deviceKeys'
-import { getOnDeviceModelStatus, listOnDeviceModels, importOnDeviceModel, deleteOnDeviceModel, downloadRecommendedOnDeviceModel, cancelOnDeviceModelDownload, addModelDownloadProgressListener, getNativeInferenceStatus, loadNativeModel, generateNativeResponse, cancelNativeGeneration, unloadNativeModel, type NovaStoredModel, type ModelDownloadProgress, type NativeInferenceStatus } from './services/onDeviceModels'
+import { recordSentinelEvent } from './core/sentinel'
+import { clearAttachmentDraft, loadAttachmentDraft, saveAttachmentDraft } from './core/attachmentDraftStore'
+import { apiFetch } from './services/api'
+import { getDeviceKeys, setDeviceKeys, clearDeviceKeys } from './core/deviceKeys'
 import {
   type AgentAction,
   type AgentCard,
@@ -14,12 +15,13 @@ import {
   type Verdict,
 } from './services/agentActions'
 import { runPhoneAction } from './services/deviceActions'
-import { scheduleReminder, cancelReminder } from './services/schedulerService'
-import { isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
-import { openExternalUrl } from './services/nativeShell'
+import { issueLocalPhoneActionApproval } from './core/localPhoneActionApproval'
+import { scheduleReminder as scheduleNativeReminder, cancelReminder as cancelNativeReminder } from './services/schedulerService'
+import { isBiometricAvailable, isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
 import MessageExtras from './components/MessageExtras'
-import { ClaimReviewPanel, ReviewedKnowledgePanel, type ClaimReview } from './components/ClaimReviewPanel'
-import DraftHistoryPanel from './components/DraftHistoryPanel'
+import AgentWorkflowMonitor from './components/AgentWorkflowMonitor'
+import PhoneActionHistoryPanel from './components/PhoneActionHistoryPanel'
+import SentinelPanel from './components/SentinelPanel'
 import CameraPanel from './components/CameraPanel'
 import NovaRing, { type RingState } from './components/NovaRing'
 import ReactMarkdown from 'react-markdown'
@@ -29,14 +31,11 @@ import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
 import { useEffect, useRef, useState } from 'react'
 import { listenOnce, listenNativeLive } from './services/voiceService'
-import { startReminderScheduler } from './services/reminderService'
+import { startReminderScheduler, loadReminders, scheduleReminderWithDelivery, cancelReminder as cancelLocalReminder, getNativeReminderId, type Reminder } from './services/reminderService'
+import { listFollowUps, completeFollowUp, removeFollowUp, getFollowUpOverview, type FollowUp } from './services/followUpService'
 import { captureSharedContext } from './services/sharedContext'
 import {
-  addWakeWordListener,
-  addWakeWordErrorListener,
-  startWakeWord,
   stopWakeWord,
-  isWakeWordSupported,
 } from './services/wakeWordService'
 import { speakText } from './services/speechService'
 import { speakWithFishAudio, stopFishAudio } from './services/fishAudioService'
@@ -44,10 +43,7 @@ import { createStreamingSpeaker, type StreamingSpeaker } from './services/stream
 import { MAX_POLL_RETRIES, isRetryablePollStatus, pollRetryDelay } from './services/pollRetry'
 import {
   checkPermission,
-  requestMicrophone,
-  requestCamera,
-  requestLocation,
-  requestNotifications,
+  requestDevicePermission,
   type PermissionName,
   type PermissionStatus,
 } from './core/permissionManager'
@@ -63,13 +59,55 @@ import {
   type MemoryItem,
 } from './core/memoryManager'
 import { rankMemoriesRelated } from './core/memorySearch'
-import { getSentinelEvents, clearSentinelEvents, type SentinelEvent } from './core/sentinel'
 import {
   getActivityLog,
   logActivity,
   clearActivityLog,
   type ActivityEvent,
 } from './core/activityLogger'
+
+async function imageFileToDataUrl(file: File): Promise<{ dataUrl: string; mime: string; size: number }> {
+  const readOriginal = () => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}. Try selecting it again.`))
+    reader.onload = () => typeof reader.result === 'string'
+      ? resolve(reader.result)
+      : reject(new Error(`NOVA could not decode ${file.name}.`))
+    reader.readAsDataURL(file)
+  })
+
+  // Prefer a bounded WebP rendition on supported devices; always keep the
+  // original bytes when conversion is unavailable or would increase size.
+  if (typeof createImageBitmap === 'function') {
+    let bitmap: ImageBitmap | null = null
+    try {
+      bitmap = await createImageBitmap(file)
+      const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      const context = canvas.getContext('2d')
+      if (context) {
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+        const webp = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', 0.82))
+        if (webp && webp.type === 'image/webp' && webp.size > 0 && webp.size < file.size) {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onerror = () => reject(new Error(`Could not encode ${file.name}.`))
+            reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Image encoding failed.'))
+            reader.readAsDataURL(webp)
+          })
+          return { dataUrl, mime: 'image/webp', size: webp.size }
+        }
+      }
+    } catch {
+      // Unsupported or malformed images fall back to the original file below.
+    } finally {
+      bitmap?.close()
+    }
+  }
+  return { dataUrl: await readOriginal(), mime: file.type || 'application/octet-stream', size: file.size }
+}
 
 type Message = {
   id: string
@@ -80,7 +118,6 @@ type Message = {
   drafts?: AgentDraft[]
   actions?: AgentAction[]
   taskId?: string
-  claimReviews?: ClaimReview[]
 }
 
 const CHAT_KEY = 'nova-chat'
@@ -128,17 +165,48 @@ function cleanSpeechText(text: string): string {
 function loadMessages(): Message[] {
   try {
     const saved = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]')
-    return Array.isArray(saved)
-      ? saved.filter((message: any) =>
-          message &&
-          typeof message.id === 'string' &&
-          ['user', 'assistant'].includes(message.role) &&
-          typeof message.content === 'string' &&
-          message.content.length <= 4000
-        ).slice(-30)
-      : []
+    if (!Array.isArray(saved)) return []
+    const messages = saved.filter((message: any) =>
+      message &&
+      typeof message.id === 'string' &&
+      ['user', 'assistant'].includes(message.role) &&
+      typeof message.content === 'string' &&
+      message.content.length <= 4000
+    ).slice(-30)
+
+    // A persisted user turn with no assistant reply means the WebView likely
+    // restarted while the request was running. Never auto-replay the request;
+    // explain the interruption so the user can choose to send it again.
+    if (messages.at(-1)?.role === 'user') {
+      const interruptedMessage: Message = {
+        id: `recovered-${messages.at(-1).id}`,
+        role: 'assistant',
+        content: 'NOVA restarted before completing this request. Please send it again.',
+      }
+      recordSentinelEvent('app-diagnostic', 'Chat recovery: previous assistant request was interrupted by an app restart')
+      return [...messages, interruptedMessage].slice(-30)
+    }
+    return messages
   } catch {
     return []
+  }
+}
+
+function persistMessages(messages: Message[]): void {
+  try {
+    const saved = messages.slice(-30).map(message => ({
+      id: message.id,
+      role: message.role,
+      // Keep local recovery storage bounded. The visible in-memory message is
+      // unchanged; only the durable transcript copy is capped.
+      content: message.content.slice(0, 4000),
+      cards: message.cards,
+      files: message.files,
+    }))
+    localStorage.setItem(CHAT_KEY, JSON.stringify(saved))
+  } catch {
+    // A storage quota/private-mode failure must not interrupt the conversation.
+    recordSentinelEvent('app-diagnostic', 'Chat history could not be saved to local storage')
   }
 }
 
@@ -151,14 +219,13 @@ export default function App() {
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLElement | null>(null)
   const stageScrolledRef = useRef(false)
+  const historyScrollTopRef = useRef(0)
   const [messages, setMessages] = useState<Message[]>(loadMessages)
   const [latestReply, setLatestReply] = useState<Message | null>(null)
   const [replyFading, setReplyFading] = useState(false)
   const replyHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const replyFadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [input, setInput] = useState('')
-  // Current product direction is server-backed agent mode only; legacy local inference is retired.
-  const [chatMode, setChatMode] = useState<'server' | 'local'>('server')
   const [busy, setBusy] = useState(false)
   const [agentProgress, setAgentProgress] = useState('')
   const [agentProgressSteps, setAgentProgressSteps] = useState<string[]>([])
@@ -166,12 +233,16 @@ export default function App() {
   const [listening, setListening] = useState(false)
   const [liveTranscript, setLiveTranscript] = useState('')
   const [speaking, setSpeaking] = useState(false)
-  const [wakeWordActive, setWakeWordActive] = useState(false)
+  const wakeWordActive = false
   const [showFullHistory, setShowFullHistory] = useState(false)
+  const [chatSearch, setChatSearch] = useState('')
+  const [debouncedChatSearch, setDebouncedChatSearch] = useState('')
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedChatSearch(chatSearch), 250)
+    return () => window.clearTimeout(timer)
+  }, [chatSearch])
   const touchStartY = useRef(0)
   const startListeningRef = useRef<() => void>(() => {})
-  const wakeRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const wakeRetryCount = useRef(0)
 
   const [voiceLanguage, setVoiceLanguage] = useState<'en-IN' | 'ml-IN'>(() =>
     localStorage.getItem('nova-voice-language') === 'ml-IN' ? 'ml-IN' : 'en-IN'
@@ -180,19 +251,19 @@ export default function App() {
   const [showMemory, setShowMemory] = useState(false)
   const [showReminders, setShowReminders] = useState(false)
   const [appLocked, setAppLocked] = useState(false)
+  const [securityReady, setSecurityReady] = useState(false)
   const [biometricEnabledState, setBiometricEnabledState] = useState(false)
   const [reminderText, setReminderText] = useState('')
   const [reminderTime, setReminderTime] = useState('')
+  const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders())
+  const [followUps, setFollowUps] = useState<FollowUp[]>(() => listFollowUps())
+  const followUpOverview = getFollowUpOverview()
+  const followUpPriorityById = new Map(followUpOverview.items.map(item => [item.id, item.priority]))
+  const [reminderError, setReminderError] = useState('')
   const [reminderNotice, setReminderNotice] = useState('')
-  const [reminders, setReminders] = useState<Array<{ id: number; text: string; when: number }>>(() => {
-    try { return JSON.parse(localStorage.getItem('nova-reminders') || '[]') } catch { return [] }
-  })
-  const [showKnowledge, setShowKnowledge] = useState(false)
-  const [showDraftHistory, setShowDraftHistory] = useState(false)
+  const [reminderBusy, setReminderBusy] = useState(false)
+  const [showPhoneActionHistory, setShowPhoneActionHistory] = useState(false)
   const [memories, setMemories] = useState<MemoryItem[]>(getMemories)
-  const [memoryConsent, setMemoryConsent] = useState(() => localStorage.getItem('nova-memory-consent') === 'true')
-  const [memoryCloudConsent, setMemoryCloudConsent] = useState(false)
-  const [memoryPrivacyNotice, setMemoryPrivacyNotice] = useState('')
   const [memoryDraft, setMemoryDraft] = useState('')
   const [memoryDraftError, setMemoryDraftError] = useState('')
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null)
@@ -202,28 +273,38 @@ export default function App() {
   const [memoryImportPreview, setMemoryImportPreview] = useState<MemoryItem[] | null>(null)
   const [memoryImportMessage, setMemoryImportMessage] = useState('')
   const memoryImportInputRef = useRef<HTMLInputElement>(null)
-  const [pendingMemoryActions, setPendingMemoryActions] = useState<Array<{ type: 'add' | 'update'; id?: string; content: string }>>([])
   const [showMenu, setShowMenu] = useState(false)
+  const [showQuickActions, setShowQuickActions] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
-  const [sentinelEvents, setSentinelEvents] = useState<SentinelEvent[]>(getSentinelEvents)
   const [showCamera, setShowCamera] = useState(false)
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({})
-  const [tokenInput, setTokenInput] = useState<string>(getApiToken)
-  const [tokenSaved, setTokenSaved] = useState(false)
-  const [tokenSaveError, setTokenSaveError] = useState('')
-  const [apiBaseUrlInput, setApiBaseUrlInput] = useState<string>(getApiBaseUrl)
-  const [apiBaseUrlMessage, setApiBaseUrlMessage] = useState('')
   const [inAppKeys, setInAppKeys] = useState({
-    groq: getDeviceKey('groq'),
-    fish: getDeviceKey('fish'),
-    tavily: getDeviceKey('tavily'),
-    voice: getDeviceKey('voice'),
+    groq: '',
+    fish: '',
+    tavily: '',
+    voice: '',
   })
-  const [inAppKeysMessage, setInAppKeysMessage] = useState('')
+  const [inAppKeysMessage, setInAppKeysMessage] = useState('Loading encrypted phone storage…')
+  useEffect(() => {
+    let active = true
+    void getDeviceKeys().then(keys => {
+      if (active) {
+        setInAppKeys(keys)
+        setInAppKeysMessage('Credentials loaded from encrypted Android storage.')
+      }
+    }).catch(() => {
+      if (active) setInAppKeysMessage('Encrypted storage could not be opened. Existing credentials were not changed.')
+    })
+    return () => { active = false }
+  }, [])
+
   const confirmingRef = useRef(false)
+  const pendingConfirmationRef = useRef<
+    | { kind: 'draft'; item: AgentDraft; handled: boolean }
+    | { kind: 'action'; item: AgentAction; handled: boolean }
+    | null
+  >(null)
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({})
-  const [googleStatus, setGoogleStatus] = useState<{ configured: boolean; connected: boolean } | null>(null)
-  const [googleMessage, setGoogleMessage] = useState('')
   const [muted, setMuted] = useState(false)
   const mutedRef = useRef(false)
   const streamSpeakerRef = useRef<StreamingSpeaker | null>(null)
@@ -235,27 +316,35 @@ export default function App() {
   const [showAttachments, setShowAttachments] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
-  const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string; dataUrl?: string }>>([])
+  const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; mime: string; size: number; text?: string; dataUrl?: string; truncated?: boolean }>>([])
+  const attachmentDraftHydrated = useRef(false)
+  useEffect(() => {
+    let active = true
+    void loadAttachmentDraft().then(draft => {
+      if (!active) return
+      if (draft) {
+        setSelectedImage(current => current || draft.image)
+        setSelectedFiles(current => current.length ? current : draft.files)
+        recordSentinelEvent('app-diagnostic', 'Attachment recovery: saved local attachments restored after app restart')
+      }
+      attachmentDraftHydrated.current = true
+    }).catch(() => {
+      if (!active) return
+      attachmentDraftHydrated.current = true
+      recordSentinelEvent('app-diagnostic', 'Attachment recovery: saved local attachments could not be read')
+    })
+    return () => { active = false }
+  }, [])
+  useEffect(() => {
+    if (!attachmentDraftHydrated.current) return
+    void saveAttachmentDraft(selectedImage, selectedFiles).catch(() => {
+      recordSentinelEvent('app-diagnostic', 'Attachment recovery: local attachment draft could not be saved')
+    })
+  }, [selectedImage, selectedFiles])
+  const [isReadingAttachments, setIsReadingAttachments] = useState(false)
   const [showPermissions, setShowPermissions] = useState(false)
   const [activities, setActivities] = useState<ActivityEvent[]>(getActivityLog)
-  const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline' | 'local'>('checking')
-  const [localModelStatus, setLocalModelStatus] = useState<{
-    provider?: string; local?: boolean; reachable?: boolean; configuredModel?: string;
-    modelAvailable?: boolean | null; availableModels?: string[]; message?: string; error?: string;
-  } | null>(null)
-  const [onDeviceModelStatus, setOnDeviceModelStatus] = useState<{
-    storageAvailable: boolean; availableBytes: number; modelCount: number;
-    runtimeAvailable: boolean; runtime: string; message: string;
-  } | null>(null)
-  const [onDeviceModels, setOnDeviceModels] = useState<NovaStoredModel[]>([])
-  const [modelStoreMessage, setModelStoreMessage] = useState('')
-  const [modelStoreBusy, setModelStoreBusy] = useState(false)
-  const [nativeInferenceStatus, setNativeInferenceStatus] = useState<NativeInferenceStatus | null>(null)
-  const [localTestPrompt, setLocalTestPrompt] = useState('Explain what NOVA can do in one short paragraph.')
-  const [localTestOutput, setLocalTestOutput] = useState('')
-  const [localInferenceBusy, setLocalInferenceBusy] = useState(false)
-  const [modelDownloadProgress, setModelDownloadProgress] = useState<ModelDownloadProgress | null>(null)
-  const [appForeground, setAppForeground] = useState(() => document.visibilityState === 'visible')
+  const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking')
   const [permissions, setPermissions] = useState<Record<PermissionName, PermissionStatus>>({
     microphone: 'prompt',
     camera: 'prompt',
@@ -297,33 +386,42 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    let active = true
-    void Promise.all([initializeDeviceKeys(), initializeApiTokenStorage()]).then(() => {
-      if (!active) return
-      setInAppKeys({ groq: getDeviceKey('groq'), fish: getDeviceKey('fish'), tavily: getDeviceKey('tavily'), voice: getDeviceKey('voice') })
-      setTokenInput(getApiToken())
-    }).catch(() => {
-      if (active) setInAppKeysMessage('Secure storage could not be opened. Re-enter your provider keys in Settings.')
-    })
-    return () => { active = false }
-  }, [])
-
-  useEffect(() => {
-    startReminderScheduler()
+    void startReminderScheduler().then(() => setReminders(loadReminders()))
     const shared = captureSharedContext()
     if (shared) setInput((current) => current || shared)
   }, [])
 
   useEffect(() => {
+    if (showReminders) {
+      setReminders(loadReminders())
+      setFollowUps(listFollowUps())
+    }
+  }, [showReminders])
+
+  useEffect(() => {
     const handleVisibility = () => {
       const visible = document.visibilityState === 'visible'
-      setAppForeground(visible)
-      if (visible) window.dispatchEvent(new Event('online'))
+      // Re-lock whenever the WebView leaves the foreground; the existing lock gate
+      // will require native biometric/device-credential authentication on return.
+      if (!visible && biometricEnabledState) {
+        recordSentinelEvent('app-diagnostic', 'Security gate: app locked after leaving foreground')
+        setAppLocked(true)
+      }
+      if (visible) {
+        window.dispatchEvent(new Event('online'))
+        // Android may deliver a reminder while NOVA is backgrounded. Reconcile
+        // native alarm state whenever the user returns so the inbox never keeps
+        // showing stale "scheduled" or "blocked" delivery information.
+        void startReminderScheduler().then(() => {
+          setReminders(loadReminders())
+          setFollowUps(listFollowUps())
+        })
+      }
     }
 
     document.addEventListener('visibilitychange', handleVisibility)
     return () => document.removeEventListener('visibilitychange', handleVisibility)
-  }, [])
+  }, [biometricEnabledState])
 
   useEffect(() => {
     let active = true
@@ -332,24 +430,6 @@ export default function App() {
       if (!navigator.onLine) {
         if (active) setBackendStatus('offline')
         return
-      }
-
-      // navigator.onLine only reports a network link. Verify that the public
-      // internet is reachable before treating a reconnect as recovery.
-      const connectivityController = new AbortController()
-      const connectivityTimeout = setTimeout(() => connectivityController.abort(), 6000)
-      try {
-        await fetch('https://connectivitycheck.gstatic.com/generate_204', {
-          method: 'GET',
-          mode: 'no-cors',
-          cache: 'no-store',
-          signal: connectivityController.signal,
-        })
-      } catch {
-        if (active) setBackendStatus('offline')
-        return
-      } finally {
-        clearTimeout(connectivityTimeout)
       }
 
       try {
@@ -361,10 +441,6 @@ export default function App() {
         if (!response.ok) throw new Error('Backend unavailable')
 
         const data = await response.json()
-        if (data.core === 'in-app' && data.serverConfigured === false) {
-          if (active) setBackendStatus('local')
-          return
-        }
         if (!data.online) throw new Error('Backend offline')
 
         if (active) setBackendStatus('online')
@@ -390,174 +466,98 @@ export default function App() {
     }
   }, [])
 
-  useEffect(() => {
-    let active = true
-    let detectedHandle: { remove: () => Promise<void> } | null = null
-    let errorHandle: { remove: () => Promise<void> } | null = null
-
-    void addWakeWordListener(() => {
-      if (active) {
-        // Barge-in: cut NOVA's speech the moment the wake word fires.
-        streamSpeakerRef.current?.stop()
-        stopFishAudio()
-        window.speechSynthesis?.cancel?.()
-        setSpeaking(false)
-        startListeningRef.current()
-      }
-    }).then(handle => {
-      detectedHandle = handle
-      if (!active) void handle?.remove()
-    }).catch(error => {
-      console.warn('Wake-word listener unavailable:', error)
-    })
-
-    void addWakeWordErrorListener(event => {
-      if (active) {
-        setWakeWordActive(false)
-        console.warn('Wake-word engine:', event.message)
-        if (wakeRetryTimer.current) clearTimeout(wakeRetryTimer.current)
-        wakeRetryTimer.current = setTimeout(() => {
-          wakeRetryTimer.current = null
-          if (active) void startWakeWord().then(started => {
-            if (active) setWakeWordActive(started)
-          }).catch(error => {
-            if (active) console.warn('Wake-word recovery failed:', error)
-          })
-        }, 3000)
-      }
-    }).then(handle => {
-      errorHandle = handle
-      if (!active) void handle?.remove()
-    }).catch(() => {})
-
-    return () => {
-      active = false
-      void detectedHandle?.remove()
-      void errorHandle?.remove()
-      void stopWakeWord()
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-
-    if (!isWakeWordSupported()) {
-      setWakeWordActive(false)
-      return
-    }
-
-    if (!appForeground || busy || listening || speaking || (chatMode === 'local' && nativeInferenceStatus?.modelLoaded)) {
-      if (wakeRetryTimer.current) {
-        clearTimeout(wakeRetryTimer.current)
-        wakeRetryTimer.current = null
-      }
-      wakeRetryCount.current = 0
-      void stopWakeWord().then(() => {
-        if (active) setWakeWordActive(false)
-      }).catch(() => setWakeWordActive(false))
-    } else {
-      const attemptStart = () => {
-        void startWakeWord().then(started => {
-          if (!active) return
-          setWakeWordActive(started)
-          if (started) {
-            wakeRetryCount.current = 0
-            return
-          }
-          scheduleRetry()
-        }).catch(error => {
-          if (!active) return
-          setWakeWordActive(false)
-          console.warn('Wake-word startup unavailable:', error)
-          scheduleRetry()
-        })
-      }
-
-      const scheduleRetry = () => {
-        if (!active || wakeRetryTimer.current || wakeRetryCount.current >= 5) return
-        wakeRetryCount.current += 1
-        wakeRetryTimer.current = setTimeout(() => {
-          wakeRetryTimer.current = null
-          attemptStart()
-        }, 3000)
-      }
-
-      attemptStart()
-    }
-
-    return () => {
-      active = false
-      if (wakeRetryTimer.current) {
-        clearTimeout(wakeRetryTimer.current)
-        wakeRetryTimer.current = null
-      }
-    }
-  }, [appForeground, busy, listening, speaking, chatMode, nativeInferenceStatus?.modelLoaded])
+  // Wake-word listening is intentionally disabled: it continuously uses the microphone and CPU.
+  // NOVA remains tap-to-talk; no background microphone service starts automatically.
 
   useEffect(() => {
     localStorage.setItem('nova-voice-language', voiceLanguage)
   }, [voiceLanguage])
 
-  useEffect(() => {
-    localStorage.setItem('nova-chat-mode', chatMode)
-  }, [chatMode])
+  const [securityCheckError, setSecurityCheckError] = useState('')
 
-  useEffect(() => {
-    localStorage.setItem('nova-reminders', JSON.stringify(reminders))
-  }, [reminders])
+  const verifySecuritySettings = async () => {
+    recordSentinelEvent('app-diagnostic', 'Security gate: checking device lock setting')
+    setSecurityReady(false)
+    setSecurityCheckError('')
+    try {
+      const enabled = await isBiometricEnabled()
+      setBiometricEnabledState(enabled)
+      setAppLocked(enabled)
+      setSecurityReady(true)
+      recordSentinelEvent('app-diagnostic', `Security gate: settings verified; biometric lock ${enabled ? 'enabled' : 'disabled'}`)
+    } catch {
+      // Fail closed: never interpret a failed native settings read as "lock disabled".
+      setAppLocked(true)
+      setSecurityCheckError('NOVA could not verify its lock setting. Retry the check before continuing.')
+      setSecurityReady(true)
+      recordSentinelEvent('app-diagnostic', 'Security gate: native lock-setting check failed')
+    }
+  }
 
   useEffect(() => {
     let active = true
+    recordSentinelEvent('app-diagnostic', 'Security gate: startup lock-setting check started')
     void isBiometricEnabled().then(enabled => {
-      if (active) {
-        setBiometricEnabledState(enabled)
-        if (enabled) setAppLocked(true)
-      }
+      if (!active) return
+      setBiometricEnabledState(enabled)
+      if (enabled) setAppLocked(true)
+      setSecurityReady(true)
+      recordSentinelEvent('app-diagnostic', `Security gate: startup settings verified; biometric lock ${enabled ? 'enabled' : 'disabled'}`)
+    }).catch(() => {
+      if (!active) return
+      setAppLocked(true)
+      setSecurityCheckError('NOVA could not verify its lock setting. Retry the check before continuing.')
+      setSecurityReady(true)
+      recordSentinelEvent('app-diagnostic', 'Security gate: startup native lock-setting check failed')
     })
     return () => { active = false }
   }, [])
 
   useEffect(() => {
-    if (!appLocked) return
+    if (!appLocked || securityCheckError) return
     void biometricAuthenticate('NOVA', 'Unlock NOVA').then(ok => {
       if (ok) setAppLocked(false)
     })
-  }, [appLocked])
+  }, [appLocked, securityCheckError])
 
   useEffect(() => {
-    // Never fall back to legacy on-device model inference.
-    if (chatMode !== 'server') setChatMode('server')
-    if (localStorage.getItem('nova-chat-mode') !== 'server') {
-      localStorage.setItem('nova-chat-mode', 'server')
-    }
-  }, [chatMode])
+    if (!showFullHistory) return
+    const stage = stageRef.current
+    if (!stage) return
+    const frame = window.requestAnimationFrame(() => {
+      stage.scrollTop = historyScrollTopRef.current
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [showFullHistory])
 
   useEffect(() => {
-    localStorage.setItem(
-      CHAT_KEY,
-      JSON.stringify(
-        messages.map(m => ({ id: m.id, role: m.role, content: m.content, cards: m.cards, files: m.files }))
-      )
-    )
+    persistMessages(messages)
     const container = messagesContainerRef.current
     if (container) container.scrollTop = container.scrollHeight
     const stage = stageRef.current
     if (stage) stage.scrollTo({ top: stage.scrollHeight, behavior: 'smooth' })
   }, [messages])
 
-  useEffect(() => {
-    let active = true
-    Promise.all(
-      permissionNames.map(async (name) => [name, await checkPermission(name)] as const),
-    ).then((items) => {
-      if (!active) return
-      setPermissions((current) => {
-        const next = { ...current }
-        items.forEach(([name, status]) => { next[name] = status })
-        return next
-      })
+  const refreshPermissions = async () => {
+    const items = await Promise.all(permissionNames.map(async (name) => [name, await checkPermission(name)] as const))
+    setPermissions((current) => {
+      const next = { ...current }
+      items.forEach(([name, status]) => { next[name] = status })
+      return next
     })
-    return () => { active = false }
+  }
+
+  useEffect(() => {
+    void refreshPermissions()
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') void refreshPermissions()
+    }
+    document.addEventListener('visibilitychange', handleResume)
+    window.addEventListener('focus', handleResume)
+    return () => {
+      document.removeEventListener('visibilitychange', handleResume)
+      window.removeEventListener('focus', handleResume)
+    }
   }, [])
 
   function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
@@ -565,64 +565,76 @@ export default function App() {
     event.target.value = ''
     if (!files.length) return
 
-    for (const file of files) {
-      if (file.size > 30 * 1024 * 1024) {
-        alert(`${file.name} must be smaller than 30 MB.`)
-        return
-      }
+    const MAX_FILE_BYTES = 5 * 1024 * 1024
+    const MAX_BATCH_BYTES = 5 * 1024 * 1024
+    const oversized = files.find(file => file.size > MAX_FILE_BYTES)
+    if (oversized) {
+      alert(`${oversized.name} is larger than NOVA's 5 MB per-file limit. Choose a smaller file.`)
+      return
+    }
+    if (files.reduce((total, file) => total + file.size, 0) > MAX_BATCH_BYTES) {
+      alert('The selected files exceed NOVA\'s 5 MB total attachment limit. Attach fewer or smaller files.')
+      return
     }
 
-    const imageFile = files.find(f => f.type.startsWith('image/'))
-    if (imageFile) {
-      if (imageFile.size > 5 * 1024 * 1024) {
-        alert('Image must be smaller than 5 MB.')
-        return
-      }
+    const imageFiles = files.filter(file => file.type.startsWith('image/'))
+    if (imageFiles.some(file => file.size > 5 * 1024 * 1024)) {
+      alert('Each image must be smaller than 5 MB.')
+      return
+    }
+
+    const readFile = (file: File, asText: boolean) => new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setSelectedImage(reader.result)
-          setShowAttachments(false)
-        }
+      reader.onerror = () => reject(new Error(`Could not read ${file.name}. Try selecting it again.`))
+      reader.onabort = () => reject(new Error(`Reading ${file.name} was cancelled.`))
+      reader.onload = () => typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error(`NOVA could not decode ${file.name}.`))
+      if (asText) reader.readAsText(file)
+      else reader.readAsDataURL(file)
+    })
+
+    setIsReadingAttachments(true)
+    void (async () => {
+      try {
+        const [firstImage, ...extraImages] = imageFiles
+        const otherFiles = [...extraImages, ...files.filter(file => !file.type.startsWith('image/'))]
+        const [imageData, attachments] = await Promise.all([
+          firstImage ? imageFileToDataUrl(firstImage) : Promise.resolve(null),
+          Promise.all(otherFiles.map(async file => {
+            const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
+            if (textLike) {
+              const fullText = await readFile(file, true)
+              const maxChars = 40000
+              return {
+                name: file.name,
+                mime: file.type || 'text/plain',
+                size: file.size,
+                text: fullText.slice(0, maxChars),
+                ...(fullText.length > maxChars ? { truncated: true } : {}),
+              }
+            }
+            const image = file.type.startsWith('image/')
+              ? await imageFileToDataUrl(file)
+              : null
+            return {
+              name: file.name,
+              mime: image?.mime || file.type || 'application/octet-stream',
+              size: image?.size ?? file.size,
+              dataUrl: image?.dataUrl ?? await readFile(file, false),
+            }
+          })),
+        ])
+        if (imageData) setSelectedImage(imageData.dataUrl)
+        if (attachments.length) setSelectedFiles(current => [...current, ...attachments])
+        setShowAttachments(false)
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'One or more files could not be read. Try selecting them again.')
+      } finally {
+        setIsReadingAttachments(false)
       }
-      reader.readAsDataURL(imageFile)
-    }
-
-    const otherFiles = files.filter(f => !f.type.startsWith('image/'))
-    if (otherFiles.length) {
-      setSelectedImage(null)
-      void Promise.all(otherFiles.map(file => new Promise<void>((resolve) => {
-        const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
-        if (textLike) {
-          const reader = new FileReader()
-          reader.onload = () => {
-            setSelectedFiles(current => [...current, {
-              name: file.name,
-              mime: file.type || 'text/plain',
-              size: file.size,
-              text: (typeof reader.result === 'string' ? reader.result : '').slice(0, 40000),
-            }])
-            resolve()
-          }
-          reader.readAsText(file)
-        } else {
-          const reader = new FileReader()
-          reader.onload = () => {
-            setSelectedFiles(current => [...current, {
-              name: file.name,
-              mime: file.type || 'application/octet-stream',
-              size: file.size,
-              ...(typeof reader.result === 'string' ? { dataUrl: reader.result } : {}),
-            }])
-            resolve()
-          }
-          reader.readAsDataURL(file)
-        }
-      })))
-      setShowAttachments(false)
-    }
+    })()
   }
-
   function refreshActivity() {
     setActivities(getActivityLog())
   }
@@ -682,34 +694,6 @@ export default function App() {
     refreshMemories()
   }
 
-  function canExtractMemory(text: string): boolean {
-    if (text.trim().length < 20 || text.length > 1000) return false
-
-    const sensitive = /password|passcode|api.?key|secret|token|otp|medical|diagnos|medication|bank|credit.?card|debit.?card|account.?number|phone.?number|email.?address|home.?address|aadhaar|passport|precise.?location/i
-
-    return !sensitive.test(text)
-  }
-  function needsWebSearch(text: string): boolean {
-    const value = text.toLowerCase()
-
-    const explicitSearch =
-      /\b(search(?: online| the web)?|google|look up|find online|browse|internet|web access|up.to.date|real.time|live information)\b/i.test(value) ||
-      /തിരഞ്ഞ്|തിരയൂ|ഓൺലൈനിൽ നോക്ക|ഇന്റർനെറ്റിൽ നോക്ക/i.test(value) ||
-      /\b(search cheyy|google cheyy|online nokk|internetil nokk)\w*/i.test(value)
-
-    const currentTopics =
-      /\b(latest|current|news|headlines|forecast|temperature|price|cost|ott|release date|streaming|schedule|score|recent|updates?|traffic|exchange rate|stock price|election results|live data)\b/i.test(value) ||
-      /വാർത്ത|കാലാവസ്ഥ|താപനില|വില|വിനിമയ നിരക്ക്|തിരഞ്ഞെടുപ്പ് ഫലം|ഒടിടി|റിലീസ്/i.test(value) ||
-      /\b(innathe news|puthiya news|ippozhathe|innathe vila|latest news|current news)\b/i.test(value)
-
-    const timeSensitive =
-      /\b(today|tonight|tomorrow|now|currently|this week|this month|2026|innu|nale|ippo|puthiya)\b/i.test(value) ||
-      /ഇന്ന്|നാളെ|ഇപ്പോൾ|പുതിയ|ഇപ്പോഴത്തെ/i.test(value)
-
-    return explicitSearch || currentTopics ||
-      (timeSensitive && /\b(who|what|when|where|how much|എന്ത്|ആര്|ആരാണ്|എപ്പോൾ|എവിടെ)\b/i.test(value))
-  }
-
   function needsWeather(text: string): boolean {
     const value = text.toLowerCase()
 
@@ -746,8 +730,34 @@ export default function App() {
     return ''
   }
 
+  function needsWebSearch(text: string): boolean {
+    const value = text.toLowerCase()
+    return /\\b(search|google|look up|find online|browse|internet|real[- ]time|latest|current)\\b/i.test(value) ||
+      /\\b(search cheyy|google cheyy|online nokk|internetil nokk)\\w*/i.test(value)
+  }
+
   async function sendMessage(text = input, imageOverride?: string) {
     const content = text.trim()
+    const pending = pendingConfirmationRef.current
+    if (pending && content) {
+      const verdict = classifyAnswer(content)
+      if (verdict === 'yes' || verdict === 'no') {
+        pending.handled = true
+        pendingConfirmationRef.current = null
+        const result = pending.kind === 'draft'
+          ? await resolveDraft(pending.item, verdict === 'yes' ? 'send' : 'cancel')
+          : await resolveAction(pending.item, verdict === 'yes' ? 'run' : 'cancel')
+        const userMessage: Message = { id: createId(), role: 'user', content }
+        const assistantMessage: Message = { id: createId(), role: 'assistant', content: result }
+        const nextMessages = [...messages, userMessage, assistantMessage].slice(-30)
+        persistMessages(nextMessages)
+        setMessages(nextMessages)
+        setInput('')
+        showReply(assistantMessage)
+        await speakNow(result)
+        return
+      }
+    }
     const imageToSend = imageOverride ?? selectedImage
     const filesToSend = selectedFiles
     if (!content && !imageToSend && !filesToSend.length) return
@@ -760,7 +770,8 @@ export default function App() {
     stopFishAudio()
 window.speechSynthesis?.cancel?.()
 
-    // Speech follows the stream: sentences are read as soon as they arrive.
+    // Speech follows the stream: reveal voice-first text only after audio starts.
+    recordSentinelEvent('app-diagnostic', 'Assistant task: request started')
     streamSpeakerRef.current?.stop()
     let latestPartialText = ''
     const streamSpeaker = createStreamingSpeaker({
@@ -769,6 +780,7 @@ window.speechSynthesis?.cancel?.()
       language: voiceLanguage,
       onSpeechStart: () => {
         if (currentRequest !== requestId.current) return
+        recordSentinelEvent('app-diagnostic', 'Assistant task: voice playback started')
         setSpeaking(true)
         setLiveReply(latestPartialText)
       },
@@ -777,8 +789,8 @@ window.speechSynthesis?.cancel?.()
 
     const fileBlock = filesToSend.length
       ? filesToSend.map(f => f.text
-          ? `\n\nAttached file: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``
-          : `\n\nAttached file: ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.size / 1024))} KB). The contents of this file cannot be read on the phone; say so plainly and offer what can be done with it.`
+          ? `\n\nAttached file: ${f.name}${f.truncated ? ' (first 40,000 characters only; content is truncated)' : ''}\n\`\`\`\n${f.text}\n\`\`\``
+          : `\n\nAttached file: ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.size / 1024))} KB). Its binary data is included with this request and is available to the process_attachment tool. Do not ask the user to attach it again.`
         ).join('')
       : ''
     const outgoing = `${content}${fileBlock}`.trim()
@@ -788,18 +800,23 @@ window.speechSynthesis?.cancel?.()
           mime: f.mime,
           size: f.size,
           ...(f.text ? { text: f.text } : {}),
+          ...(f.truncated ? { truncated: true } : {}),
           ...(f.dataUrl ? { dataUrl: f.dataUrl } : {}),
         }))
       : undefined
-    const attachmentForAgent = imageToSend
+    const imageAttachmentForAgent = imageToSend
       ? {
           name: `attached-image.${(imageToSend.match(/^data:image\/([a-z0-9+.-]+)/i)?.[1] || 'jpeg').replace('jpeg', 'jpg')}`,
           mime: imageToSend.match(/^data:(image\/[a-z0-9+.-]+)/i)?.[1] || 'image/jpeg',
           dataUrl: imageToSend,
         }
-      : filesToSend.length === 1
-        ? attachmentsForAgent?.[0]
-        : undefined
+      : undefined
+    // Keep every selected file, including an image plus another attachment.
+    const allAttachmentsForAgent = [
+      ...(imageAttachmentForAgent ? [imageAttachmentForAgent] : []),
+      ...(attachmentsForAgent || []),
+    ]
+    const attachmentForAgent = allAttachmentsForAgent.length === 1 ? allAttachmentsForAgent[0] : undefined
 
     const userMessage: Message = {
       id: createId(),
@@ -807,50 +824,21 @@ window.speechSynthesis?.cancel?.()
       content: outgoing || 'Please describe this image.',
     }
     const nextMessages = [...messages, userMessage].slice(-30)
+    // Persist the user's turn before starting network/agent work. If Android
+    // kills the WebView now, the submitted prompt remains in chat history.
+    persistMessages(nextMessages)
     setMessages(nextMessages)
     setInput('')
-    setSelectedImage(null)
-    setSelectedFiles([])
+    // Keep attachments in the composer until the task succeeds. If the provider
+    // or network fails, the user can retry without selecting the files again.
     setLiveReply('')
     setAgentProgressSteps([])
     setBusy(true)
+    recordSentinelEvent('app-diagnostic', 'Assistant task: waiting for response')
     logActivity('Message sent', content.slice(0, 80))
     refreshActivity()
 
     try {
-      if (chatMode === 'local') {
-        if (imageToSend) throw new Error('Image chat is not enabled in Local mode yet. Switch to Online mode for image analysis.')
-        if (!nativeInferenceStatus?.modelLoaded) throw new Error('No phone model is loaded. Open Settings → Phone model library and load a model first.')
-        setAgentProgress('Generating on this phone · no server connection')
-        const context = nextMessages.slice(-6).map(message => `${message.role}: ${message.content.slice(0, 1000)}`).join('\n\n')
-        const prompt = [
-          'You are NOVA, an independent AI assistant running locally on this phone.',
-          'Be honest about uncertainty. You have no web access, external tools, or current information in Local mode.',
-          'Do not claim to have searched, accessed device data, or performed actions. Explain that online tools are unavailable while running on this phone.',
-          '', context, '', 'assistant:'
-        ].join('\n')
-        const reply = await generateNativeResponse(prompt, 160)
-        if (currentRequest !== requestId.current) return
-        const assistantMessage: Message = { id: createId(), role: 'assistant', content: reply || '(The local model returned an empty response.)' }
-        setMessages(current => [...current, assistantMessage].slice(-40))
-        showReply(assistantMessage)
-        setLastModel(`PHONE · ${nativeInferenceStatus.activeModelId || 'LOCAL MODEL'}`)
-        logActivity('NOVA replied locally', assistantMessage.content.slice(0, 100))
-        refreshActivity()
-        try {
-          if (!mutedRef.current) {
-            setSpeaking(true)
-            await speakText(cleanSpeechText(assistantMessage.content))
-          }
-        } catch { /* device TTS unavailable */ } finally {
-          if (currentRequest === requestId.current) {
-            setSpeaking(false)
-            scheduleReplyExpiry()
-          }
-        }
-        return
-      }
-
       let webResults: any[] = []
       let webSearchStatus = "not_requested"
 
@@ -920,7 +908,7 @@ window.speechSynthesis?.cancel?.()
           webResults,
           webSearchStatus,
           ...(attachmentForAgent ? { attachment: attachmentForAgent } : {}),
-          ...(attachmentsForAgent && attachmentsForAgent.length ? { attachments: attachmentsForAgent } : {}),
+          ...(allAttachmentsForAgent.length > 1 ? { attachments: allAttachmentsForAgent } : {}),
           messages: nextMessages.map(({ role, content: messageContent }, index) => ({
             role,
             content: imageToSend && index === nextMessages.length - 1
@@ -979,6 +967,9 @@ window.speechSynthesis?.cancel?.()
         }
 
         if (Date.now() > deadline) {
+          // Stop the in-app task too; otherwise it could keep using provider
+          // tokens after the UI has already given up waiting.
+          requestCancellation()
           throw new Error('This task took too long. Please try again.')
         }
 
@@ -1005,11 +996,14 @@ window.speechSynthesis?.cancel?.()
           statusPayload = await statusResponse.json()
         } catch (error) {
           if (retryPoll()) continue
+          requestCancellation()
           throw error
         }
 
         if (!statusResponse.ok) {
           if (isRetryablePollStatus(statusResponse.status) && retryPoll()) continue
+          // A permanent polling error must not leave the background task running.
+          requestCancellation()
           throw new Error(statusPayload.error || 'Could not retrieve task progress.')
         }
 
@@ -1035,14 +1029,9 @@ window.speechSynthesis?.cancel?.()
         pollDelay = partialText.trim() ? STREAMING_POLL_MS : TASK_POLL_MS
 
         if (partialText.trim()) {
-          // Voice-first/both mode: reveal live text only after audio playback
-          // actually starts. The callback above then displays the current text.
           latestPartialText = partialText
           streamSpeaker.update(partialText)
-          if (mutedRef.current) {
-            // Muted mode remains fully readable and never waits for audio.
-            setLiveReply(partialText)
-          }
+          if (mutedRef.current) setLiveReply(partialText)
         } else if (statusPayload.status === 'running') {
           // A tool round starts a fresh answer: never leave the old text on screen.
           // A finished task also has no partial, but keeping the stream intact
@@ -1064,6 +1053,13 @@ window.speechSynthesis?.cancel?.()
             throw new Error('NOVA returned an invalid task result.')
           }
         }
+
+        if (statusPayload.status === 'incomplete') {
+          data = statusPayload.result
+          if (!data || typeof data.reply !== 'string') {
+            throw new Error('NOVA returned an invalid incomplete-task report.')
+          }
+        }
       }
 
       if (currentRequest !== requestId.current) return
@@ -1071,6 +1067,12 @@ window.speechSynthesis?.cancel?.()
         throw new Error(data.error || 'NOVA could not reply.')
       }
 
+      // The request is complete: only now release the selected attachment data.
+      setSelectedImage(null)
+      setSelectedFiles([])
+      void clearAttachmentDraft().catch(() => {
+        recordSentinelEvent('app-diagnostic', 'Attachment recovery: completed attachment draft could not be cleared')
+      })
       setLastModel(typeof data.model === 'string' ? data.model : '')
 
       const assistantMessage: Message = {
@@ -1082,10 +1084,8 @@ window.speechSynthesis?.cancel?.()
         drafts: Array.isArray(data.drafts) && data.drafts.length ? data.drafts : undefined,
         actions: Array.isArray(data.actions) && data.actions.length ? data.actions : undefined,
         taskId,
-        claimReviews: Array.isArray(data.claimVerification?.results) && data.claimVerification.results.length
-          ? data.claimVerification.results as ClaimReview[]
-          : undefined,
       }
+      recordSentinelEvent('app-diagnostic', 'Assistant task: response received')
       setMessages((current) => [...current, assistantMessage].slice(-40))
       showReply(assistantMessage)
       setBusy(false)
@@ -1095,51 +1095,7 @@ window.speechSynthesis?.cancel?.()
       )
       refreshActivity()
 
-            if (memoryConsent && !imageToSend && canExtractMemory(content)) {
-        setPendingMemoryActions([])
-        void apiFetch('/api/memory/extract', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            consent: true,
-            cloudConsent: memoryCloudConsent,
-            messages: nextMessages
-              .filter(message => message.role === 'user')
-              .map(message => message.content)
-              .filter(canExtractMemory)
-              .slice(-5),
-
-            existingMemories: getMemories()
-              .slice(-30)
-              .map(({ id, content }) => ({ id, content })),
-          }),
-        })
-          .then(async response => {
-            const result = await response.json().catch(() => ({}))
-            if (!response.ok) {
-              if (result.error === 'cloud_consent_required') {
-                setMemoryPrivacyNotice('Memory suggestions were not sent: the configured memory endpoint is remote. Enable the separate cloud-processing permission only if you want selected eligible messages and memory notes sent there.')
-                setShowMemory(true)
-              }
-              return null
-            }
-            return result
-          })
-          .then(result => {
-            if (localStorage.getItem('nova-memory-consent') !== 'true') return
-            if (!Array.isArray(result?.actions)) return
-            const suggestions = result.actions.filter((action: any) =>
-              action &&
-              (action.type === 'add' || action.type === 'update') &&
-              typeof action.content === 'string' &&
-              action.content.trim().length > 0 &&
-              (action.type !== 'update' || typeof action.id === 'string')
-            ).slice(0, 3)
-            setPendingMemoryActions(suggestions)
-            if (suggestions.length > 0) setShowMemory(true)
-          })
-          .catch(() => {})
-            }
+      
 
       try {
         if (mutedRef.current) {
@@ -1147,12 +1103,10 @@ window.speechSynthesis?.cancel?.()
         } else {
           // Reads only what has not been heard yet, so a streamed answer is never
           // repeated and a short reply is still read once.
-          latestPartialText = data.reply
+          recordSentinelEvent('app-diagnostic', 'Assistant task: final voice playback requested')
           setSpeaking(true)
           await streamSpeaker.finish(data.reply)
-          // Keep the final transcript available even if the device has no
-          // usable audio output and therefore never emits a speech-start event.
-          setLiveReply(data.reply)
+          recordSentinelEvent('app-diagnostic', 'Assistant task: final voice playback finished')
         }
       } catch (error) {
         if (!(error instanceof Error && error.name === 'AbortError')) {
@@ -1165,19 +1119,28 @@ window.speechSynthesis?.cancel?.()
         }
       }
 
-      // Every outbound message requires a fresh, explicit user confirmation.
-      // Model-provided flags must never bypass the confirmation step.
+      // A model-generated flag is never user consent. Every outbound draft
+      // requires an explicit confirmation through the app's approval flow.
       if (currentRequest === requestId.current && assistantMessage.drafts?.length) {
         await confirmDraftsByVoice(assistantMessage.drafts)
       }
 
-      // Every phone action requires a fresh, explicit user confirmation.
+      // Phone actions the user asked for run at once; the rest wait for a yes.
       if (currentRequest === requestId.current && assistantMessage.actions?.length) {
-        await confirmActionsByVoice(assistantMessage.actions)
+        const direct = assistantMessage.actions.filter(action => action.runNow)
+        const ask = assistantMessage.actions.filter(action => !action.runNow)
+        for (const action of direct) {
+          const spoken = await resolveAction(action, 'run')
+          logActivity('Phone action', action.summary)
+          refreshActivity()
+          await speakNow(spoken)
+        }
+        if (ask.length) await confirmActionsByVoice(ask)
       }
     } catch (error) {
       if (controller.signal.aborted || currentRequest !== requestId.current) return
 
+      recordSentinelEvent('app-diagnostic', 'Assistant task: request failed')
       const message = error instanceof Error ? error.message : 'Something went wrong.'
       const errorReply: Message = {
         id: createId(),
@@ -1190,6 +1153,7 @@ window.speechSynthesis?.cancel?.()
     } finally {
   streamSpeaker.stop()
   if (currentRequest === requestId.current) {
+    recordSentinelEvent('app-diagnostic', 'Assistant task: request lifecycle ended')
     setBusy(false)
     setAgentProgress('')
     setLiveReply('')
@@ -1232,6 +1196,8 @@ window.speechSynthesis?.cancel?.()
     confirmingRef.current = true
     try {
       for (const draft of drafts) {
+        const pending = { kind: 'draft' as const, item: draft, handled: false }
+        pendingConfirmationRef.current = pending
         await speakNow(describeDraft(draft))
         for (let attempt = 0; attempt < 3; attempt++) {
           let heard = ''
@@ -1243,16 +1209,20 @@ window.speechSynthesis?.cancel?.()
           } finally {
             setListening(false)
           }
+          if (pending.handled || pendingConfirmationRef.current !== pending) break
           const verdict = classifyAnswer(heard)
           if (verdict === 'yes') {
+            pendingConfirmationRef.current = null
             await speakNow(await resolveDraft(draft, 'send'))
             break
           }
           if (verdict === 'no') {
+            pendingConfirmationRef.current = null
             await speakNow(await resolveDraft(draft, 'cancel'))
             break
           }
           if (verdict === 'edit') {
+            pendingConfirmationRef.current = null
             await resolveDraft(draft, 'cancel')
             confirmingRef.current = false
             void sendMessage(
@@ -1277,7 +1247,9 @@ window.speechSynthesis?.cancel?.()
       setActionStatus(current => ({ ...current, [action.id]: 'Cancelled.' }))
       return 'Okay. I will not do it.'
     }
-    const result = await runPhoneAction(action)
+    // This capability is created only after the user explicitly confirms this exact action.
+    const approvedAction = { ...action, approvalToken: issueLocalPhoneActionApproval({ id: action.id, kind: action.kind, params: action.params }) }
+    const result = await runPhoneAction(approvedAction)
     setActionStatus(current => ({ ...current, [action.id]: result.text }))
     return result.spoken
   }
@@ -1310,12 +1282,18 @@ window.speechSynthesis?.cancel?.()
     confirmingRef.current = true
     try {
       for (const action of actions) {
+        const pending = { kind: 'action' as const, item: action, handled: false }
+        pendingConfirmationRef.current = pending
         const { verdict, heard } = await askVoiceVerdict(`${action.summary}. Shall I do it?`)
+        if (pending.handled || pendingConfirmationRef.current !== pending) continue
         if (verdict === 'yes') {
+          pendingConfirmationRef.current = null
           await speakNow(await resolveAction(action, 'run'))
         } else if (verdict === 'no') {
+          pendingConfirmationRef.current = null
           await speakNow(await resolveAction(action, 'cancel'))
         } else if (verdict === 'edit') {
+          pendingConfirmationRef.current = null
           await resolveAction(action, 'cancel')
           confirmingRef.current = false
           void sendMessage(`Change this proposed action (${action.summary}). The user said: ${heard}`)
@@ -1327,192 +1305,7 @@ window.speechSynthesis?.cancel?.()
     }
   }
 
-  async function refreshLocalModelStatus() {
-    try {
-      const response = await apiFetch('/api/model/status', { method: 'GET', cache: 'no-store' }, 7000)
-      const payload = await response.json().catch(() => ({}))
-      setLocalModelStatus(payload)
-    } catch {
-      setLocalModelStatus({ local: true, reachable: false, error: 'Could not check the local model. Confirm the server version and network connection.' })
-    }
-  }
 
-  async function refreshOnDeviceModels() {
-    try {
-      const [status, models] = await Promise.all([
-        getOnDeviceModelStatus(),
-        listOnDeviceModels(),
-      ])
-      const inference = await getNativeInferenceStatus()
-      setOnDeviceModelStatus(status)
-      setOnDeviceModels(models)
-      setNativeInferenceStatus(inference)
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not read on-device model storage.')
-    }
-  }
-
-  async function loadLocalModel(model: NovaStoredModel) {
-    setLocalInferenceBusy(true)
-    setLocalTestOutput('')
-    setModelStoreMessage(`Loading ${model.name} into phone memory. This may take a while.`)
-    try {
-      await loadNativeModel(model.id, 1024, 2)
-      const status = await getNativeInferenceStatus()
-      setNativeInferenceStatus(status)
-      setModelStoreMessage(`Loaded ${model.name} locally. Generation runs on this phone.`)
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not load the local model.')
-    } finally {
-      setLocalInferenceBusy(false)
-    }
-  }
-
-  async function runLocalModelTest() {
-    setLocalInferenceBusy(true)
-    setLocalTestOutput('')
-    try {
-      const output = await generateNativeResponse(localTestPrompt, 128)
-      setLocalTestOutput(output || '(The model returned an empty response.)')
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Local generation failed.')
-    } finally {
-      setLocalInferenceBusy(false)
-      const status = await getNativeInferenceStatus().catch(() => null)
-      if (status) setNativeInferenceStatus(status)
-    }
-  }
-
-  async function cancelLocalModelTest() {
-    try {
-      await cancelNativeGeneration()
-      setModelStoreMessage('Cancellation requested for local generation.')
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not cancel local generation.')
-    }
-  }
-
-  async function unloadLocalModel() {
-    setLocalInferenceBusy(true)
-    try {
-      await unloadNativeModel()
-      setNativeInferenceStatus(await getNativeInferenceStatus())
-      setModelStoreMessage('Local model unloaded from phone memory.')
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not unload local model.')
-    } finally {
-      setLocalInferenceBusy(false)
-    }
-  }
-
-  async function importOnDeviceModelFile() {
-    setModelStoreBusy(true)
-    setModelStoreMessage('')
-    try {
-      const result = await importOnDeviceModel()
-      if (result.cancelled) {
-        setModelStoreMessage('Import cancelled.')
-      } else if (result.model) {
-        setModelStoreMessage(`Imported ${result.model.name}. SHA-256: ${result.model.sha256 || 'not available'}`)
-      }
-      await refreshOnDeviceModels()
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Model import failed.')
-    } finally {
-      setModelStoreBusy(false)
-    }
-  }
-
-  async function downloadRecommendedModelFile() {
-    setModelStoreBusy(true)
-    setModelDownloadProgress({ downloadedBytes: 0, totalBytes: 0, percent: 0 })
-    setModelStoreMessage('Connecting to the official Qwen model repository...')
-    let progressListener: Awaited<ReturnType<typeof addModelDownloadProgressListener>> = null
-    try {
-      progressListener = await addModelDownloadProgressListener(progress => {
-        setModelDownloadProgress(progress)
-        const downloaded = (progress.downloadedBytes / (1024 ** 3)).toFixed(2)
-        const total = (progress.totalBytes / (1024 ** 3)).toFixed(2)
-        setModelStoreMessage(`Downloading Qwen model: ${downloaded} / ${total} GB`)
-      })
-      const result = await downloadRecommendedOnDeviceModel()
-      if (result.cancelled) {
-        setModelStoreMessage('Model download cancelled.')
-      } else if (result.model) {
-        setModelStoreMessage(`Downloaded ${result.model.name}. The pinned source SHA-256 matched. Publisher signature verification is not provided.`)
-      }
-      await refreshOnDeviceModels()
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Model download failed.')
-    } finally {
-      await progressListener?.remove()
-      setModelDownloadProgress(null)
-      setModelStoreBusy(false)
-    }
-  }
-
-  async function cancelRecommendedModelDownload() {
-    try {
-      await cancelOnDeviceModelDownload()
-      setModelStoreMessage('Cancelling model download...')
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not cancel the model download.')
-    }
-  }
-
-  async function removeOnDeviceModel(model: NovaStoredModel) {
-    if (!window.confirm(`Delete ${model.name} from this phone? This cannot be undone.`)) return
-    setModelStoreBusy(true)
-    setModelStoreMessage('')
-    try {
-      await deleteOnDeviceModel(model.id)
-      setModelStoreMessage('Model deleted from this phone.')
-      await refreshOnDeviceModels()
-    } catch (error) {
-      setModelStoreMessage(error instanceof Error ? error.message : 'Could not delete the model.')
-    } finally {
-      setModelStoreBusy(false)
-    }
-  }
-
-  async function refreshGoogle() {
-    try {
-      const response = await apiFetch('/api/google/status')
-      setGoogleStatus(response.ok ? await response.json() : null)
-    } catch {
-      setGoogleStatus(null)
-    }
-  }
-
-  async function connectGoogle() {
-    try {
-      const response = await apiFetch('/api/google/connect')
-      const payload = await response.json()
-      if (!response.ok) throw new Error(payload.error || 'Could not start Google sign-in.')
-      setGoogleMessage('Finish signing in in the browser, then tap Refresh.')
-      await openExternalUrl(payload.url)
-    } catch (error) {
-      setGoogleMessage(error instanceof Error ? error.message : 'Could not start Google sign-in.')
-    }
-  }
-
-  async function disconnectGoogleAccount() {
-    try {
-      await apiFetch('/api/google/disconnect', { method: 'POST' })
-      setGoogleMessage('Disconnected.')
-    } catch {
-      setGoogleMessage('Could not disconnect. Try again.')
-    }
-    await refreshGoogle()
-  }
-
-  useEffect(() => {
-    if (showSettings) {
-      void refreshGoogle()
-      void refreshLocalModelStatus()
-      void refreshOnDeviceModels()
-    }
-  }, [showSettings])
 
   function toggleMute() {
     const next = !mutedRef.current
@@ -1570,7 +1363,6 @@ window.speechSynthesis?.cancel?.()
     window.speechSynthesis?.cancel?.()
     setSpeaking(false)
     await stopWakeWord().catch(() => {})
-    setWakeWordActive(false)
     setListening(true)
     setLiveTranscript('')
     dismissReply()
@@ -1611,22 +1403,14 @@ window.speechSynthesis?.cancel?.()
   async function enablePermission(name: PermissionName) {
     let status: PermissionStatus = 'unsupported'
     try {
-      if (name === 'microphone') {
-        const stream = await requestMicrophone()
-        status = stream ? 'granted' : 'denied'
-        stream?.getTracks().forEach((track) => track.stop())
-      } else if (name === 'camera') {
-        const stream = await requestCamera()
-        status = stream ? 'granted' : 'denied'
-        stream?.getTracks().forEach((track) => track.stop())
-      } else if (name === 'location') {
-        status = await requestLocation() ? 'granted' : 'denied'
-      } else {
-        status = await requestNotifications()
-      }
+      status = await requestDevicePermission(name)
     } catch {
       status = 'denied'
     }
+    const refreshed = await checkPermission(name)
+    if (refreshed === 'granted') status = 'granted'
+    else if (refreshed === 'denied') status = 'denied'
+    else if (refreshed === 'unsupported') status = 'unsupported'
     setPermissions((current) => ({ ...current, [name]: status }))
     logActivity('Permission request', `${name}: ${status}`)
     refreshActivity()
@@ -1655,12 +1439,11 @@ window.speechSynthesis?.cancel?.()
   useEffect(() => {
     const handleBack = () => {
       if (showCamera) { setShowCamera(false); return true }
+      if (showQuickActions) { setShowQuickActions(false); return true }
       if (showAttachments) { setShowAttachments(false); return true }
       if (selectedImage) { setSelectedImage(null); return true }
       if (selectedFiles.length) { setSelectedFiles([]); return true }
       if (showFullHistory) { setShowFullHistory(false); return true }
-      if (showDraftHistory) { setShowDraftHistory(false); return true }
-      if (showKnowledge) { setShowKnowledge(false); return true }
       if (showSettings) { setShowSettings(false); return true }
       if (showMenu) { setShowMenu(false); return true }
       if (showActivity) { setShowActivity(false); return true }
@@ -1677,12 +1460,11 @@ window.speechSynthesis?.cancel?.()
     }
   }, [
     showCamera,
+    showQuickActions,
     showAttachments,
     selectedImage,
     selectedFiles,
     showFullHistory,
-    showDraftHistory,
-    showKnowledge,
     showSettings,
     showMenu,
     showActivity,
@@ -1693,9 +1475,6 @@ window.speechSynthesis?.cancel?.()
 
   const extras = (message: Message) => (
     <>
-    {message.claimReviews?.length ? (
-      <ClaimReviewPanel taskId={message.taskId} claims={message.claimReviews} />
-    ) : null}
     <MessageExtras
       cards={message.cards}
       files={message.files}
@@ -1717,16 +1496,6 @@ window.speechSynthesis?.cancel?.()
         <div className="rx-header-main">
           <span className={`rx-brand ${backendStatus}`} aria-hidden="true" />
           <h1 className="rx-brand-name">NOVA</h1>
-          <div className="rx-mode-switch" role="group" aria-label="Chat mode">
-            <button
-              type="button"
-              className={chatMode === 'server' ? 'on' : ''}
-              onClick={() => setChatMode('server')}
-              disabled={busy}
-            >
-              Online
-            </button>
-          </div>
           <button
             type="button"
             className={`rx-icon ${showMenu ? 'on' : ''}`}
@@ -1737,9 +1506,7 @@ window.speechSynthesis?.cancel?.()
             <span /><span /><span />
           </button>
         </div>
-        <p className="rx-mode-note">
-          {chatMode === 'local' ? 'Phone mode · processing stays on this device' : 'Online mode · internet connection required'}
-        </p>
+        <p className="rx-mode-note">In-app assistant · online AI and tools · internet required</p>
       </header>
 
       {showMenu && (
@@ -1759,11 +1526,8 @@ window.speechSynthesis?.cancel?.()
           <button onClick={() => { setShowReminders(true); setShowMenu(false) }}>
             Reminders
           </button>
-          <button onClick={() => { setShowKnowledge(true); setShowMenu(false) }}>
-            Reviewed Knowledge
-          </button>
-          <button onClick={() => { setShowDraftHistory(true); setShowMenu(false) }}>
-            Outbound Action History
+          <button onClick={() => { setShowPhoneActionHistory(true); setShowMenu(false) }}>
+            Phone Action History
           </button>
           <button onClick={() => { setShowPermissions(value => !value); setShowMenu(false) }}>
             Device Permissions
@@ -1797,88 +1561,51 @@ window.speechSynthesis?.cancel?.()
         </section>
         </>
       )}
-      {showKnowledge && (
+      {showPhoneActionHistory && (
         <div className="nova-knowledge-shell">
           <div className="chat-heading">
-            <h3>Knowledge review</h3>
-            <button className="panel-close" onClick={() => setShowKnowledge(false)}>×</button>
+            <h3>Phone action history</h3>
+            <button className="panel-close" onClick={() => setShowPhoneActionHistory(false)}>×</button>
           </div>
-          <ReviewedKnowledgePanel />
-        </div>
-      )}
-      {showDraftHistory && (
-        <div className="nova-knowledge-shell">
-          <div className="chat-heading">
-            <h3>Outbound action history</h3>
-            <button className="panel-close" onClick={() => setShowDraftHistory(false)}>×</button>
-          </div>
-          <DraftHistoryPanel />
+          <PhoneActionHistoryPanel />
         </div>
       )}
       {showSettings && (
         <section className="settings-panel" role="dialog" aria-label="NOVA Settings">
           <div className="settings-heading">
-            <div><h2>Settings</h2><p>Choose NOVA's intelligence engine.</p></div>
+            <div><h2>Settings</h2><p>Configure NOVA's on-device provider connections.</p></div>
             <button className="panel-close" onClick={() => setShowSettings(false)}>×</button>
           </div>
           <div className="settings-token">
-            <label htmlFor="nova-server-url">NOVA server URL</label>
-            <input
-              id="nova-server-url"
-              type="url"
-              inputMode="url"
-              autoComplete="url"
-              placeholder="https://your-nova-server.example"
-              value={apiBaseUrlInput}
-              onChange={event => {
-                setApiBaseUrlInput(event.target.value)
-                setApiBaseUrlMessage('')
-              }}
-            />
-            <p>Set the reachable HTTPS address of your NOVA backend. Leave blank to use the build default. The server must be running and reachable from this phone.</p>
-            <button
-              type="button"
-              onClick={() => {
-                try {
-                  setApiBaseUrl(apiBaseUrlInput)
-                  setApiBaseUrlInput(getApiBaseUrl())
-                  setApiBaseUrlMessage('Server URL saved. Checking connection...')
-                  void refreshLocalModelStatus()
-                  void refreshGoogle()
-                } catch (error) {
-                  setApiBaseUrlMessage(error instanceof Error ? error.message : 'Invalid server URL.')
-                }
-              }}
-            >
-              Save server URL
-            </button>
-            {apiBaseUrlMessage && <p role="status">{apiBaseUrlMessage}</p>}
-          </div>
-          <div className="settings-token">
             <label>Biometric lock</label>
-            <p>Require fingerprint or device PIN to open NOVA.</p>
+            <p>Require strong biometrics or your Android device PIN to open NOVA. The lock is checked before the app interface is shown.</p>
             <button
               type="button"
               onClick={async () => {
-                const enabled = await isBiometricEnabled()
-                const next = !enabled
-                if (next) {
-                  const ok = await biometricAuthenticate('NOVA', 'Confirm to enable lock')
-                  if (!ok) return
+                try {
+                  const enabled = await isBiometricEnabled()
+                  const next = !enabled
+                  if (next) {
+                    if (!(await isBiometricAvailable())) {
+                      setInAppKeysMessage('Set up a fingerprint or secure screen lock in Android Settings first.')
+                      return
+                    }
+                  }
+                  // The native plugin performs authentication before changing the stored lock state.
+                  await setBiometricEnabled(next)
+                  setBiometricEnabledState(next)
+                  setInAppKeysMessage(next ? 'App lock enabled.' : 'App lock disabled.')
+                } catch {
+                  setInAppKeysMessage('Could not update the app lock setting.')
                 }
-                await setBiometricEnabled(next)
-                setBiometricEnabledState(next)
               }}
             >
               {biometricEnabledState ? 'Disable lock' : 'Enable lock'}
             </button>
           </div>
           <div className="settings-token">
-            <label>In-app keys (chat, spoken replies and web search without a NOVA server)</label>
-            <p>
-              Leave the server URL blank to run these on the phone. Keys stay in this device's app
-              storage and are sent only to Groq, Fish Audio and Tavily.
-            </p>
+            <label>Provider keys (Groq, Fish Audio and Tavily)</label>
+            <p>Keys are encrypted at rest with an Android Keystore-backed key. NOVA briefly uses them in memory when calling the provider you select.</p>
             <input
               type="password"
               autoComplete="off"
@@ -1923,234 +1650,33 @@ window.speechSynthesis?.cancel?.()
               type="button"
               onClick={async () => {
                 try {
-                  await Promise.all([
-                    setDeviceKey('groq', inAppKeys.groq),
-                    setDeviceKey('fish', inAppKeys.fish),
-                    setDeviceKey('voice', inAppKeys.voice),
-                    setDeviceKey('tavily', inAppKeys.tavily),
-                  ])
-                  setInAppKeysMessage('Keys saved securely on this phone.')
-                } catch (error) {
-                  setInAppKeysMessage(error instanceof Error ? error.message : 'Could not save provider keys.')
+                  await setDeviceKeys(inAppKeys)
+                  setInAppKeysMessage('Keys encrypted and saved in Android Keystore-backed storage.')
+                } catch {
+                  setInAppKeysMessage('Could not save credentials securely. Nothing was saved in browser storage.')
                 }
               }}
             >
               Save in-app keys
             </button>
-            {inAppKeysMessage && <p role="status">{inAppKeysMessage}</p>}
-          </div>
-          <div className="settings-token">
-            <label htmlFor="nova-token">Optional master/device token (protected security and remote access)</label>
-            <input
-              id="nova-token"
-              type="password"
-              autoComplete="off"
-              value={tokenInput}
-              onChange={event => {
-                setTokenInput(event.target.value)
-                setTokenSaved(false)
-                setTokenSaveError('')
-              }}
-            />
             <button
               type="button"
               onClick={async () => {
+                if (!window.confirm('Delete all saved provider keys and voice ID from this device? You will need to enter them again to use those services.')) return
                 try {
-                  await setApiToken(tokenInput.trim())
-                  setTokenSaved(true)
-                  setTokenSaveError('')
-                } catch (error) {
-                  setTokenSaved(false)
-                  setTokenSaveError(error instanceof Error ? error.message : 'Could not save the access token.')
+                  await clearDeviceKeys()
+                  setInAppKeys({ groq: '', fish: '', tavily: '', voice: '' })
+                  setInAppKeysMessage('All saved provider credentials were deleted from this device.')
+                  logActivity('Credentials deleted', 'All saved provider credentials removed from secure storage.')
+                  refreshActivity()
+                } catch {
+                  setInAppKeysMessage('Could not delete credentials from secure storage.')
                 }
               }}
             >
-              {tokenSaved ? 'Saved' : 'Save token'}
+              Delete all saved keys
             </button>
-            {tokenSaveError && <p role="alert">{tokenSaveError}</p>}
-          </div>
-          <div className="settings-token">
-            <label>Google (read-only calendar and Gmail)</label>
-            <p>
-              {googleStatus === null
-                ? 'Cannot reach the server. Check the access token above.'
-                : !googleStatus.configured
-                  ? 'Not set up on the server yet (see NOVA_FIXES.md).'
-                  : googleStatus.connected
-                    ? 'Connected.'
-                    : 'Not connected.'}
-            </p>
-            {googleStatus?.configured && (
-              googleStatus.connected ? (
-                <button type="button" onClick={() => void disconnectGoogleAccount()}>Disconnect Google</button>
-              ) : (
-                <button type="button" onClick={() => void connectGoogle()}>Connect Google</button>
-              )
-            )}
-            <button type="button" onClick={() => void refreshGoogle()}>Refresh</button>
-            {googleMessage && <p>{googleMessage}</p>}
-          </div>
-          <div className="settings-mode">
-            <div className="mode-option">
-              <strong>Server-backed NOVA</strong>
-              <span>Phone model downloads and offline native inference are retired from the current NOVA version. Connect NOVA to its authenticated server to use the agent, research tools and integrations.</span>
-              <p>Legacy GGUF model files may remain in app storage, but NOVA will not load or run them.</p>
-            </div>
-          </div>
-          {false && (
-            <>
-<div className="settings-mode">
-            <div className="mode-option mode-active">
-              <strong>Self-hosted · Local model</strong>
-              <span>No paid AI-provider API key. The inference server must be reachable by NOVA's backend.</span>
-              <p>
-                {localModelStatus === null
-                  ? 'Checking local model...'
-                  : !localModelStatus.local
-                    ? (localModelStatus.message || 'Local inference is not selected.')
-                    : !localModelStatus.reachable
-                      ? (localModelStatus.error || 'Local model endpoint is offline.')
-                      : localModelStatus.modelAvailable === false
-                        ? 'Endpoint connected, but the configured model was not found.'
-                        : localModelStatus.modelAvailable === null
-                          ? 'Endpoint connected. Model list is not available from this runtime.'
-                          : `Connected · ${localModelStatus.configuredModel || 'local model'}`}
-              </p>
-              <button type="button" onClick={() => void refreshLocalModelStatus()}>Check local model</button>
-            </div>
-          </div>
-          <div className="settings-mode">
-            <div className="mode-option">
-              <strong>Phone model library</strong>
-              <span>Download a recommended open model directly into NOVA's private phone storage. No manual file picker is needed.</span>
-              <p>
-                {onDeviceModelStatus === null
-                  ? 'Checking phone storage...'
-                  : onDeviceModelStatus.storageAvailable
-                    ? `${onDeviceModelStatus.modelCount} model(s) stored · ${(onDeviceModelStatus.availableBytes / (1024 ** 3)).toFixed(1)} GB free`
-                    : onDeviceModelStatus.message}
-              </p>
-              <p>
-                {nativeInferenceStatus?.runtimeAvailable
-                  ? nativeInferenceStatus.modelLoaded
-                    ? `llama.cpp ready · loaded model ${nativeInferenceStatus.activeModelId}`
-                    : `llama.cpp ready · conservative phone mode · 2 CPU threads · 1,024 context. Thermal status: ${nativeInferenceStatus.thermalStatusName || 'not reported'}.`
-                  : 'Native inference runtime is unavailable in this build. The model library can still store GGUF files.'}
-              </p>
-              <button type="button" onClick={() => void downloadRecommendedModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
-                {modelStoreBusy ? 'Working...' : 'Download recommended Qwen model'}
-              </button>
-              {modelDownloadProgress && (
-                <div className="settings-token">
-                  <label>Model download progress</label>
-                  <p>
-                    {modelDownloadProgress.totalBytes > 0
-                      ? modelDownloadProgress.percent.toFixed(1) + '% · ' +
-                        (modelDownloadProgress.downloadedBytes / (1024 ** 3)).toFixed(2) + ' / ' +
-                        (modelDownloadProgress.totalBytes / (1024 ** 3)).toFixed(2) + ' GB'
-                      : 'Preparing secure download...'}
-                  </p>
-                  {typeof modelDownloadProgress.bytesPerSecond === 'number' && (
-                    <p>
-                      {modelDownloadProgress.bytesPerSecond >= 1024 * 1024
-                        ? `${(modelDownloadProgress.bytesPerSecond / (1024 * 1024)).toFixed(2)} MB/s`
-                        : `${(modelDownloadProgress.bytesPerSecond / 1024).toFixed(0)} KB/s`}
-                      {typeof modelDownloadProgress.remainingSeconds === 'number' && modelDownloadProgress.remainingSeconds >= 0
-                        ? ' · about ' + Math.ceil(modelDownloadProgress.remainingSeconds / 60) + ' min remaining'
-                        : ''}
-                    </p>
-                  )}
-                  <button type="button" onClick={() => void cancelRecommendedModelDownload()}>Cancel download</button>
-                </div>
-              )}
-              <button type="button" onClick={() => void importOnDeviceModelFile()} disabled={modelStoreBusy || !onDeviceModelStatus?.storageAvailable}>
-                Import another GGUF file
-              </button>
-              <button type="button" onClick={() => void refreshOnDeviceModels()} disabled={modelStoreBusy}>Refresh models</button>
-              {onDeviceModels.map(model => (
-                <div className="settings-token" key={model.id}>
-                  <label>{model.name}</label>
-                  <p>{(model.sizeBytes / (1024 ** 3)).toFixed(2)} GB · Stored privately on this phone</p>
-                  {model.source && <p>Source: {model.source}</p>}
-                  {model.revision && <p>Immutable source revision: {model.revision}</p>}
-                  {model.license && <p>License: {model.license}</p>}
-                  {model.sha256 && <p>SHA-256: {model.sha256}</p>}
-                  <p>
-                    {model.sourceChecksumVerified
-                      ? 'Source checksum: verified against pinned Hugging Face metadata.'
-                      : 'Source checksum: not verified. This file has only a local SHA-256 fingerprint.'}
-                    {' '}
-                    {model.publisherSignatureVerified
-                      ? 'Publisher signature: verified.'
-                      : 'Publisher signature: not verified.'}
-                  </p>
-                  {nativeInferenceStatus?.runtimeAvailable && (
-                    <button type="button" onClick={() => void loadLocalModel(model)} disabled={modelStoreBusy || localInferenceBusy}>
-                      {nativeInferenceStatus.activeModelId === model.id ? 'Loaded for local inference' : 'Load for local inference'}
-                    </button>
-                  )}
-                  <button type="button" onClick={() => void removeOnDeviceModel(model)} disabled={modelStoreBusy || nativeInferenceStatus?.activeModelId === model.id}>Delete model</button>
-                </div>
-              ))}
-              {nativeInferenceStatus?.modelLoaded && (
-                <div className="settings-token">
-                  <label>Local model test · stays on this phone</label>
-                  <textarea
-                    value={localTestPrompt}
-                    onChange={event => setLocalTestPrompt(event.target.value)}
-                    rows={3}
-                    maxLength={24000}
-                    placeholder="Enter a prompt for the loaded local model"
-                  />
-                  <button type="button" onClick={() => void runLocalModelTest()} disabled={localInferenceBusy || !localTestPrompt.trim()}>
-                    {localInferenceBusy ? 'Generating...' : 'Generate locally'}
-                  </button>
-                  {localInferenceBusy && <button type="button" onClick={() => void cancelLocalModelTest()}>Cancel generation</button>}
-                  <button type="button" onClick={() => void unloadLocalModel()} disabled={localInferenceBusy}>Unload model from memory</button>
-                  {localTestOutput && <pre className="settings-token">{localTestOutput}</pre>}
-                </div>
-              )}
-              {modelStoreMessage && <p>{modelStoreMessage}</p>}
-            </div>
-          </div>
-
-          
-            </>
-          )}
-
-
-          <div className="settings-token">
-            <label>Sentinel · on-device diagnostics</label>
-            <p>Sentinel records app runtime errors on this phone only. It does not record chat messages, attachments, API keys, passwords or full stack traces.</p>
-            <p>{sentinelEvents.length} diagnostic event(s) stored · maximum 100</p>
-            <div className="settings-actions">
-              <button type="button" onClick={() => setSentinelEvents(getSentinelEvents())}>Refresh diagnostics</button>
-              <button type="button" onClick={() => {
-                const report = {
-                  product: 'NOVA Sentinel',
-                  generatedAt: new Date().toISOString(),
-                  events: getSentinelEvents(),
-                }
-                const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
-                const url = URL.createObjectURL(blob)
-                const link = document.createElement('a')
-                link.href = url
-                link.download = 'nova-sentinel-report.json'
-                link.click()
-                URL.revokeObjectURL(url)
-              }}>Export report</button>
-              <button type="button" onClick={() => {
-                clearSentinelEvents()
-                setSentinelEvents([])
-              }}>Clear diagnostics</button>
-            </div>
-            {sentinelEvents.slice(-8).reverse().map(event => (
-              <div key={event.id} className="mode-option">
-                <strong>{event.kind.replace(/-/g, ' ')}</strong>
-                <span>{new Date(event.time).toLocaleString()}</span>
-                <p>{event.message}</p>
-              </div>
-            ))}
+            {inAppKeysMessage && <p role="status">{inAppKeysMessage}</p>}
           </div>
 
         </section>
@@ -2161,6 +1687,7 @@ window.speechSynthesis?.cancel?.()
         ref={stageRef}
         onScroll={event => {
           const stage = event.currentTarget
+          if (showFullHistory) historyScrollTopRef.current = stage.scrollTop
           const scrolled = stage.scrollTop > 6
           if (scrolled === stageScrolledRef.current) return
           stageScrolledRef.current = scrolled
@@ -2169,12 +1696,24 @@ window.speechSynthesis?.cancel?.()
       >
         {showFullHistory ? (
           <div className="rx-history" ref={messagesContainerRef}>
+            <div className="nova-chat-search">
+              <span aria-hidden="true">⌕</span>
+              <input
+                type="search"
+                value={chatSearch}
+                onChange={event => setChatSearch(event.target.value)}
+                placeholder="Search this conversation…"
+                aria-label="Search conversation history"
+              />
+              {chatSearch && <button type="button" onClick={() => setChatSearch('')} aria-label="Clear conversation search">×</button>}
+            </div>
             {messages.length === 0 && <div className="rx-empty">NO TRANSMISSIONS YET</div>}
-            {messages.map(message => (
+            {messages.length > 0 && !messages.some(message => message.content.toLowerCase().includes(debouncedChatSearch.trim().toLowerCase())) && <div className="rx-empty">NO MATCHING MESSAGES</div>}
+            {messages.filter(message => !debouncedChatSearch.trim() || message.content.toLowerCase().includes(debouncedChatSearch.trim().toLowerCase())).map(message => (
               <article className={`rx-msg ${message.role}`} key={message.id}>
                 <div className="rx-msg-meta">{message.role === 'user' ? 'YOU' : 'NOVA'}</div>
                 <div className="rx-md">
-                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={{ img: ({ src, alt }) => <img src={src} alt={alt ?? ''} loading="lazy" decoding="async" /> }}>
                     {formatMarkdown(message.content)}
                   </ReactMarkdown>
                 </div>
@@ -2199,7 +1738,7 @@ window.speechSynthesis?.cancel?.()
                   <header><i />NOVA // RESPONSE</header>
                   {lastUser && <p className="rx-query">{lastUser.content}</p>}
                   <div className="rx-md">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={{ img: ({ src, alt }) => <img src={src} alt={alt ?? ''} loading="lazy" decoding="async" /> }}>
                       {formatMarkdown(stageMessage.content)}
                     </ReactMarkdown>
                   </div>
@@ -2212,19 +1751,20 @@ window.speechSynthesis?.cancel?.()
                 <header><i />NOVA // {liveReply ? 'RESPONDING' : 'PROCESSING'}</header>
                 {liveReply ? (
                   <div className="rx-md rx-live">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={{ img: ({ src, alt }) => <img src={src} alt={alt ?? ''} loading="lazy" decoding="async" /> }}>
                       {formatMarkdown(liveReply)}
                     </ReactMarkdown>
                   </div>
                 ) : (
-                  <p>{agentProgress || 'Working on your request...'}</p>
+                  <div className="nova-loading-state" role="status" aria-live="polite">
+                    <p>{agentProgress || 'Working on your request...'}</p>
+                    <span className="nova-skeleton nova-skeleton-wide" aria-hidden="true" />
+                    <span className="nova-skeleton nova-skeleton-medium" aria-hidden="true" />
+                    <span className="nova-skeleton nova-skeleton-short" aria-hidden="true" />
+                  </div>
                 )}
                 {agentProgressSteps.length > 0 && (
-                  <ol className="rx-progress-steps">
-                    {agentProgressSteps.map((step, index) => (
-                      <li key={`${index}-${step}`}>{step}</li>
-                    ))}
-                  </ol>
+                  <AgentWorkflowMonitor steps={agentProgressSteps} busy={busy} responding={Boolean(liveReply)} />
                 )}
                 <button
                   type="button"
@@ -2260,10 +1800,10 @@ window.speechSynthesis?.cancel?.()
         }}
       >
         <div className="rx-sb-row rx-readout">
-          <span>SERVER {backendStatus === 'online' ? 'CONNECTED' : backendStatus === 'local' ? 'LOCAL CORE' : backendStatus === 'offline' ? 'OFFLINE' : 'CHECKING'}</span>
-          <span>MODE {chatMode === 'local' ? 'PHONE' : 'ONLINE'}</span>
+          <span>SYS {backendStatus === 'online' ? 'ONLINE' : backendStatus === 'offline' ? 'OFFLINE' : 'LINKING'}</span>
+          <span>CLOUD</span>
           <span>WAKE {wakeWordActive ? 'READY' : 'OFF'}</span>
-          {lastModel && <span className="rx-model">MODEL {lastModel}</span>}
+          {lastModel && <span className="rx-model">{lastModel}</span>}
         </div>
         <div className="rx-sb-row">
           <div className={`rx-level ${listening || speaking || busy ? 'live' : ''}`} aria-hidden="true">
@@ -2300,6 +1840,8 @@ window.speechSynthesis?.cancel?.()
         )}
       </section>
 
+      <SentinelPanel />
+
       <section className="activity-panel" hidden={!showMemory}>
         <div className="chat-heading">
           <h3>Memory ({memories.length})</h3>
@@ -2308,7 +1850,6 @@ window.speechSynthesis?.cancel?.()
             className="clear-chat"
             onClick={() => {
               clearMemories()
-              setPendingMemoryActions([])
               refreshMemories()
             }}
           >
@@ -2367,64 +1908,6 @@ window.speechSynthesis?.cancel?.()
           <small>Imports are only saved after confirmation. Backup files are readable JSON and are not encrypted. Pinned memories are kept even after their expiry date until you unpin or delete them.</small>
         </div>
 
-        <div className="activity-item">
-          <label>
-            <input
-              type="checkbox"
-              checked={memoryConsent}
-              onChange={(event) => {
-                const enabled = event.target.checked
-                setMemoryConsent(enabled)
-                localStorage.setItem('nova-memory-consent', enabled ? 'true' : 'false')
-                if (!enabled) {
-                  setPendingMemoryActions([])
-                  setMemoryCloudConsent(false)
-                  setMemoryPrivacyNotice('')
-                }
-              }}
-            />
-            Allow NOVA to suggest memories from conversations
-          </label>
-          <small>Off by default. Selected eligible user messages and existing memory notes may be sent to the configured memory model for suggestions. Suggestions are not saved until you approve each one. This is not model training.</small>
-          <label>
-            <input type="checkbox" checked={memoryCloudConsent} onChange={event => { setMemoryCloudConsent(event.target.checked); setMemoryPrivacyNotice('') }} />
-            Separately allow cloud processing if the configured memory model is cloud-hosted
-          </label>
-          <small>This permission is off by default. It is required for Groq and for any Ollama endpoint that is not on the NOVA server's loopback interface.</small>
-          {memoryPrivacyNotice && <p role="status">{memoryPrivacyNotice}</p>}
-        </div>
-
-        {pendingMemoryActions.length > 0 && (
-          <div className="activity-item">
-            <strong>Memory suggestions awaiting approval</strong>
-            {pendingMemoryActions.map((action, index) => (
-              <div key={action.id || `new-${index}`}>
-                <span>{action.type === 'update' ? 'Update: ' : 'Save: '}{action.content}</span>
-                <button
-                  className="clear-chat"
-                  onClick={() => {
-                    try {
-                      if (action.type === 'add') saveMemory(action.content)
-                      if (action.type === 'update' && action.id) updateMemory(action.id, action.content)
-                      setPendingMemoryActions(current => current.filter((_, itemIndex) => itemIndex !== index))
-                      refreshMemories()
-                    } catch (error) {
-                      console.warn('Memory approval failed:', error)
-                    }
-                  }}
-                >
-                  Approve
-                </button>
-                <button
-                  className="clear-chat"
-                  onClick={() => setPendingMemoryActions(current => current.filter((_, itemIndex) => itemIndex !== index))}
-                >
-                  Discard
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
 
         {memories.length === 0 ? (
           <p>No saved memories yet.</p>
@@ -2538,44 +2021,99 @@ window.speechSynthesis?.cancel?.()
           <input id="nova-reminder-time" type="datetime-local" value={reminderTime} onChange={event => setReminderTime(event.target.value)} />
           <button
             className="clear-chat"
-            disabled={!reminderText.trim() || !reminderTime}
+            disabled={reminderBusy || !reminderText.trim() || !reminderTime}
             onClick={async () => {
               const when = new Date(reminderTime).getTime()
-              if (!Number.isFinite(when) || when <= Date.now()) return
-              let id = 0
-              do {
-                id = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff
-              } while (!id || reminders.some(reminder => reminder.id === id))
+              if (!Number.isFinite(when) || when <= Date.now()) {
+                setReminderError('Choose a valid future date and time for this reminder.')
+                setReminderNotice('')
+                return
+              }
+              setReminderBusy(true)
+              setReminderError('')
+              setReminderNotice('')
               try {
-                await scheduleReminder(id, when, 'NOVA reminder', reminderText.trim())
-                const next = [...reminders, { id, text: reminderText.trim(), when }]
-                setReminders(next)
-                setReminderNotice('Reminder scheduled. Android will deliver it in the background.')
+                const scheduled = await scheduleReminderWithDelivery(reminderText.trim(), when, scheduleNativeReminder)
+                setReminderNotice(scheduled.exact
+                  ? 'Reminder scheduled. Android accepted exact alarm scheduling.'
+                  : 'Reminder scheduled. Android may delay delivery because this alarm is inexact or exact-alarm access is unavailable.')
+                setReminders(loadReminders())
                 setReminderText('')
                 setReminderTime('')
               } catch (error) {
-                setReminderNotice(error instanceof Error ? error.message : 'Could not schedule the reminder. Check notification permission.')
+                setReminderError(error instanceof Error ? error.message : 'Android could not schedule this reminder.')
+              } finally {
+                setReminderBusy(false)
               }
             }}
           >
-            Schedule
+            {reminderBusy ? 'Scheduling…' : 'Schedule'}
           </button>
         </div>
-        {reminderNotice && <p role="status">{reminderNotice}</p>}
+        <div className="activity-item">
+          <strong>Follow-ups ({followUps.filter(item => item.status === 'open').length} open)</strong>
+          <p>Tasks NOVA is scheduled to remind you about.</p>
+          <small>
+            {followUpOverview.overdue} overdue · {followUpOverview.due} due soon · {followUpOverview.upcoming} upcoming in 24 hours
+          </small>
+          {followUps.length === 0 ? <small>No follow-ups saved yet. Ask NOVA to remind you to check back on a task.</small> : followUps.map(item => {
+            const priority = followUpPriorityById.get(item.id)
+            const statusLabel = item.status === 'completed'
+              ? 'Completed'
+              : priority === 'overdue'
+                ? 'Overdue'
+                : priority === 'due'
+                  ? 'Due soon'
+                  : priority === 'upcoming'
+                    ? 'Upcoming'
+                    : 'Scheduled'
+            return (
+              <div className="activity-item" key={item.id}>
+                <span>{item.title}</span>
+                <small>{new Date(item.dueAt).toLocaleString()} · {statusLabel}</small>
+                {item.context && <small>{item.context}</small>}
+                {item.status === 'open' && <button className="clear-chat" onClick={() => {
+                  completeFollowUp(item.id)
+                  setFollowUps(listFollowUps())
+                }}>Mark complete</button>}
+                <button className="clear-chat" onClick={async () => {
+                  setReminderError('')
+                  setReminderNotice('')
+                  try {
+                    await cancelNativeReminder(getNativeReminderId(item.reminderId))
+                    cancelLocalReminder(item.reminderId)
+                    removeFollowUp(item.id)
+                    setFollowUps(listFollowUps())
+                    setReminders(loadReminders())
+                    setReminderNotice('Follow-up and its reminder were removed.')
+                  } catch (error) {
+                    setReminderError(error instanceof Error
+                      ? `Could not cancel the Android reminder. The follow-up was kept: ${error.message}`
+                      : 'Could not cancel the Android reminder. The follow-up was kept.')
+                  }
+                }}>Remove</button>
+              </div>
+            )
+          })}
+        </div>
+        {reminderError && <p className="error-message" role="alert">{reminderError}</p>}
+        {reminderNotice && <p className="activity-item" role="status">{reminderNotice}</p>}
         {reminders.length === 0 ? (
           <p>No reminders yet.</p>
         ) : (
           reminders.map(reminder => (
             <div className="activity-item" key={reminder.id}>
-              <span>{reminder.text}</span>
-              <small>{new Date(reminder.when).toLocaleString()}</small>
+              <span>{reminder.title}</span>
+              <small>{new Date(reminder.when).toLocaleString()} {reminder.deliveryStatus === 'blocked' ? '· Notification blocked — enable notifications and reschedule' : reminder.deliveryStatus === 'unknown' ? '· Delivery unconfirmed — check notifications' : reminder.fired ? '· Delivered' : '· Scheduled'}</small>
               <button className="clear-chat" onClick={async () => {
+                setReminderError('')
+                setReminderNotice('')
                 try {
-                  await cancelReminder(reminder.id)
-                  setReminders(current => current.filter(item => item.id !== reminder.id))
-                  setReminderNotice('Reminder cancelled.')
+                  await cancelNativeReminder(getNativeReminderId(reminder.id))
+                  cancelLocalReminder(reminder.id)
+                  setReminders(loadReminders())
                 } catch (error) {
-                  setReminderNotice(error instanceof Error ? error.message : 'Could not cancel the reminder.')
+                  setReminderError(error instanceof Error ? error.message : 'Android could not cancel this reminder.')
                 }
               }}>Delete</button>
             </div>
@@ -2593,18 +2131,35 @@ window.speechSynthesis?.cancel?.()
     ×
   </button>
 </div>
+        <p className="permission-intro">NOVA only accesses these features when you use them. You stay in control of each permission.</p>
+        <button type="button" onClick={() => void refreshPermissions()}>Refresh status</button>
         <div className="permission-grid">
-          {permissionNames.map((name) => (
-            <div className="permission-item" key={name}>
-              <span>{name[0].toUpperCase() + name.slice(1)}</span>
-              <span className={permissions[name] === 'granted' ? 'status-granted' : 'status-other'}>
-                {permissions[name]}
-              </span>
-              {permissions[name] !== 'granted' && (
-                <button onClick={() => enablePermission(name)}>Enable</button>
-              )}
-            </div>
-          ))}
+          {permissionNames.map((name) => {
+            const details: Record<PermissionName, { icon: string; title: string; description: string }> = {
+              microphone: { icon: '🎙️', title: 'Microphone', description: 'Voice conversations and speech input.' },
+              camera: { icon: '📷', title: 'Camera', description: 'Capture images when you ask NOVA to use the camera.' },
+              location: { icon: '📍', title: 'Location', description: 'Local weather, nearby places and location-based tasks.' },
+              notifications: { icon: '🔔', title: 'Notifications', description: 'Reminders and important task updates.' },
+            }
+            const granted = permissions[name] === 'granted'
+            return (
+              <div className={`permission-item ${granted ? 'is-granted' : ''}`} key={name}>
+                <div className="permission-card-heading">
+                  <span className="permission-icon" aria-hidden="true">{details[name].icon}</span>
+                  <span className="permission-name">{details[name].title}</span>
+                </div>
+                <p className="permission-description">{details[name].description}</p>
+                <span className={granted ? 'status-granted' : 'status-other'}>
+                  {granted ? 'Enabled' : permissions[name] === 'unsupported' ? 'Unavailable' : permissions[name] === 'denied' ? 'Blocked' : 'Not enabled'}
+                </span>
+                {!granted && permissions[name] !== 'unsupported' && (
+                  <button onClick={() => enablePermission(name)}>
+                    {permissions[name] === 'denied' ? 'Try again' : 'Enable'}
+                  </button>
+                )}
+              </div>
+            )
+          })}
         </div>
       </section>
 
@@ -2672,19 +2227,54 @@ window.speechSynthesis?.cancel?.()
           type="button"
           className="rx-btn send"
           onClick={() => void sendMessage()}
-          disabled={!input.trim() && !selectedImage && !selectedFiles.length}
+          disabled={isReadingAttachments || (!input.trim() && !selectedImage && !selectedFiles.length)}
         >
-          {busy ? '...' : 'Send'}
+          {isReadingAttachments ? 'Reading files…' : busy ? '...' : 'Send'}
         </button>
       </form>
-      {appLocked && (
-        <div className="rx-scrim" style={{ zIndex: 9999 }}>
-          <section className="activity-panel" style={{ margin: 'auto', maxWidth: 320 }}>
-            <h3>NOVA is locked</h3>
-            <p>Use your fingerprint or device PIN to unlock.</p>
-            <button className="clear-chat" onClick={() => void biometricAuthenticate('NOVA', 'Unlock NOVA').then(ok => { if (ok) setAppLocked(false) })}>
-              Unlock
+      {!showCamera && !showSettings && !appLocked && (
+        <>
+          {showQuickActions && (
+            <div className="nova-quick-actions" role="group" aria-label="Quick actions">
+              <button type="button" onClick={() => { setShowQuickActions(false); startListeningRef.current() }}>🎙️ <span>Voice</span></button>
+              <button type="button" onClick={() => { setShowQuickActions(false); setShowAttachments(true); fileInputRef.current?.click() }}>📎 <span>Attach file</span></button>
+              <button type="button" onClick={() => { setShowQuickActions(false); setShowCamera(true) }}>📷 <span>Camera</span></button>
+              <button type="button" onClick={() => { setShowQuickActions(false); clearChat() }}>＋ <span>New chat</span></button>
+            </div>
+          )}
+          <nav className="nova-bottom-nav" aria-label="Main navigation">
+            <button type="button" className={!showFullHistory && !showReminders && !showMenu ? 'active' : ''} aria-current={!showFullHistory && !showReminders && !showMenu ? 'page' : undefined} onClick={() => { setShowFullHistory(false); setShowReminders(false); setShowMenu(false); setShowQuickActions(false); setShowActivity(false); setShowMemory(false); setShowPermissions(false) }}>
+              <span aria-hidden="true">⌂</span><small>Home</small>
             </button>
+            <button type="button" className={showFullHistory ? 'active' : ''} aria-current={showFullHistory ? 'page' : undefined} onClick={() => { setShowFullHistory(true); setShowReminders(false); setShowQuickActions(false); setShowMenu(false) }}>
+              <span aria-hidden="true">▤</span><small>Chats</small>
+            </button>
+            <button type="button" className="nova-nav-primary" aria-expanded={showQuickActions} aria-label="Open quick actions" onClick={() => setShowQuickActions(value => !value)}>
+              <span aria-hidden="true">＋</span><small>Actions</small>
+            </button>
+            <button type="button" className={showReminders ? 'active' : ''} aria-current={showReminders ? 'page' : undefined} onClick={() => { setShowReminders(true); setShowFullHistory(false); setShowQuickActions(false); setShowMenu(false) }}>
+              <span aria-hidden="true">◷</span><small>Tasks</small>
+            </button>
+            <button type="button" className={showMenu ? 'active' : ''} aria-current={showMenu ? 'page' : undefined} onClick={() => { setShowMenu(value => !value); setShowQuickActions(false) }}>
+              <span aria-hidden="true">•••</span><small>More</small>
+            </button>
+          </nav>
+        </>
+      )}
+      {(!securityReady || appLocked) && (
+        <div className="rx-scrim rx-security-gate" style={{ zIndex: 9999 }}>
+          <section className="activity-panel security-gate-panel">
+            <h3>{!securityReady ? 'Checking security…' : securityCheckError ? 'Security check failed' : 'NOVA is locked'}</h3>
+            <p>{!securityReady ? 'Please wait while NOVA checks the device lock setting.' : securityCheckError || 'Use your fingerprint or device PIN to unlock.'}</p>
+            {securityReady && securityCheckError ? (
+              <button className="clear-chat" onClick={() => void verifySecuritySettings()}>
+                Retry security check
+              </button>
+            ) : securityReady && (
+              <button className="clear-chat" onClick={() => void biometricAuthenticate('NOVA', 'Unlock NOVA').then(ok => { if (ok) setAppLocked(false) })}>
+                Unlock
+              </button>
+            )}
           </section>
         </div>
       )}

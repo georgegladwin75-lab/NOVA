@@ -21,34 +21,16 @@ const device = registerPlugin<NovaDevicePlugin>('NovaDevice')
 const text = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback)
 const num = (value: unknown) => (typeof value === 'number' ? value : Number(value))
 
-function parseAlarmTime(params: Record<string, unknown>): { hour: number; minutes: number } {
-  const rawHour = params.hour ?? params.time
-  let hour: number
-  let minutes: number
-  if (typeof rawHour === 'string' && /^\\d{1,2}:\\d{1,2}$/.test(rawHour.trim())) {
-    const [h, m] = rawHour.trim().split(':').map(Number)
-    hour = h
-    minutes = params.minutes == null && params.minute == null ? m : num(params.minutes ?? params.minute)
-  } else {
-    hour = num(rawHour)
-    minutes = num(params.minutes ?? params.minute ?? 0)
-  }
-  if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minutes) || minutes < 0 || minutes > 59) {
-    throw new Error('The alarm time must be a valid hour and minute (for example, 08:00).')
-  }
-  return { hour, minutes }
-}
-
 // Runs only after the user said yes (or tapped Do it). Alarms and timers are set quietly;
 // calendar events open the calendar form so you press Save; calls only open the dialer.
 export async function runPhoneAction(action: AgentAction): Promise<{ spoken: string; text: string }> {
   const p = action.params
   let sessionToken = ''
   let started = false
-  const report = async (status: 'started' | 'completed' | 'failed' | 'handoff_ready') => {
+  const report = async (status: 'started' | 'completed' | 'failed' | 'handoff_ready', failureReason?: string) => {
     const response = await apiFetch('/api/phone-action/progress', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionToken, status }),
+      body: JSON.stringify({ sessionToken, status, ...(failureReason ? { failureReason } : {}) }),
     })
     const result = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(result.error || 'Phone-action history update failed.')
@@ -61,7 +43,7 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
     const authorization = await apiFetch('/api/phone-action/authorize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: action.id, kind: action.kind, params: p, approvalToken: action.approvalToken }),
+      body: JSON.stringify({ id: action.id, kind: action.kind, summary: action.summary, params: p, approvalToken: action.approvalToken }),
     })
     const authorizationResult = await authorization.json().catch(() => ({}))
     if (!authorization.ok || authorizationResult.authorized !== true || typeof authorizationResult.sessionToken !== 'string') {
@@ -84,12 +66,10 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
 
     await report('started'); started = true
     switch (action.kind) {
-      case 'alarm': {
-        const alarmTime = parseAlarmTime(p)
-        await device.setAlarm({ ...alarmTime, message: text(p.message, 'NOVA') })
+      case 'alarm':
+        await device.setAlarm({ hour: num(p.hour), minutes: num(p.minute ?? p.minutes), message: text(p.message, 'NOVA') })
         const auditRecordedAlarm = await finish('completed')
         return { spoken: auditRecordedAlarm ? 'The alarm is set.' : 'The alarm is set, but action history could not be updated.', text: auditRecordedAlarm ? 'Alarm set.' : 'Alarm set; history update unavailable.' }
-      }
       case 'timer':
         await device.setTimer({ seconds: num(p.seconds), message: text(p.message, 'NOVA') })
         const auditRecordedTimer = await finish('completed')
@@ -125,7 +105,8 @@ export async function runPhoneAction(action: AgentAction): Promise<{ spoken: str
     }
   } catch (error) {
     if (sessionToken && started) {
-      await report('failed').catch(() => {})
+      const failureReason = error instanceof Error ? error.message : 'The action could not be completed.'
+      await report('failed', failureReason).catch(() => {})
     }
     const message = error instanceof Error ? error.message : 'It did not work.'
     return { spoken: `That did not work. ${message}`, text: `Failed: ${message}` }

@@ -66,4 +66,13 @@ export function installSentinelRuntimeMonitor(): void {
   window.addEventListener('unhandledrejection', event => {
     recordSentinelEvent('unhandled-rejection', event.reason)
   })
+  window.addEventListener('pagehide', event => {
+    recordSentinelEvent('app-diagnostic', `WebView pagehide; persisted=${event.persisted}`)
+  })
+  window.addEventListener('pageshow', event => {
+    recordSentinelEvent('app-diagnostic', `WebView pageshow; persisted=${event.persisted}`)
+  })
+  document.addEventListener('visibilitychange', () => {
+    recordSentinelEvent('app-diagnostic', `Document visibility: ${document.visibilityState}`)
+  })
 }

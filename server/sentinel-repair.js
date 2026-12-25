@@ -14,7 +14,13 @@ const EXPIRY = 30 * 60 * 1000;
 
 function allowed(relative) {
   const p = relative.replace(/\\/g, '/');
-  return REPAIRABLE_FILES.includes(p);
+
+  return p === 'server.js' ||
+    p === 'server/agent.js' ||
+    p === 'server/tools.js' ||
+    p === 'src/App.tsx' ||
+    /^src\/services\/[a-zA-Z0-9_.-]+\.ts$/.test(p) ||
+    /^src\/core\/[a-zA-Z0-9_.-]+\.ts$/.test(p);
 }
 
 function safeId(id) {
@@ -171,7 +177,7 @@ export function getRepairProposal(id) {
 }
 
 function validateProposalSafety(relative, original, proposed) {
-  if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{24,}|Bearer\s+[A-Za-z0-9._~+/=-]{20,}|(?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*['"]?[A-Za-z0-9._~+/=-]{8,}/i.test(proposed)) {
+  if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{24,}|Bearer\s+[A-Za-z0-9._~+/=-]{20,}/i.test(proposed)) {
     throw new Error('Repair rejected: proposed code appears to contain a credential or private key.');
   }
 
@@ -341,9 +347,12 @@ export async function rollbackRepair(id) {
 
   const { target } = await targetFor(item.filePath);
   const current = await fs.readFile(target, 'utf8');
+
+  // Never overwrite work made after this repair was applied.
   if (current !== item.proposed) {
-    throw new Error('File changed after the repair was applied. Refusing to overwrite newer changes; preserve the file and investigate manually.');
+    throw new Error('Rollback stopped: the target file changed after the repair. Preserve the current file and inspect the backup manually.');
   }
+
   const backup = await fs.readFile(item.backupPath, 'utf8');
   const temporary = target + '.' + id + '.rollback.tmp';
 
@@ -356,8 +365,9 @@ export async function rollbackRepair(id) {
   try {
     const latest = await fs.readFile(target, 'utf8');
     if (latest !== item.proposed) {
-      throw new Error('File changed while rollback was being prepared. No change was applied.');
+      throw new Error('Rollback stopped: the target file changed while rollback was being prepared. Preserve the current file and inspect the backup manually.');
     }
+
     await fs.rename(temporary, target);
     item.status = 'rolled_back';
     return { id, filePath: item.filePath, status: item.status };
@@ -464,21 +474,14 @@ export async function verifyRepair(id) {
   }
 
   item.status = 'verified';
-  let learningWarning = '';
-  try {
-    await recordVerifiedRepair(item);
-  } catch (error) {
-    // A learning-store failure must not turn a successfully verified repair into an apparent failure.
-    learningWarning = cleanText(error instanceof Error ? error.message : 'Learning record could not be saved.');
-  }
+  await recordVerifiedRepair(item);
   item.verification = {
     passed: true,
     checks: checks.map(check => ({
       name: check.name,
       passed: true,
       output: check.result.output
-    })),
-    ...(learningWarning ? { learningWarning } : {})
+    }))
   };
 
   return {

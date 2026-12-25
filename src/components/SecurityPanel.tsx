@@ -1,104 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
-import { apiFetch, setApiToken } from '../services/api'
+import { useState } from 'react'
 
-type Status = {
-  you: { kind: 'master' | 'device'; name: string; id: string }
-  devices: number
-  selfRepairEnabled: boolean
-  trustProxy: boolean
-  protections: string[]
-}
-type Device = { id: string; name: string; created: string; lastSeen: string | null; revoked: boolean }
-type AuditEntry = { id: string; ts: string; type: string; summary: string }
-
+/**
+ * The phone-only build has no remote master/device identity service.
+ * Keep this panel honest: Android Keystore and local approval controls are
+ * available, but remote pairing, revocation and server audit verification are not.
+ */
 export default function SecurityPanel() {
   const [open, setOpen] = useState(false)
-  const [status, setStatus] = useState<Status | null>(null)
-  const [devices, setDevices] = useState<Device[]>([])
-  const [audit, setAudit] = useState<AuditEntry[]>([])
-  const [deviceName, setDeviceName] = useState('My phone')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const refresh = useCallback(async () => {
-    setBusy(true)
-    try {
-      const [s, d, a] = await Promise.all([
-        apiFetch('/api/security/status'),
-        apiFetch('/api/security/devices'),
-        apiFetch('/api/security/audit?limit=15'),
-      ])
-      if (!s.ok || !d.ok || !a.ok) throw new Error('Could not load security information. Check your access token.')
-      setStatus(await s.json())
-      setDevices((await d.json()).devices)
-      setAudit((await a.json()).entries)
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not load security information.')
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (open) void refresh()
-  }, [open, refresh])
-
-  async function pair() {
-    setBusy(true)
-    try {
-      const response = await apiFetch('/api/security/devices/pair', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: deviceName }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Pairing failed.')
-      await setApiToken(data.token)
-      setNotice('Done. This device now has its own private key. The master token is no longer saved on this device, so keep it safe in your .env file.')
-      await refresh()
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Pairing failed.')
-      setBusy(false)
-    }
-  }
-
-  async function revoke(id: string) {
-    setBusy(true)
-    try {
-      const response = await apiFetch(`/api/security/devices/${id}/revoke`, { method: 'POST' })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Could not remove the device.')
-      if (status && id === status.you.id) {
-        await setApiToken('')
-        setNotice('This device was removed. Enter a key in Settings to use NOVA again.')
-        setStatus(null)
-        setBusy(false)
-        return
-      }
-      setNotice('Device removed. Its key no longer works.')
-      await refresh()
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not remove the device.')
-      setBusy(false)
-    }
-  }
-
-  async function verify() {
-    setBusy(true)
-    try {
-      const response = await apiFetch('/api/security/audit/verify')
-      const data = await response.json()
-      setNotice(
-        data.ok
-          ? `Action log is intact: ${data.count} entries checked, nothing was changed.`
-          : `WARNING: the action log was changed. It breaks at entry ${data.brokenAt}: ${data.reason}.`
-      )
-    } catch {
-      setNotice('Could not check the log.')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <section className="activity-panel security-panel">
@@ -108,60 +16,26 @@ export default function SecurityPanel() {
 
       {open && (
         <div>
-          <h3>Who can use NOVA</h3>
-          {status ? (
-            <p>
-              You are signed in as: <strong>{status.you.kind === 'master' ? 'master token' : `device "${status.you.name}"`}</strong>.
-              {' '}Active devices: {status.devices}.
-            </p>
-          ) : (
-            <p>Not signed in.</p>
-          )}
-
-          {status?.you.kind === 'master' && (
-            <div>
-              <p>Give this device its own private key, so the master token never sits in the app.</p>
-              <input value={deviceName} onChange={event => setDeviceName(event.target.value)} aria-label="Device name" maxLength={40} />
-              <button type="button" onClick={() => void pair()} disabled={busy}>Pair this device</button>
-            </div>
-          )}
-
+          <h3>On-device security</h3>
+          <p><strong>Mode:</strong> Phone-only, single-device operation.</p>
           <ul>
-            {devices.filter(device => !device.revoked).map(device => (
-              <li key={device.id}>
-                <strong>{device.name}</strong>
-                {' '}- added {new Date(device.created).toLocaleDateString()}
-                {device.lastSeen ? `, last used ${new Date(device.lastSeen).toLocaleString()}` : ', not used yet'}
-                {(status?.you.kind === 'master' || status?.you.id === device.id) && (
-                  <button type="button" onClick={() => void revoke(device.id)} disabled={busy}>
-                    {status?.you.id === device.id ? 'Remove this device' : 'Revoke'}
-                  </button>
-                )}
-              </li>
-            ))}
+            <li>Provider credentials are stored in the Android Keystore-backed encrypted vault.</li>
+            <li>Legacy provider keys are migrated before their old WebView storage values are deleted.</li>
+            <li>Phone actions use NOVA’s approval flow and Android system handoff.</li>
+            <li>App data backup is disabled in the Android manifest.</li>
           </ul>
 
-          <h3>Protection</h3>
-          {status && (
-            <ul>
-              {status.protections.map(item => <li key={item}>{item}</li>)}
-              <li>self-repair: {status.selfRepairEnabled ? 'ON (development only)' : 'off'}</li>
-            </ul>
-          )}
-
-          <h3>Action log</h3>
-          <button type="button" onClick={() => void verify()} disabled={busy}>Check the log has not been changed</button>
-          <button type="button" onClick={() => void refresh()} disabled={busy}>{busy ? 'Working...' : 'Refresh'}</button>
+          <h3>Not available in this build</h3>
           <ul>
-            {audit.map(entry => (
-              <li key={entry.id}>
-                <small>{new Date(entry.ts).toLocaleString()}</small> <strong>{entry.type}</strong> {entry.summary}
-              </li>
-            ))}
-            {audit.length === 0 && <li>No entries yet.</li>}
+            <li>Master-token sign-in and pairing additional devices.</li>
+            <li>Remote device revocation and multi-device session management.</li>
+            <li>Server-side tamper-evident audit verification.</li>
+            <li>Sentinel source-code self-repair.</li>
           </ul>
-
-          {notice && <p role="status">{notice}</p>}
+          <p role="note">
+            These controls require a separate trusted identity/audit service. NOVA does not
+            pretend that this phone-only app can provide remote device security.
+          </p>
         </div>
       )}
     </section>

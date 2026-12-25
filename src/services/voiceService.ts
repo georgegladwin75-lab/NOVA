@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
+import { selectSpeechTranscript } from './voiceTranscript'
 
 function listenInBrowser(language: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -29,10 +30,17 @@ function listenInBrowser(language: string): Promise<string> {
       else if (transcript) resolve(transcript)
       else reject(new Error('No speech was recognised.'))
     }
-    const timer = setTimeout(() => finish(new Error('Voice recognition timed out. Please try again.')), 20000)
+    const timer = setTimeout(
+      () => finish(new Error('Voice recognition timed out. Please try again.')),
+      20000,
+    )
 
     recognition.onresult = (event: any) => {
-      const result = event.results?.[0]?.[0]?.transcript?.trim()
+      const alternatives = event.results?.[0]
+      const result = selectSpeechTranscript(
+        alternatives ? Array.from(alternatives, (item: any) => item.transcript) : [],
+        language,
+      )
       finish(undefined, result)
     }
 
@@ -71,12 +79,12 @@ export async function listenOnce(language = 'en-IN'): Promise<string> {
 
     const result = await SpeechRecognition.start({
       language,
-      maxResults: 1,
+      maxResults: 5,
       partialResults: false,
-      popup: true,
+      popup: false,
     })
 
-    const spoken = result.matches?.[0]?.trim()
+    const spoken = selectSpeechTranscript(result.matches, language)
 
     if (!spoken) {
       throw new Error('No speech was recognised. Please try again.')
@@ -201,7 +209,7 @@ export async function listenNativeLive(
         partialHandle = await SpeechRecognition.addListener(
           'partialResults',
           (event) => {
-            const text = event.matches?.[0]?.trim()
+            const text = selectSpeechTranscript(event.matches, language)
 
             if (text) {
               latestText = text
@@ -230,7 +238,7 @@ export async function listenNativeLive(
 
         await SpeechRecognition.start({
           language,
-          maxResults: 1,
+          maxResults: 5,
           partialResults: true,
           popup: false,
         })

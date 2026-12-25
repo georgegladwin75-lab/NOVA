@@ -3,7 +3,6 @@ import {
   NOVA_COGNITION_VERSION, NOVA_WORKING_MEMORY_LIMIT, NOVA_MAX_GOALS,
   createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal,
   transitionNOVAGoal, addNOVAEvidence, recordNOVAToolEvidence, buildNOVACognitiveFrame, updateNOVARuntimeProfile,
-  attachNOVALongTermMemory, deriveNOVAInteractionState,
   assessNOVAEvidenceFreshness, findNOVAEvidenceConflicts, assessNOVASourceQuality, extractNOVACandidateClaims, compareNOVACandidateSources,
   reviewNOVACognitiveOutput
 } from '../server/nova-cognition.js';
@@ -16,26 +15,6 @@ const workspace = createNOVAWorkspace({
 assert.equal(workspace.version, NOVA_COGNITION_VERSION);
 assert.equal(workspace.scope, 'single-request');
 assert.equal(workspace.selfModel.consciousnessStatus.includes('not established'), true);
-
-const withApprovedMemory = attachNOVALongTermMemory(workspace, [
-  'Preference: concise answers',
-  'Goal: finish NOVA Android assistant',
-  'How to: review logs before changing code',
-  'Last week I tested the file picker',
-  'NOVA is an independent application-owned assistant',
-  'api_key=supersecretcredential',
-  'contact me at person@example.com'
-]);
-assert.equal(withApprovedMemory.longTermMemory.length, 5);
-assert.deepEqual(withApprovedMemory.longTermMemory.map(item => item.category), [
-  'preference', 'goal', 'procedural', 'episodic', 'semantic'
-]);
-assert.match(buildNOVACognitiveFrame(withApprovedMemory), /USER-APPROVED LONG-TERM MEMORY/);
-assert.match(buildNOVACognitiveFrame(withApprovedMemory), /PREFERENCE:/);
-assert.match(buildNOVACognitiveFrame(withApprovedMemory), /GOAL:/);
-assert.equal(deriveNOVAInteractionState('I am worried and confused').responseStyle, 'empathetic-support');
-assert.equal(deriveNOVAInteractionState('Urgent, help now').urgency, 'urgent');
-assert.equal(deriveNOVAInteractionState('Hello').subjectiveFeeling, false);
 
 let next = workspace;
 for (let i = 0; i < NOVA_WORKING_MEMORY_LIMIT + 3; i++) {

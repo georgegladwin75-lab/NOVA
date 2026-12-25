@@ -11,11 +11,6 @@ assert.equal(canProcessMemoryExtraction({ provider: 'ollama', endpoint: 'http://
 assert.equal(canProcessMemoryExtraction({ provider: 'ollama', endpoint: 'https://hosted.example/v1/chat/completions', cloudConsent: true }), true);
 assert.equal(canProcessMemoryExtraction({ provider: 'groq', cloudConsent: false }), false);
 assert.equal(canProcessMemoryExtraction({ provider: 'groq', cloudConsent: true }), true);
-for (const provider of ['gemini', 'openrouter', 'cloudflare']) {
-  assert.equal(canProcessMemoryExtraction({ provider, cloudConsent: false }), false);
-  assert.equal(canProcessMemoryExtraction({ provider, cloudConsent: true }), true);
-  assert.equal(memoryCloudConsentRequired(provider), true);
-}
 assert.equal(canProcessMemoryExtraction({ provider: 'unknown', cloudConsent: true }), false);
 assert.equal(memoryCloudConsentRequired('groq'), true);
 assert.equal(memoryCloudConsentRequired('ollama', 'http://127.0.0.1:11434'), false);

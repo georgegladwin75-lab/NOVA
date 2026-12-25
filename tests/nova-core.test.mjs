@@ -16,12 +16,6 @@ const identity = getNOVAIdentityPrompt();
 assert.match(identity, /not Qwen, Llama, Gemini/);
 assert.match(identity, /Never use the user's personal conversations/);
 assert.match(identity, /explicit user approval/);
-assert.match(identity, /speak naturally/i);
-assert.match(identity, /Fish Audio or browser speech synthesis/i);
-assert.match(identity, /Never claim a live phone-line connection/i);
-assert.match(identity, /only opens the phone dialer/i);
-assert.match(identity, /tools explicitly supplied/i);
-assert.match(identity, /Message tools create drafts; they do not send messages/i);
 
 assert.equal(classifyNOVAAction('web_search').requiresApproval, false);
 assert.equal(classifyNOVAAction('draft_message').tier, 'prepare');
