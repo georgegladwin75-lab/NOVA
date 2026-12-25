@@ -29,6 +29,9 @@ for (const retired of ['chatMode', 'nativeInferenceStatus', 'Phone model library
   assert.ok(!app.includes(retired), 'App.tsx no longer contains ' + retired)
 }
 
+const capacitorConfig = JSON.parse(await read('../capacitor.config.json'));
+assert.equal(capacitorConfig.plugins?.CapacitorHttp?.enabled, true, 'native HTTP fetch patch is enabled to bypass WebView CORS for provider APIs');
+
 console.log('NOVA phone-only Android bridge retirement tests passed.')
 
 
