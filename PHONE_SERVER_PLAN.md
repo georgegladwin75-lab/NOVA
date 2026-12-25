@@ -29,7 +29,7 @@ The UI must clearly identify these boundaries instead of exposing controls that 
 - Local API routes must take precedence over any stale external server URL.
 - Unsupported routes must fail clearly with HTTP 501 and must not silently pretend a feature ran.
 - Keep provider credentials out of source control and build-time APK constants.
-- Sensitive phone actions must remain subject to the app's approval UI and native permission checks.
+- Routine user-requested phone actions (alarms, timers, calendar-event handoffs and app opens) execute without a second NOVA confirmation. Calls and outbound messages remain confirmation-gated; Android OS permissions and external-app Save/Send controls remain mandatory.
 - Do not expose an unauthenticated LAN listener.
 - Do not claim remote device pairing, server audit verification, repository self-repair or persistent evidence review in the phone-only build.
 
