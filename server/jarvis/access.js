@@ -8,6 +8,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DATA_DIR } from '../paths.js';
 import { auditLog } from './audit-log.js';
+import { readNOVAJsonFile, writeNOVAJsonFile, serializeNOVAFileWrite } from '../nova-journal-store.js';
 
 const DEVICE_FILE = () => path.join(DATA_DIR, 'devices.json');
 const MAX_DEVICES = 10;
@@ -20,13 +21,34 @@ let devices = null;
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 const publicDevice = d => ({ id: d.id, name: d.name, created: d.created, lastSeen: d.lastSeen, revoked: d.revoked });
 
+const MAX_DEVICE_STORE_BYTES = 512 * 1024;
+function validDeviceStore(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) &&
+    Array.isArray(value.devices) && value.devices.length <= 1000 &&
+    value.devices.every(device =>
+      device && typeof device === 'object' && !Array.isArray(device) &&
+      typeof device.id === 'string' && /^[a-f0-9-]{36}$/i.test(device.id) &&
+      typeof device.name === 'string' && device.name.length <= 40 &&
+      typeof device.hash === 'string' && /^[a-f0-9]{64}$/.test(device.hash) &&
+      typeof device.created === 'string' && Number.isFinite(Date.parse(device.created)) &&
+      (device.lastSeen === null || (typeof device.lastSeen === 'string' && Number.isFinite(Date.parse(device.lastSeen)))) &&
+      typeof device.revoked === 'boolean'
+    );
+}
+
 async function load() {
   if (devices) return;
-  try { devices = JSON.parse(await fs.readFile(DEVICE_FILE(), 'utf8')).devices || []; } catch { devices = []; }
+  const parsed = await readNOVAJsonFile(DEVICE_FILE(), {
+    maxBytes: MAX_DEVICE_STORE_BYTES,
+    validate: validDeviceStore,
+    emptyValue: () => ({ devices: [] })
+  });
+  devices = parsed.devices;
 }
 async function save() {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DEVICE_FILE(), JSON.stringify({ devices }, null, 2), { mode: 0o600 });
+  await serializeNOVAFileWrite(DEVICE_FILE(), () =>
+    writeNOVAJsonFile(DEVICE_FILE(), { devices }, MAX_DEVICE_STORE_BYTES)
+  );
 }
 
 /** The caller's address. Only trusts proxy headers when NOVA_TRUST_PROXY=true (set it behind a tunnel or host proxy). */
