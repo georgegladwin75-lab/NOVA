@@ -47,7 +47,7 @@ export function createRequestMetrics({ capacity = 1000, now = () => Number(proce
       const sample = record({ method: req.method, route, status: res.statusCode, durationMs });
       // Emit compact structured logs for server failures and slow requests only.
       if (sample.status >= 500 || durationMs >= 1000) {
-        process.stdout.write(JSON.stringify({ event: 'http_request', ...sample }) + '\\n');
+        process.stdout.write(JSON.stringify({ event: 'http_request', ...sample }) + '\n');
       }
     });
     nextMiddleware();
