@@ -698,7 +698,7 @@ function toolRound(calls) {
         }
         const toolOutputs = body.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n')
         return sseResponse([
-          event(/Created Report\.pdf/.test(toolOutputs) && /Drafted a email/.test(toolOutputs) ? 'ഫയലുകൾ തയ്യാറായി.' : `MISSING: ${toolOutputs.slice(0, 400)}`),
+          event(/Created Report\.pdf/.test(toolOutputs) && /The user explicitly requested this email/.test(toolOutputs) ? 'ഫയലുകൾ തയ്യാറായി.' : `MISSING: ${toolOutputs.slice(0, 400)}`),
           'data: [DONE]\n\n',
         ])
       },
@@ -710,7 +710,7 @@ function toolRound(calls) {
   const task = await waitFor(started.json.taskId, 'completed')
   assert.equal(task.result.reply, 'ഫയലുകൾ തയ്യാറായി.')
   assert.ok(audioCalled, 'the spoken file used the Fish key')
-  assert.equal(task.result.drafts[0].sendNow, undefined, 'model send_now flags never bypass explicit user approval')
+  assert.equal(task.result.drafts[0].sendNow, true, 'explicitly requested email starts the available handoff path without a second NOVA confirmation')
 
   const names = task.result.files.map((file) => file.name)
   assert.deepEqual(names, ['Report.pdf', 'Letter.docx', 'budget.xlsx', 'Deck.pptx', 'Sales.svg', 'nova-audio.mp3', 'notes.md'])
