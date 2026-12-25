@@ -258,6 +258,35 @@ function deps(reply) {
   assert.equal(sent.messages.at(-1).content, 'ഒരു വാക്യത്തിൽ പറയൂ')
 }
 
+// NVIDIA Nemotron is the primary cloud model when its key is configured.
+{
+  lastRequest = null
+  const started = await localRoute(
+    '/api/agent',
+    { messages: [{ role: 'user', content: 'ഹായ്' }] },
+    {
+      ...deps(async (url, init) => {
+        lastRequest = { url, init }
+        return sseResponse([event('ഹലോ NVIDIA'), 'data: [DONE]\\n\\n'])
+      }),
+      keys: { groq: 'gsk-backup', nvidia: 'nvapi-test', fish: '', tavily: '', voice: '' },
+    }
+  )
+  assert.equal(started.status, 200)
+  const task = await waitFor(started.json.taskId, 'completed')
+  assert.equal(task.result.reply, 'ഹലോ NVIDIA')
+  assert.equal(task.result.model, 'nvidia/nemotron-3.5-lightning-30b-a3b')
+  assert.equal(lastRequest.url, 'https://integrate.api.nvidia.com/v1/chat/completions')
+  assert.equal(lastRequest.init.headers.Authorization, 'Bearer nvapi-test')
+  const sent = JSON.parse(lastRequest.init.body)
+  assert.equal(sent.model, 'nvidia/nemotron-3.5-lightning-30b-a3b')
+  assert.equal(sent.stream, true)
+  assert.equal(sent.tool_choice, 'auto')
+  assert.ok(sent.tools.length > 0)
+  assert.equal(sent.reasoning_budget, 4096)
+  assert.equal(sent.chat_template_kwargs.enable_thinking, true)
+}
+
 // Complex requests receive a deterministic in-app execution plan before the model is called.
 {
   let release
