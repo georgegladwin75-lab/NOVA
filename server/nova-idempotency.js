@@ -29,7 +29,7 @@ export class NOVAIdempotencyStore {
       if (now - entry.createdAt >= this.ttlMs) this.entries.delete(storedKey);
     }
 
-    const mapKey = scope + ':' + key;
+    const mapKey = JSON.stringify([scope, key]);
     const existing = this.entries.get(mapKey);
     if (existing) {
       if (existing.fingerprint !== fingerprint) return { status: 'conflict' };
