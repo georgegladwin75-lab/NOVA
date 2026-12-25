@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isIP } from 'node:net';
 
 const TERMINAL = new Set(['rejected', 'completed', 'failed', 'cancelled', 'expired']);
 const ORIGIN_HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i;
@@ -13,7 +14,7 @@ function normalizeOrigin(value) {
   }
   if (url.protocol !== 'https:' || url.username || url.password ||
       url.pathname !== '/' || url.search || url.hash ||
-      !ORIGIN_HOST.test(url.hostname) || url.hostname.toLowerCase() === 'localhost') {
+      !ORIGIN_HOST.test(url.hostname) || isIP(url.hostname) !== 0 || url.hostname.toLowerCase() === 'localhost') {
     throw Object.assign(new Error('Target must be a public HTTPS origin without credentials, path, query or fragment.'), { status: 400 });
   }
   return url.origin;
