@@ -71,6 +71,7 @@ async function synthesize({
         model: FISH_TTS_MODEL,
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30000),
     })
 
     if (!response.ok) {
@@ -118,7 +119,7 @@ async function weather({ location, fetchImpl }: { location: string; fetchImpl: t
     geocodeUrl.searchParams.set('count', '1')
     geocodeUrl.searchParams.set('language', 'en')
     geocodeUrl.searchParams.set('format', 'json')
-    const geoResponse = await fetchImpl(geocodeUrl.toString())
+    const geoResponse = await fetchImpl(geocodeUrl.toString(), { signal: AbortSignal.timeout(10000) })
     if (!geoResponse.ok) return json(502, { error: 'Weather location lookup failed.' })
     const geo = await geoResponse.json() as { results?: Array<{ name?: string; admin1?: string; country?: string; latitude?: number; longitude?: number; timezone?: string }> }
     const place = geo.results?.[0]
@@ -132,7 +133,7 @@ async function weather({ location, fetchImpl }: { location: string; fetchImpl: t
     forecastUrl.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,precipitation_probability_max')
     forecastUrl.searchParams.set('forecast_days', '3')
     forecastUrl.searchParams.set('timezone', place.timezone || 'auto')
-    const forecastResponse = await fetchImpl(forecastUrl.toString())
+    const forecastResponse = await fetchImpl(forecastUrl.toString(), { signal: AbortSignal.timeout(10000) })
     if (!forecastResponse.ok) return json(502, { error: 'Weather forecast is temporarily unavailable.' })
     const forecast = await forecastResponse.json()
     return json(200, {
@@ -164,6 +165,7 @@ async function search({
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ query, max_results: 5, search_depth: 'basic' }),
+      signal: AbortSignal.timeout(15000),
     })
 
     if (!response.ok) {
