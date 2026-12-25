@@ -45,7 +45,7 @@ export class NOVAIdempotencyStore {
 
   release({ key, scope, fingerprint, taskId }) {
     if (typeof key !== 'string' || typeof scope !== 'string') return false;
-    const mapKey = scope + ':' + key;
+    const mapKey = JSON.stringify([scope, key]);
     const entry = this.entries.get(mapKey);
     if (!entry || entry.fingerprint !== fingerprint || entry.taskId !== taskId) return false;
     return this.entries.delete(mapKey);
