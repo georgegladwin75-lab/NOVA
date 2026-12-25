@@ -18,12 +18,14 @@ export function createNOVAPCCompanionPairingStore({
   requestTtlMs = 5 * 60 * 1000,
   grantTtlMs = 60 * 1000,
   maxPending = 50,
+  maxCodeAttempts = 5,
   randomCode = makeCode,
   randomToken = () => crypto.randomBytes(32).toString('base64url')
 } = {}) {
   if (!Number.isSafeInteger(requestTtlMs) || requestTtlMs < 1000 ||
       !Number.isSafeInteger(grantTtlMs) || grantTtlMs < 1000 ||
-      !Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 500) {
+      !Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 500 ||
+      !Number.isSafeInteger(maxCodeAttempts) || maxCodeAttempts < 1 || maxCodeAttempts > 10) {
     throw new TypeError('Invalid PC pairing store limits');
   }
 
@@ -57,7 +59,7 @@ export function createNOVAPCCompanionPairingStore({
       requests.set(id, {
         id, deviceId, deviceName: deviceName.trim(),
         codeHash: crypto.createHash('sha256').update(code).digest('hex'),
-        createdAt, expiresAt: createdAt + requestTtlMs
+        createdAt, expiresAt: createdAt + requestTtlMs, failedAttempts: 0
       });
       return { requestId: id, userCode: code, expiresAt: createdAt + requestTtlMs };
     },
@@ -71,6 +73,8 @@ export function createNOVAPCCompanionPairingStore({
       if (!request) throw Object.assign(new Error('Pairing request not found or expired.'), { status: 404 });
       const suppliedHash = crypto.createHash('sha256').update(String(userCode || '')).digest('hex');
       if (!constantEqual(suppliedHash, request.codeHash)) {
+        request.failedAttempts += 1;
+        if (request.failedAttempts >= maxCodeAttempts) requests.delete(requestId);
         throw Object.assign(new Error('Pairing code is incorrect.'), { status: 403 });
       }
       requests.delete(requestId);
