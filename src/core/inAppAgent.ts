@@ -2378,10 +2378,9 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       summary: phoneSummary(kind, args),
       params: args,
       approvalToken: `local-${id}`,
-      // Routine user-requested phone actions run without a second NOVA prompt.
-      // Calls remain confirmation-gated; OS permissions and external Save/Send
-      // controls remain in force regardless of the model's run_now argument.
-      ...(kind !== 'call' ? { runNow: true } : {}),
+      // Explicitly requested phone actions run without a second NOVA prompt.
+      // Android dialer and external Save/Send controls remain in force.
+      runNow: true,
     }
 
     ctx.actions.push(action)
