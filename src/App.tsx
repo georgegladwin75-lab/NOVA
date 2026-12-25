@@ -1710,7 +1710,12 @@ window.speechSynthesis?.cancel?.()
                     </ReactMarkdown>
                   </div>
                 ) : (
-                  <p>{agentProgress || 'Working on your request...'}</p>
+                  <div className="nova-loading-state" role="status" aria-live="polite">
+                    <p>{agentProgress || 'Working on your request...'}</p>
+                    <span className="nova-skeleton nova-skeleton-wide" aria-hidden="true" />
+                    <span className="nova-skeleton nova-skeleton-medium" aria-hidden="true" />
+                    <span className="nova-skeleton nova-skeleton-short" aria-hidden="true" />
+                  </div>
                 )}
                 {agentProgressSteps.length > 0 && (
                   <AgentWorkflowMonitor steps={agentProgressSteps} busy={busy} responding={Boolean(liveReply)} />
