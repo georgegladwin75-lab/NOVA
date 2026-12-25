@@ -389,7 +389,13 @@ export async function localRoute(
   }
 
   if (route === '/api/phone-actions/history' && method === 'GET') {
-    return json(200, { events: listPhoneActionHistory() })
+    const query = path.includes('?') ? new URLSearchParams(path.slice(path.indexOf('?') + 1)) : new URLSearchParams()
+    const rawLimit = query.get('limit')
+    const limit = rawLimit === null ? 30 : Number(rawLimit)
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return json(400, { error: 'limit must be an integer from 1 to 100.' })
+    }
+    return json(200, { events: listPhoneActionHistory(limit) })
   }
 
   if (route === '/api/drafts/history' && method === 'GET') {
