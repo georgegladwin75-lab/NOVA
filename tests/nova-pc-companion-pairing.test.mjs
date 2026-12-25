@@ -40,3 +40,13 @@ assert.equal(store.revokePendingRequest(pending.requestId, localUser), true);
 assert.equal(store.pendingCount(), 0);
 assert.throws(() => store.createRequest({ deviceId: 'bad', deviceName: 'x' }), { status: 400 });
 console.log('NOVA PC Companion pairing contract tests passed.');
+
+const attemptsStore = createNOVAPCCompanionPairingStore({
+  now: () => time, maxCodeAttempts: 2,
+  randomCode: () => 'GHJ456',
+  randomToken: () => 'z'.repeat(40)
+});
+const protectedRequest = attemptsStore.createRequest({ deviceId: 'phone_attempt_123', deviceName: 'Attempt test' });
+assert.throws(() => attemptsStore.approveRequest(protectedRequest.requestId, 'WRONG2', localUser), { status: 403 });
+assert.throws(() => attemptsStore.approveRequest(protectedRequest.requestId, 'WRONG3', localUser), { status: 403 });
+assert.throws(() => attemptsStore.approveRequest(protectedRequest.requestId, protectedRequest.userCode, localUser), { status: 404 }, 'request is removed after the failed-attempt limit');
