@@ -69,7 +69,8 @@ let lastRequest = null
   assert.match(native, /node\.isPassword\(\)/, 'password fields are identified')
   assert.match(native, /visited < 80/, 'screen inspection is bounded')
   assert.match(manifest, /BIND_ACCESSIBILITY_SERVICE/)
-  assert.doesNotMatch(native, /performAction\(/, 'this milestone must not execute UI actions')
+  assert.doesNotMatch(native, /ACTION_CLICK|ACTION_SET_TEXT/, 'read-only screen awareness must not click or type')
+  assert.match(native, /ACTION_SCROLL_FORWARD|ACTION_SCROLL_BACKWARD/, 'bounded scrolling is an explicitly supported navigation action')
 }
 
 // Android contact lookup must be permission-gated and used for named recipients.
