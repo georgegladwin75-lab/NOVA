@@ -1993,14 +1993,14 @@ for (const testCase of [
   const task = await waitFor(started.json.taskId, 'completed')
   assert.equal(task.result.actions.length, 1)
   assert.equal(task.result.actions[0].kind, 'call')
-  assert.equal(task.result.actions[0].runNow, undefined,
-    'a model run_now flag must not bypass call confirmation')
+  assert.equal(task.result.actions[0].runNow, true,
+    'an explicit call request opens the dialer without another NOVA confirmation')
 }
 
 console.log('NOVA in-app agent tests passed.')
 
 
-// Routine phone actions run without an extra NOVA confirmation; calls remain gated.
+// Explicitly requested phone actions, including dialer handoffs, run without a second NOVA confirmation.
 {
   const started = await localRoute('/api/agent', {
     messages: [{ role: 'user', content: 'Set an alarm for 7 AM' }],
