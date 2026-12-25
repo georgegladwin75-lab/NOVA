@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 
 const LEGACY_KEYS = {
   groq: 'nova-groq-key',
+  nvidia: 'nova-nvidia-key',
   fish: 'nova-fish-key',
   tavily: 'nova-tavily-key',
   voice: 'nova-fish-voice',
@@ -17,7 +18,7 @@ type SecureStoragePlugin = {
 }
 
 const SecureStorage = registerPlugin<SecureStoragePlugin>('NovaSecureStorage')
-const EMPTY_KEYS: DeviceKeys = { groq: '', fish: '', tavily: '', voice: '' }
+const EMPTY_KEYS: DeviceKeys = { groq: '', nvidia: '', fish: '', tavily: '', voice: '' }
 let cachedKeys: DeviceKeys | null = null
 let loadPromise: Promise<DeviceKeys> | null = null
 
@@ -67,6 +68,7 @@ export async function setDeviceKeys(values: DeviceKeys): Promise<void> {
   if (!nativeStorageAvailable()) throw new Error('Encrypted Android storage is available only inside the NOVA Android app.')
   const clean: DeviceKeys = {
     groq: values.groq.trim(),
+    nvidia: values.nvidia.trim(),
     fish: values.fish.trim(),
     tavily: values.tavily.trim(),
     voice: values.voice.trim(),
