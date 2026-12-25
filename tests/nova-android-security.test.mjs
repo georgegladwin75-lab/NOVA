@@ -129,6 +129,12 @@ assert.ok(!smsPlugin.includes('requestPermissionForAlias'));
 assert.ok(fileProviderPaths.includes('<cache-path name="nova_cache" path="nova-open/"'));
 assert.ok(!fileProviderPaths.includes('<external-path'), 'FileProvider must not expose broad external storage');
 
+assert.ok(app.includes("image/webp"), 'image attachments should use WebP when supported and smaller');
+assert.ok(app.includes("canvas.toBlob(resolve, 'image/webp', 0.82)"), 'WebP conversion must use bounded quality');
+assert.ok(app.includes('1920 / Math.max(bitmap.width, bitmap.height)'), 'image conversion must cap the longest edge');
+assert.ok(app.includes('webp.size < file.size'), 'keep original image bytes when WebP is not smaller');
+assert.ok(app.includes('return { dataUrl: await readOriginal()'), 'image conversion failure must preserve the original attachment');
+
 console.log('NOVA Android privacy and phone-only runtime tests passed.');
 
 const biometricPlugin = await read('../android/app/src/main/java/com/nova/assistant/NovaBiometricPlugin.java');
