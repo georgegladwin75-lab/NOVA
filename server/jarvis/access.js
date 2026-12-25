@@ -4,7 +4,6 @@
 // but no OpenJarvis code is copied here.
 
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DATA_DIR } from '../paths.js';
 import { auditLog } from './audit-log.js';
