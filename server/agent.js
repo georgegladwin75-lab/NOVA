@@ -10,6 +10,7 @@ import { getNOVAIdentityPrompt, classifyNOVAAction } from './nova-core.js';
 import { selectNOVAIntelligenceProfile } from './nova-intelligence.js';
 import { createNOVAExecutionPlan, transitionNOVAPlanStep } from './nova-agent-engine.js';
 import { requestNOVAChatCompletion } from './nova-model-adapter.js';
+import { novaProviderCircuitBreaker } from './nova-circuit-breaker.js';
 import { listNOVAModelRegistry, getNOVAModelFallbacks } from './nova-model-registry.js';
 import { createNOVAWorkspace, addNOVAWorkingMemory, addNOVAGoal, recordNOVAToolEvidence, transitionNOVAGoal, buildNOVACognitiveFrame, reviewNOVACognitiveOutput, updateNOVARuntimeProfile } from './nova-cognition.js';
 import { assessNOVACandidateClaims } from './nova-claim-verification.js';
@@ -442,7 +443,7 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
     if (attempted.has(attemptKey)) continue;
     attempted.add(attemptKey);
     const config = providerConfig(provider, hasImage, attemptConfig.preferred);
-    if (!config) continue;
+    if (!config || !novaProviderCircuitBreaker.canRequest(provider)) continue;
 
     let tools = allTools;
     let toolRetry = 0;
@@ -464,11 +465,13 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
         });
         console.warn(`[NOVA agent] ${provider} connection failed:`,
           String(e.message).slice(0, 160));
+        novaProviderCircuitBreaker.recordFailure(provider);
         failures.push(provider);
         break;
       }
 
       if (res.ok) {
+        novaProviderCircuitBreaker.recordSuccess(provider);
         const message = res.data.choices?.[0]?.message;
         if (message) {
           const actualModel = res.data.model || config.model;
@@ -502,6 +505,7 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
         error: detail.message || res.raw || `HTTP ${res.status}`,
         status: res.status
       });
+      novaProviderCircuitBreaker.recordFailure(provider);
       failures.push(provider);
       break;
     }
