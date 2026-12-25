@@ -8,7 +8,7 @@ Upstream project: https://github.com/kalil0321/reverse-api-engineer
 
 ## Current NOVA state
 
-The phone-side capability catalogue currently marks `pc-companion` and `computer-use` as planned. The hosted capability catalogue likewise marks `pc-bridge` and `browser-agent` as planned. Device authentication/pairing primitives exist, but there is no complete authenticated PC companion transport or browser automation service. Therefore this integration is **not implemented yet**.
+The phone-side capability catalogue currently marks `pc-companion` and `computer-use` as planned. The hosted capability catalogue likewise marks `pc-bridge` and `browser-agent` as planned. Device authentication/pairing primitives, a signed-request verification contract, and a durable hashed PC credential registry now have unit-test coverage. There is still no complete authenticated PC companion transport or browser automation service. Therefore this integration is **not implemented yet**.
 
 ## Target architecture
 
@@ -105,4 +105,4 @@ The first release should support **manual, user-visible discovery of read-only A
 
 ## Status
 
-**Design documented; runtime integration not started.** The existing capability registries must remain `planned` until the pairing transport, PC service, secure import path, and tests actually exist.
+**Design and security contracts partially implemented; runtime integration not started.** Signed-request verification and durable credential issuance/revocation are contracts only; they are not wired into an HTTP transport or a local PC process. The existing capability registries must remain `planned` until the pairing transport, PC service, secure import path, and end-to-end tests actually exist.
