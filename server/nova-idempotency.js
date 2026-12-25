@@ -36,11 +36,9 @@ export class NOVAIdempotencyStore {
       return { status: 'replay', taskId: existing.taskId };
     }
 
-    while (this.entries.size >= this.maxEntries) {
-      const oldest = this.entries.keys().next().value;
-      if (oldest === undefined) break;
-      this.entries.delete(oldest);
-    }
+    // Never evict an unexpired key: doing so could turn a legitimate
+    // network retry into a duplicate task. Back-pressure is safer.
+    if (this.entries.size >= this.maxEntries) return { status: 'capacity' };
     this.entries.set(mapKey, { fingerprint, taskId, createdAt: now });
     return { status: 'created', taskId };
   }
