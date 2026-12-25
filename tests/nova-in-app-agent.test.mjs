@@ -55,6 +55,19 @@ let lastRequest = null
   assert.match(source, /attempt \+= 1/, 'retry attempts are bounded and tracked')
 }
 
+// Explicit send commands skip NOVA's second confirmation; draft-only requests remain review-gated.
+{
+  const { readFile } = await import('node:fs/promises')
+  const agent = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const actions = await readFile(new URL('../src/services/agentActions.ts', import.meta.url), 'utf8')
+  assert.match(agent, /sendNow: args\.send_now === true/, 'the explicit send intent is carried into the local draft')
+  assert.match(agent, /If the user only asks to compose\/write\/draft, use send_now=false/, 'draft-only requests are not sent')
+  assert.match(app, /const directSends = assistantMessage\.drafts\.filter\(draft => draft\.sendNow\)/, 'explicit sends start without the NOVA voice confirmation')
+  assert.match(app, /const reviewDrafts = assistantMessage\.drafts\.filter\(draft => !draft\.sendNow\)/, 'draft-only requests retain review')
+  assert.match(actions, /Opened WhatsApp\. Tap Send to finish\./, 'WhatsApp handoff is not falsely reported as a delivered message')
+}
+
 // Cross-app awareness is read-only and must be registered, permission-gated and accurately described.
 {
   const { readFile } = await import('node:fs/promises')
