@@ -30,6 +30,7 @@ function publicJob(job) {
     createdAt: job.createdAt,
     expiresAt: job.expiresAt,
     approvedAt: job.approvedAt,
+    assignedPcDeviceId: job.assignedPcDeviceId,
     completedAt: job.completedAt,
     result: job.result ? { origin: job.result.origin, definition: job.result.definition } : null
   };
@@ -90,6 +91,7 @@ export function createNOVAPCDiscoveryJobStore({
         createdAt: new Date(created).toISOString(),
         expiresAt: created + ttlMs,
         approvedAt: null,
+        assignedPcDeviceId: null,
         completedAt: null,
         result: null
       };
@@ -99,9 +101,10 @@ export function createNOVAPCDiscoveryJobStore({
 
     approve(jobId, actor) {
       const job = getOwned(jobId, actor);
-      if (actor.kind !== 'pc-local-user') throw Object.assign(new Error('Approval must be performed locally on the paired PC.'), { status: 403 });
+      if (actor.kind !== 'pc-local-user' || typeof actor.id !== 'string' || !actor.id.trim()) throw Object.assign(new Error('Approval must be performed by an identified local PC Companion.'), { status: 403 });
       if (job.status !== 'pending_pc_approval') throw Object.assign(new Error('Only a pending job can be approved.'), { status: 409 });
       job.status = 'approved';
+      job.assignedPcDeviceId = actor.id;
       job.approvedAt = new Date(now()).toISOString();
       return publicJob(job);
     },
@@ -116,7 +119,7 @@ export function createNOVAPCDiscoveryJobStore({
 
     complete(jobId, actor, result) {
       const job = getOwned(jobId, actor);
-      if (actor.kind !== 'pc-local-user') throw Object.assign(new Error('Only the local PC Companion can submit a discovery result.'), { status: 403 });
+      if (actor.kind !== 'pc-local-user' || actor.id !== job.assignedPcDeviceId) throw Object.assign(new Error('Only the PC that locally approved this discovery job can submit its result.'), { status: 403 });
       if (job.status !== 'approved') throw Object.assign(new Error('Discovery job must be approved before completion.'), { status: 409 });
       if (!result || result.origin !== job.targetOrigin || !result.definition ||
           typeof result.definition !== 'object' || Array.isArray(result.definition) ||
@@ -150,6 +153,12 @@ export function createNOVAPCDiscoveryJobStore({
       return publicJob(job);
     },
 
+    listApprovedForPC(deviceId, limit = 5) {
+      expire();
+      if (typeof deviceId !== 'string' || !deviceId.trim()) throw Object.assign(new Error('Verified PC device identity required.'), { status: 401 });
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 20) throw Object.assign(new Error('Invalid discovery job batch limit.'), { status: 400 });
+      return [...jobs.values()].filter(job => job.status === 'approved' && job.assignedPcDeviceId === deviceId).slice(0, limit).map(publicJob);
+    },
     get(jobId, actor) { return publicJob(getOwned(jobId, actor)); },
     list(actor) {
       expire();
