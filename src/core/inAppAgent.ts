@@ -102,6 +102,8 @@ const DEFAULT_MODEL = 'openai/gpt-oss-120b'
 const FALLBACK_MODEL = 'openai/gpt-oss-20b'
 const VISION_MODEL = 'qwen/qwen3.8-27b'
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
+const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
+const NVIDIA_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b'
 const TAVILY_SEARCH = 'https://api.tavily.com/search'
 const TAVILY_EXTRACT = 'https://api.tavily.com/extract'
 
@@ -2471,6 +2473,7 @@ async function prepareVisionMessages(messages: { role: string; content: unknown 
 async function callGroq({
   messages,
   apiKey,
+  nvidiaApiKey = '',
   fetchImpl,
   signal,
   onDelta,
@@ -2479,17 +2482,21 @@ async function callGroq({
   messages: unknown[]
   vision?: boolean
   apiKey: string
+  nvidiaApiKey?: string
   fetchImpl: typeof fetch
   signal: AbortSignal
   onDelta: (text: string) => void
 }): Promise<{ reply: string; model: string; toolCalls: ToolCall[] }> {
-  let model = vision ? VISION_MODEL : DEFAULT_MODEL
+  const useNvidia = Boolean(nvidiaApiKey)
+  const providerKey = useNvidia ? nvidiaApiKey : apiKey
+  let model = useNvidia ? NVIDIA_MODEL : (vision ? VISION_MODEL : DEFAULT_MODEL)
   const send = (chosen: string) =>
-    fetchImpl(GROQ_URL, {
+    fetchImpl(useNvidia ? NVIDIA_URL : GROQ_URL, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      // Vision requests omit the large general-agent tool schema to save TPM.
-      body: JSON.stringify({ model: chosen, messages, ...(!vision ? { tools: TOOLS } : {}), stream: true, temperature: 0.6 }),
+      headers: { Authorization: `Bearer ${providerKey}`, 'Content-Type': 'application/json' },
+      // NVIDIA's hosted Nemotron endpoint is OpenAI-compatible and supports function calling.
+      // Vision requests omit the large general-agent tool schema to save tokens.
+      body: JSON.stringify({ model: chosen, messages, ...(!vision ? { tools: TOOLS, tool_choice: 'auto' } : {}), stream: true, temperature: useNvidia ? 1 : 0.6, ...(useNvidia ? { top_p: 0.95, max_tokens: 8192, reasoning_budget: 4096 } : {}) }),
       signal,
     })
 
@@ -2503,7 +2510,7 @@ async function callGroq({
     response = await send(model)
   }
 
-  if (!vision && !response.ok && response.status !== 401 && response.status !== 403) {
+  if (!useNvidia && !vision && !response.ok && response.status !== 401 && response.status !== 403) {
     model = model === DEFAULT_MODEL ? FALLBACK_MODEL : DEFAULT_MODEL
     response = await send(model)
   }
@@ -2520,11 +2527,11 @@ async function callGroq({
       }
       const isTokenLimit = /tokens per minute|TPM|rate limit/i.test(reason)
       throw new Error(isTokenLimit
-        ? 'Groq is temporarily at its token limit. Your attachment is still selected; wait a little and send the request again. You do not need to attach the file again.'
-        : 'Groq is temporarily rate-limiting requests. Wait a little and try again. Your attachment is still selected; you do not need to attach it again.')
+        ? `${useNvidia ? 'NVIDIA' : 'Groq'} is temporarily at its token limit. Your attachment is still selected; wait a little and send the request again. You do not need to attach the file again.`
+        : `${useNvidia ? 'NVIDIA' : 'Groq'} is temporarily rate-limiting requests. Wait a little and try again. Your attachment is still selected; you do not need to attach it again.`)
     }
     if (response.status === 401 || response.status === 403) {
-      throw new Error('Groq rejected the API key. Check the Groq key in NOVA settings.')
+      throw new Error(`${useNvidia ? 'NVIDIA' : 'Groq'} rejected the API key. Check the ${useNvidia ? 'NVIDIA' : 'Groq'} key in NOVA settings.`)
     }
     throw new Error(`Groq HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`)
   }
@@ -2606,6 +2613,7 @@ export type StartChatTaskOptions = {
   messages: unknown[]
   memories?: string[]
   apiKey: string
+  nvidiaApiKey?: string
   tavilyKey?: string
   fishKey?: string
   voice?: string
@@ -2615,7 +2623,7 @@ export type StartChatTaskOptions = {
 }
 
 /** Starts the same kind of task the server used to run and returns its id at once. */
-export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '', fishKey = '', voice = '', fetchImpl, attachment, attachments }: StartChatTaskOptions): string {
+export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = '', tavilyKey = '', fishKey = '', voice = '', fetchImpl, attachment, attachments }: StartChatTaskOptions): string {
   cleanTasks()
 
   const id = `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -2768,6 +2776,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         const visual = await callGroq({
           messages: await prepareVisionMessages(conversation),
           apiKey,
+          nvidiaApiKey,
           fetchImpl,
           signal: controller.signal,
           onDelta: (text) => { task.partial = text },
@@ -2810,6 +2819,7 @@ export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '',
         const answer = await callGroq({
           messages: requestMessages,
           apiKey,
+          nvidiaApiKey,
           fetchImpl,
           signal: controller.signal,
           onDelta: (text) => {
