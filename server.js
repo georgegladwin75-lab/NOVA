@@ -36,7 +36,7 @@ import { assessNOVACandidateClaims } from './server/nova-claim-verification.js'
 import { listNOVADraftActionHistory } from './server/nova-draft-history.js'
 import { createNOVADraftHistoryHandler } from './server/nova-draft-history-route.js'
 import { createNOVAPCDiscoveryJobsRouter } from './server/nova-pc-discovery-jobs-route.js'
-import { createNOVAPersistentPCDiscoveryJobStore } from './server/nova-pc-discovery-job-persistence.js'
+import { createNOVAPersistentPCDiscoveryJobStore } from './server/nova-pc-discovery-job-persistence.js'\nimport { createNOVAPCCompanionCredentialRegistry } from './server/nova-pc-companion-credentials.js'\nimport { createNOVAPCCompanionAuthRuntime } from './server/nova-pc-companion-auth-runtime.js'\nimport { createNOVAPCCompanionTransport } from './server/nova-pc-companion-transport.js'\nimport { createNOVAPCDiscoveryTransportHandlers } from './server/nova-pc-discovery-transport-handlers.js'\nimport { createNOVAPCCompanionHttpRouter } from './server/nova-pc-companion-http-route.js'
 import { consumeNOVAActionApproval } from './server/nova-action-approval.js'
 import { createNOVAPhoneActionSession, advanceNOVAPhoneActionSession, listNOVAPhoneActionHistory, recoverInterruptedNOVAPhoneActions } from './server/nova-phone-action-history.js'
 import { cancelNOVAAgentTask, isTerminalNOVAAgentTask, shouldExpireNOVAAgentTask } from './server/nova-task-lifecycle.js'
@@ -200,7 +200,7 @@ Use clear mathematical formatting and KaTeX-compatible Markdown.
 `
 
 const app = express()
-const novaPCDiscoveryJobStore = await createNOVAPersistentPCDiscoveryJobStore()
+const novaPCDiscoveryJobStore = await createNOVAPersistentPCDiscoveryJobStore()\nconst novaPCCompanionCredentialRegistry = createNOVAPCCompanionCredentialRegistry()\nconst novaPCCompanionAuthRuntime = createNOVAPCCompanionAuthRuntime({ credentialRegistry: novaPCCompanionCredentialRegistry })\nconst novaPCDiscoveryTransportHandlers = createNOVAPCDiscoveryTransportHandlers({ jobStore: novaPCDiscoveryJobStore })\nconst novaPCCompanionTransport = createNOVAPCCompanionTransport({\n  authRuntime: novaPCCompanionAuthRuntime,\n  claimJobs: novaPCDiscoveryTransportHandlers.claimJobs,\n  submitResult: novaPCDiscoveryTransportHandlers.submitResult\n})
 
 const allowedOrigins = new Set([
   'https://localhost',
@@ -219,13 +219,13 @@ app.use(cors({
 app.use(securityHeaders)
 // Brotli is an optional hosted-server optimisation; embedded phone requests bypass this server.
 app.use(createBrotliCompression())
-app.use(express.json({ limit: '10mb' }))
+app.use(express.json({\n  limit: '10mb',\n  verify(req, res, buffer) {\n    if (String(req.originalUrl || '').startsWith('/api/pc/')) {\n      req.rawBody = buffer.toString('utf8')\n    }\n  }\n}))
 
 // Hosted-server observability; phone-only app requests never pass through this server.
 const requestMetrics = createRequestMetrics({ capacity: 1000 })
 app.use(requestMetrics.middleware)
 
-// ---------- security: access token + rate limit ----------
+// PC Companion requests use their own per-device HMAC credentials and must not\n// pass through the phone master/device token middleware below.\napp.use('/api/pc/companion', createNOVAPCCompanionHttpRouter(express, { transport: novaPCCompanionTransport }))\n\n// ---------- security: access token + rate limit ----------
 const NOVA_TOKEN = process.env.NOVA_TOKEN || ''
 if (NOVA_TOKEN.length < 16 && process.env.NOVA_LOCAL_NO_TOKEN !== 'true') {
   console.error(
