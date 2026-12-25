@@ -61,7 +61,8 @@
     "test:nova-voice-transcript": "node tests/nova-voice-transcript.test.mjs",
     "test:nova-office-edit": "node tests/nova-office-edit.test.mjs",
     "test:nova-battery-policy": "node tests/nova-battery-policy.test.mjs",
-    "test:nova-phone-api-route-audit": "node tests/nova-phone-api-route-audit.test.mjs"
+    "test:nova-phone-api-route-audit": "node tests/nova-phone-api-route-audit.test.mjs",
+    "test:nova-request-metrics": "node tests/nova-request-metrics.test.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",
