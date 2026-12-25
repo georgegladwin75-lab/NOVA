@@ -36,7 +36,12 @@ const cancelled = store.create({ actor: phone, targetOrigin: 'https://docs.examp
 assert.equal(store.cancel(cancelled.id, phone).status, 'cancelled');
 assert.throws(() => store.create({ actor: phone, targetOrigin: 'https://one.example', purpose: '1' }), { status: 429 }, 'bounded store rejects capacity overflow');
 time += 6000;
-assert.equal(store.get(job.id, master).status, 'expired');
-assert.equal(store.list(phone).length, 0);
+assert.equal(store.get(job.id, master).status, 'completed', 'completed jobs remain completed after their active deadline');
+assert.equal(store.list(phone).length, 2);
+
+const expiryStore = createNOVAPCDiscoveryJobStore({ now: () => time, ttlMs: 5000 });
+const expiring = expiryStore.create({ actor: phone, targetOrigin: 'https://expire.example', purpose: 'Expiry check' });
+time += 6000;
+assert.equal(expiryStore.get(expiring.id, master).status, 'expired', 'pending jobs expire after their deadline');
 
 console.log('NOVA PC discovery job contract tests passed.');
