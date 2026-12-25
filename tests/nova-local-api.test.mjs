@@ -429,6 +429,6 @@ console.log('NOVA in-app core tests passed.')
   const agent = await readFile(new URL('../src/core/inAppAgent.ts', import.meta.url), 'utf8')
   assert.match(agentActions, /SMS composer opened\. The message has not been sent; tap Send to finish\./)
   assert.doesNotMatch(agentActions, /spoken: 'Sent the message\.', text: 'Sent\.'/)
-  assert.match(agent, /Nothing is sent until the user reviews it and taps Send in their app\./)
+  assert.match(agent, /Never claim a message was delivered unless the sending provider confirms it\./)
   assert.doesNotMatch(agent, /queued to send the \\?\$\{kind\}/)
 }
