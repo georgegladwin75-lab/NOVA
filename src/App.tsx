@@ -193,6 +193,11 @@ export default function App() {
   const wakeWordActive = false
   const [showFullHistory, setShowFullHistory] = useState(false)
   const [chatSearch, setChatSearch] = useState('')
+  const [debouncedChatSearch, setDebouncedChatSearch] = useState('')
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedChatSearch(chatSearch), 250)
+    return () => window.clearTimeout(timer)
+  }, [chatSearch])
   const touchStartY = useRef(0)
   const startListeningRef = useRef<() => void>(() => {})
 
@@ -1657,12 +1662,12 @@ window.speechSynthesis?.cancel?.()
               {chatSearch && <button type="button" onClick={() => setChatSearch('')} aria-label="Clear conversation search">×</button>}
             </div>
             {messages.length === 0 && <div className="rx-empty">NO TRANSMISSIONS YET</div>}
-            {messages.length > 0 && !messages.some(message => message.content.toLowerCase().includes(chatSearch.trim().toLowerCase())) && <div className="rx-empty">NO MATCHING MESSAGES</div>}
-            {messages.filter(message => !chatSearch.trim() || message.content.toLowerCase().includes(chatSearch.trim().toLowerCase())).map(message => (
+            {messages.length > 0 && !messages.some(message => message.content.toLowerCase().includes(debouncedChatSearch.trim().toLowerCase())) && <div className="rx-empty">NO MATCHING MESSAGES</div>}
+            {messages.filter(message => !debouncedChatSearch.trim() || message.content.toLowerCase().includes(debouncedChatSearch.trim().toLowerCase())).map(message => (
               <article className={`rx-msg ${message.role}`} key={message.id}>
                 <div className="rx-msg-meta">{message.role === 'user' ? 'YOU' : 'NOVA'}</div>
                 <div className="rx-md">
-                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={{ img: ({ src, alt }) => <img src={src} alt={alt ?? ''} loading="lazy" decoding="async" /> }}>
                     {formatMarkdown(message.content)}
                   </ReactMarkdown>
                 </div>
@@ -1687,7 +1692,7 @@ window.speechSynthesis?.cancel?.()
                   <header><i />NOVA // RESPONSE</header>
                   {lastUser && <p className="rx-query">{lastUser.content}</p>}
                   <div className="rx-md">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={{ img: ({ src, alt }) => <img src={src} alt={alt ?? ''} loading="lazy" decoding="async" /> }}>
                       {formatMarkdown(stageMessage.content)}
                     </ReactMarkdown>
                   </div>
@@ -1700,7 +1705,7 @@ window.speechSynthesis?.cancel?.()
                 <header><i />NOVA // {liveReply ? 'RESPONDING' : 'PROCESSING'}</header>
                 {liveReply ? (
                   <div className="rx-md rx-live">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={{ img: ({ src, alt }) => <img src={src} alt={alt ?? ''} loading="lazy" decoding="async" /> }}>
                       {formatMarkdown(liveReply)}
                     </ReactMarkdown>
                   </div>
