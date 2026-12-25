@@ -426,6 +426,7 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
   ];
 
   const failures = [];
+  const openCircuits = [];
   const attempts = order.map(provider => ({ provider, preferred }));
   if (preferredProvider === 'ollama' && !hasImage) {
     const alternates = getNOVAModelFallbacks({
@@ -443,7 +444,11 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
     if (attempted.has(attemptKey)) continue;
     attempted.add(attemptKey);
     const config = providerConfig(provider, hasImage, attemptConfig.preferred);
-    if (!config || !novaProviderCircuitBreaker.canRequest(provider)) continue;
+    if (!config) continue;
+    if (!novaProviderCircuitBreaker.canRequest(provider)) {
+      if (!openCircuits.includes(provider)) openCircuits.push(provider);
+      continue;
+    }
 
     let tools = allTools;
     let toolRetry = 0;
@@ -514,7 +519,9 @@ async function callModel(preferred, messages, hasImage, allTools, handoffMessage
   throw new Error(
     failures.length
       ? `AI providers unavailable: ${failures.join(', ')}`
-      : 'No configured AI provider is available'
+      : openCircuits.length
+        ? `AI providers temporarily unavailable (circuit open): ${openCircuits.join(', ')}`
+        : 'No configured AI provider is available'
   );
 }
 
