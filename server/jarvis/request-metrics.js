@@ -40,9 +40,10 @@ export function createRequestMetrics({ capacity = 1000, now = () => Number(proce
   function middleware(req, res, nextMiddleware) {
     const started = now();
     res.once('finish', () => {
+      // Unknown routes use a constant label; never retain raw paths or IDs.
       const route = req.route?.path
         ? (req.baseUrl || '') + req.route.path
-        : (req.path || 'unmatched');
+        : 'unmatched';
       const durationMs = Math.max(0, now() - started);
       const sample = record({ method: req.method, route, status: res.statusCode, durationMs });
       // Emit compact structured logs for server failures and slow requests only.
