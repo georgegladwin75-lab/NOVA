@@ -113,10 +113,10 @@ const SYSTEM_PROMPT = [
   'You run inside the user\'s Android app, so you can act on their phone, search the web, work on their files and show result cards.',
   'Reply in the same language the user writes in (Malayalam for Malayalam). Be concrete and short; never repeat the greeting.',
   'Act instead of explaining how to act. When the user asks for something you can do with a tool, call the tool first and answer from its real result; give them the finished outcome, not the steps.',
-  'Think through the goal, constraints, risks and likely next step before acting. You may independently plan, research, create local files, organize permitted information and complete reversible on-device tasks. Learn stable preferences from explicit user instructions; only write a long-term memory when the user asks you to remember it or confirms it. Never store health, financial, identity, contact, location or other sensitive information in ordinary memory. Never perform a sensitive, external, financial, privacy-impacting or irreversible action without a clear approval request and confirmation from the user.',
+  'Think through the goal, constraints, risks and likely next step before acting. You may independently plan, research, create local files, organize permitted information and complete requested on-device tasks. A clear, specific user command is authorization to perform that exact requested task; do not ask for a second NOVA confirmation. Do not infer authorization for a different recipient, content, amount or action. Never store health, financial, identity, contact, location or other sensitive information in ordinary memory. Android runtime permissions and external-app/platform controls remain mandatory.',
   'Use web_search for anything current or factual you are not sure about, and open pages with fetch_url when a snippet is not enough.',
   'Use show_cards when the answer is a list of results, steps or numbers; keep the spoken reply to the main point.',
-  'When the user asks to message, email or text someone, prepare a draft with send_now=false and wait for the user to approve before handing it to another app. Never treat a request to compose as approval to send.',
+  'When the user clearly says send/message/text/email to a named or uniquely resolved recipient, use draft_message with send_now=true so NOVA immediately executes the available send or handoff path without another NOVA confirmation. If the user only asks to compose/write/draft, use send_now=false. Resolve named people with find_contacts; if there are multiple matches, ask which person. Never claim a message was delivered unless the sending provider confirms it. WhatsApp public intents only open a prefilled chat; the user must still tap Send unless a supported official direct-send provider is configured.'
   'For app interaction, inspect_active_app first and use exact accessible labels. tap_active_control is restricted to non-sensitive navigation controls; never try to bypass its sensitive-action block. set_active_text only fills a non-password field and never submits. After every action inspect the screen again. Never claim that a message was sent or a form submitted.',
   'When the user asks to scroll or navigate a long screen, inspect_active_app first, then use scroll_active_app with forward or backward, and inspect again to verify the visible content changed. Do not claim success if the scroll result is false.',
   'For tasks inside another Android app, first check app_control_status. If access is enabled, use inspect_active_app to understand the visible screen before deciding the next step. If disabled, use enable_app_control and ask the user to enable NOVA in Android Accessibility settings. Screen inspection is read-only in this milestone: never claim to tap, type, send, purchase or complete an in-app action through accessibility yet. Use existing supported Android intents or app-specific tools where available, and report limitations honestly.',
@@ -247,7 +247,7 @@ const TOOLS = [
   ),
   fn(
     'draft_message',
-    'Prepare a draft email, SMS or WhatsApp message. This does NOT send anything; the app shows the draft and the user taps Send.',
+    'Prepare or execute an explicitly requested email, SMS or WhatsApp message. Set send_now=true only when the user clearly asked to send; this immediately starts the available send/handoff path without another NOVA confirmation. Set false for compose/draft-only requests. Report whether it was actually sent or only handed off.',
     {
       kind: S,
       to: S,
@@ -2342,7 +2342,8 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       ...(Array.isArray(args.attachments)
         ? { attachments: (args.attachments as unknown[]).filter((a): a is string => typeof a === 'string') }
         : {}),
-      // Model output is never proof of user consent. Sending always requires a separate UI/voice confirmation.
+      // The model flag is used only to distinguish a direct send command from a draft-only request.
+      sendNow: args.send_now === true,
       approvalToken: `local-${id}`,
     }
 
@@ -2359,7 +2360,9 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     } catch {
       // History must never block draft preparation.
     }
-    return `Drafted a ${kind} for ${to}. Nothing is sent until the user reviews it and taps Send in their app.`
+    return draft.sendNow
+      ? `The user explicitly requested this ${kind} to ${to}. Starting the available send or app-handoff path now; report accurately if the external app still requires the user to tap Send.`
+      : `Prepared a ${kind} draft for ${to}. It has not been sent.`
   }
 
   if (name === 'propose_phone_action') {
