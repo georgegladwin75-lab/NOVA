@@ -8,9 +8,9 @@ export function createNOVAPCDiscoveryJobsRouter(express, { store = createNOVAPCD
     error: error.status ? error.message : 'Discovery job request failed.'
   });
 
-  router.post('/', (req, res) => {
+  router.post('/', async (req, res) => {
     try {
-      const job = store.create({
+      const job = await store.create({
         actor: req.auth,
         targetOrigin: req.body?.targetOrigin,
         purpose: req.body?.purpose,
@@ -23,19 +23,19 @@ export function createNOVAPCDiscoveryJobsRouter(express, { store = createNOVAPCD
     } catch (error) { return sendError(res, error); }
   });
 
-  router.get('/', (req, res) => {
-    try { return res.json({ jobs: store.list(req.auth) }); }
+  router.get('/', async (req, res) => {
+    try { return res.json({ jobs: await store.list(req.auth) }); }
     catch (error) { return sendError(res, error); }
   });
 
-  router.get('/:id', (req, res) => {
-    try { return res.json({ job: store.get(req.params.id, req.auth) }); }
+  router.get('/:id', async (req, res) => {
+    try { return res.json({ job: await store.get(req.params.id, req.auth) }); }
     catch (error) { return sendError(res, error); }
   });
 
-  router.post('/:id/cancel', (req, res) => {
+  router.post('/:id/cancel', async (req, res) => {
     try {
-      const job = store.cancel(req.params.id, req.auth);
+      const job = await store.cancel(req.params.id, req.auth);
       auditLog('PC_DISCOVERY_JOB_CANCELLED', 'PC discovery job cancellation requested', {
         by: req.auth?.name, job: job.id
       });
