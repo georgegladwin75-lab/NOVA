@@ -1362,6 +1362,9 @@ app.post('/api/agent', async (req, res) => {
       if (idempotencyReservation.status === 'invalid') {
         return res.status(400).json({ error: 'Idempotency-Key must be 8–128 safe characters.' });
       }
+      if (idempotencyReservation.status === 'capacity') {
+        return res.status(503).json({ error: 'NOVA is temporarily at its idempotency request limit. Retry shortly.' });
+      }
       if (idempotencyReservation.status === 'conflict') {
         return res.status(409).json({ error: 'This Idempotency-Key was already used for a different task request.' });
       }
