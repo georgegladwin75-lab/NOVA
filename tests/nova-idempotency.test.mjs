@@ -18,6 +18,12 @@ assert.equal(store.release({ key: 'request-0001', scope: 'master:master', finger
 assert.equal(store.reserve({ key: 'request-0001', scope: 'master:master', fingerprint, taskId: 'task-four' }).status, 'created');
 store.reserve({ key: 'request-0002', scope: 'master:master', fingerprint, taskId: 'task-five' });
 store.reserve({ key: 'request-0003', scope: 'master:master', fingerprint, taskId: 'task-six' });
+// Scope/key pairs must remain distinct even when their text contains colons.
+const collisionStore = new NOVAIdempotencyStore({ maxEntries: 4, now: () => now });
+assert.equal(collisionStore.reserve({ key: 'c1234567', scope: 'a:b', fingerprint, taskId: 'collision-one' }).status, 'created');
+assert.equal(collisionStore.reserve({ key: 'b:c1234567', scope: 'a', fingerprint, taskId: 'collision-two' }).status, 'created');
+assert.equal(collisionStore.entries.size, 2, 'distinct scope/key pairs cannot collide');
+
 assert.equal(store.entries.size, 2, 'store remains bounded');
 assert.equal(store.reserve({ key: 'request-0004', scope: 'master:master', fingerprint, taskId: 'task-seven' }).status, 'capacity',
   'live idempotency keys are never evicted when capacity is reached');
