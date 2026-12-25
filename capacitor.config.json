@@ -1,5 +1,10 @@
 {
   "appId": "com.nova.assistant",
   "appName": "NOVA",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
 }
