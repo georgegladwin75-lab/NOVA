@@ -20,7 +20,7 @@ export type LocalReply = {
 
 export type LocalDeps = {
   fetchImpl: typeof fetch
-  keys: { fish: string; tavily: string; voice: string; groq: string }
+  keys: { fish: string; tavily: string; voice: string; groq: string; nvidia?: string }
   now: () => number
 }
 
@@ -241,7 +241,7 @@ export async function localRoute(
   if (route === '/api/agent' && method !== 'GET') {
     const messages = Array.isArray(body.messages) ? body.messages : []
     if (!messages.length) return json(400, { error: 'Invalid messages' })
-    if (!deps.keys.groq) return json(503, { error: 'Groq key not configured' })
+    if (!deps.keys.groq && !deps.keys.nvidia) return json(503, { error: 'NVIDIA or Groq API key not configured. Add a provider key in NOVA settings.' })
 
     const memories = Array.isArray(body.memories)
       ? body.memories.filter((memory): memory is string => typeof memory === 'string').slice(0, 20)
@@ -319,6 +319,7 @@ export async function localRoute(
       messages,
       memories,
       apiKey: deps.keys.groq,
+      nvidiaApiKey: deps.keys.nvidia || '',
       tavilyKey: deps.keys.tavily,
       fishKey: deps.keys.fish,
       voice: deps.keys.voice,
@@ -447,7 +448,7 @@ export async function handleLocalRequest(
     }
   }
 
-  let keys: { fish: string; tavily: string; voice: string; groq: string }
+  let keys: { fish: string; tavily: string; voice: string; groq: string; nvidia?: string }
   try {
     keys = await getDeviceKeys()
   } catch {
