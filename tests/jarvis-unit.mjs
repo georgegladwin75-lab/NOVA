@@ -45,7 +45,13 @@ ok('Sentinel learning is master-only', /app\.get\('\/api\/sentinel\/learning', r
 ok('Sentinel proposal detail is master-only', /app\.get\('\/api\/sentinel\/repairs\/:id', requireMasterForSentinel/.test(masterGuard));
 ok('Sentinel mutation retains explicit self-repair feature gate', /NOVA_ENABLE_SELF_REPAIR !== 'true'/.test(masterGuard));
 
-// 7. Sentinel rollback must preserve changes made after a repair was applied.
+// 7. Authentication lockout state must remain bounded under high-cardinality failed-auth traffic.
+const accessSource = fs.readFileSync(here('../server/jarvis/access.js'), 'utf8');
+ok('failed-authentication state has a finite cap', /const MAX_FAIL_ENTRIES = 10000/.test(accessSource));
+ok('new failed-auth entries evict the oldest bucket at capacity',
+  /if \(!fails\.has\(ip\) && fails\.size >= MAX_FAIL_ENTRIES\)[\s\S]*?fails\.keys\(\)\.next\(\)\.value[\s\S]*?fails\.delete\(oldestIp\)/.test(accessSource));
+
+// 8. Sentinel rollback must preserve changes made after a repair was applied.
 const repairSource = fs.readFileSync(here('../server/sentinel-repair.js'), 'utf8');
 const rollbackBody = repairSource.slice(
   repairSource.indexOf('export async function rollbackRepair'),
