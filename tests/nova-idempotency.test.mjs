@@ -19,6 +19,8 @@ assert.equal(store.reserve({ key: 'request-0001', scope: 'master:master', finger
 store.reserve({ key: 'request-0002', scope: 'master:master', fingerprint, taskId: 'task-five' });
 store.reserve({ key: 'request-0003', scope: 'master:master', fingerprint, taskId: 'task-six' });
 assert.equal(store.entries.size, 2, 'store remains bounded');
+assert.equal(store.reserve({ key: 'request-0004', scope: 'master:master', fingerprint, taskId: 'task-seven' }).status, 'capacity',
+  'live idempotency keys are never evicted when capacity is reached');
 now += 101;
 assert.equal(store.reserve({ key: 'request-0001', scope: 'master:master', fingerprint, taskId: 'task-seven' }).status, 'created',
   'expired keys can be safely reused');
