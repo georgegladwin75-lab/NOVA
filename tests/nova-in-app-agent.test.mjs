@@ -267,7 +267,7 @@ function deps(reply) {
     {
       ...deps(async (url, init) => {
         lastRequest = { url, init }
-        return sseResponse([event('ഹലോ NVIDIA'), 'data: [DONE]\\n\\n'])
+        return sseResponse([event('ഹലോ NVIDIA', 'nvidia/nemotron-3.5-lightning-30b-a3b'), 'data: [DONE]\\n\\n'])
       }),
       keys: { groq: 'gsk-backup', nvidia: 'nvapi-test', fish: '', tavily: '', voice: '' },
     }
