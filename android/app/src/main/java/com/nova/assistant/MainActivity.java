@@ -169,6 +169,10 @@ public class MainActivity extends BridgeActivity {
         }
 
         WebSettings settings = webView.getSettings();
+        // NOVA streams Fish Audio and device TTS after asynchronous network work.
+        // Android WebView blocks audible media without a direct gesture by default;
+        // allow playback because NOVA's own mute control remains the user-facing gate.
+        settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
