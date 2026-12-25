@@ -43,6 +43,7 @@ import { appendNOVAAgentTaskProgress } from './server/nova-task-progress.js'
 import { synthesizeSpeech } from './server/fish-audio-tts.js'
 import { createNOVAAgentTaskScheduler } from './server/nova-task-scheduler.js'
 import { fingerprintNOVARequest, NOVAIdempotencyStore } from './server/nova-idempotency.js'
+import { createNOVAAgentTaskAdmission } from './server/nova-agent-task-admission.js'
 import { appendNOVAReviewedKnowledge, correctNOVAReviewedKnowledge, listNOVAReviewedKnowledge, revokeNOVAReviewedKnowledge } from './server/nova-reviewed-knowledge.js'
 import { canProcessMemoryExtraction, containsSensitiveMemoryData } from './server/nova-memory-policy.js'
 import { evaluateNOVAModelCapabilities } from './server/nova-capability-evaluation.js'
@@ -1282,6 +1283,14 @@ const agentTaskScheduler = createNOVAAgentTaskScheduler({
 });
 const agentTaskIdempotency = new NOVAIdempotencyStore({ ttlMs: TASK_TTL, maxEntries: 10000 });
 
+const admitNOVAAgentTask = createNOVAAgentTaskAdmission({
+  tasks: agentTasks,
+  idempotencyStore: agentTaskIdempotency,
+  cleanTasks: cleanAgentTasks,
+  persistTasks: persistNOVAAgentTasks,
+  maxTasks: MAX_TASKS
+});
+
 function cleanAgentTasks() {
   const now = Date.now();
   let changed = false;
@@ -1340,103 +1349,22 @@ app.post('/api/agent', async (req, res) => {
           .slice(0, 30)
       : [];
 
-    cleanAgentTasks();
-
-    const idempotencyKey = req.get('Idempotency-Key');
-    let idempotencyReservation = null;
-    const requestFingerprint = idempotencyKey
-      ? fingerprintNOVARequest({ messages, memories: safeMemories })
-      : null;
-    const idempotencyScope = `${req.auth?.kind || 'unknown'}:${req.auth?.id || 'unknown'}`;
-
-    if (idempotencyKey !== undefined) {
-      if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
-        return res.status(400).json({ error: 'Invalid Idempotency-Key header.' });
-      }
-      idempotencyReservation = agentTaskIdempotency.reserve({
-        key: idempotencyKey.trim(),
-        scope: idempotencyScope,
-        fingerprint: requestFingerprint,
-        taskId: crypto.randomUUID()
-      });
-      if (idempotencyReservation.status === 'invalid') {
-        return res.status(400).json({ error: 'Idempotency-Key must be 8–128 safe characters.' });
-      }
-      if (idempotencyReservation.status === 'capacity') {
-        return res.status(503).json({ error: 'NOVA is temporarily at its idempotency request limit. Retry shortly.' });
-      }
-      if (idempotencyReservation.status === 'conflict') {
-        return res.status(409).json({ error: 'This Idempotency-Key was already used for a different task request.' });
-      }
-      if (idempotencyReservation.status === 'replay') {
-        const existingTask = agentTasks.get(idempotencyReservation.taskId);
-        if (existingTask) {
-          return res.status(202).json({
-            taskId: existingTask.id,
-            status: existingTask.status,
-            replayed: true
-          });
-        }
-        agentTaskIdempotency.release({
-          key: idempotencyKey.trim(),
-          scope: idempotencyScope,
-          fingerprint: requestFingerprint,
-          taskId: idempotencyReservation.taskId
-        });
-        idempotencyReservation = agentTaskIdempotency.reserve({
-          key: idempotencyKey.trim(),
-          scope: idempotencyScope,
-          fingerprint: requestFingerprint,
-          taskId: crypto.randomUUID()
-        });
-      }
-    }
-
-    if (agentTasks.size >= MAX_TASKS) {
-      if (idempotencyReservation?.status === 'created') {
-        agentTaskIdempotency.release({
-          key: idempotencyKey.trim(), scope: idempotencyScope,
-          fingerprint: requestFingerprint, taskId: idempotencyReservation.taskId
-        });
-      }
-      return res.status(503).json({
-        error: 'NOVA is handling too many tasks. Please try again shortly.'
+    const admission = await admitNOVAAgentTask({ req, messages, safeMemories });
+    if (admission.replay) {
+      return res.status(202).json({
+        taskId: admission.task.id,
+        status: admission.task.status,
+        replayed: true
       });
     }
-
-    const id = idempotencyReservation?.taskId || crypto.randomUUID();
-    const createdAt = Date.now();
-    const task = {
-      id,
-      status: 'queued',
-      progress: [{
-        stage: 'queued',
-        message: 'Your task is waiting to start.',
-        time: createdAt
-      }],
-      result: null,
-      error: null,
-      // In-memory only: live streaming text is never persisted to disk.
-      partial: '',
-      controller: new AbortController(),
-      createdAt,
-      updatedAt: createdAt
-    };
-
-    agentTasks.set(id, task);
-    try {
-      await persistNOVAAgentTasks(agentTasks.values());
-    } catch (error) {
-      agentTasks.delete(id);
-      if (idempotencyReservation?.status === 'created') {
-        agentTaskIdempotency.release({
-          key: idempotencyKey.trim(), scope: idempotencyScope,
-          fingerprint: requestFingerprint, taskId: id
-        });
+    if (admission.statusCode) {
+      if (admission.cause) {
+        console.error('[NOVA task store] Could not persist new task:', admission.cause.message);
       }
-      console.error('[NOVA task store] Could not persist new task:', error.message);
-      return res.status(503).json({ error: 'NOVA could not safely save task state. Please try again.' });
+      return res.status(admission.statusCode).json(admission.body);
     }
+    const task = admission.task;
+    const id = task.id;
 
     res.status(202).json({
       taskId: id,
