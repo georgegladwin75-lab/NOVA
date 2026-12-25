@@ -12,6 +12,7 @@ export class NOVAIdempotencyStore {
   constructor({ ttlMs = DEFAULT_TTL_MS, maxEntries = DEFAULT_MAX_ENTRIES, now = () => Date.now() } = {}) {
     if (!Number.isFinite(ttlMs) || ttlMs < 1) throw new Error('invalid idempotency TTL');
     if (!Number.isInteger(maxEntries) || maxEntries < 1) throw new Error('invalid idempotency capacity');
+    if (typeof now !== 'function') throw new Error('invalid idempotency clock');
     this.ttlMs = ttlMs;
     this.maxEntries = maxEntries;
     this.now = now;
@@ -25,6 +26,7 @@ export class NOVAIdempotencyStore {
         typeof taskId !== 'string' || !taskId) return { status: 'invalid' };
 
     const now = this.now();
+    if (!Number.isFinite(now)) throw new Error('invalid idempotency clock value');
     for (const [storedKey, entry] of this.entries) {
       if (now - entry.createdAt >= this.ttlMs) this.entries.delete(storedKey);
     }
