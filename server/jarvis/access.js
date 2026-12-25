@@ -14,6 +14,7 @@ const MAX_DEVICES = 10;
 const FAIL_LIMIT = 8;                 // wrong keys allowed ...
 const FAIL_WINDOW_MS = 10 * 60000;    // ... within 10 minutes
 const LOCK_MS = 15 * 60000;           // then blocked for 15 minutes
+const MAX_FAIL_ENTRIES = 10000;
 
 let devices = null;
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
@@ -59,6 +60,12 @@ function recordFailure(ip, where) {
   if (f.n >= FAIL_LIMIT) {
     f.until = now + LOCK_MS; f.n = 0; f.first = now; f.logged = 0;
     auditLog('LOCKOUT', `address blocked for ${LOCK_MS / 60000} minutes after repeated wrong keys`, { ip });
+  }
+  // Bound attacker-controlled address cardinality so failed-auth traffic cannot
+  // grow this process-local lockout map without limit.
+  if (!fails.has(ip) && fails.size >= MAX_FAIL_ENTRIES) {
+    const oldestIp = fails.keys().next().value;
+    if (oldestIp !== undefined) fails.delete(oldestIp);
   }
   fails.set(ip, f);
 }
