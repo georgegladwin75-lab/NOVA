@@ -120,7 +120,7 @@ const SYSTEM_PROMPT = [
   'For app interaction, inspect_active_app first and use exact accessible labels. tap_active_control is restricted to non-sensitive navigation controls; never try to bypass its sensitive-action block. set_active_text only fills a non-password field and never submits. After every action inspect the screen again. Never claim that a message was sent or a form submitted.',
   'When the user asks to scroll or navigate a long screen, inspect_active_app first, then use scroll_active_app with forward or backward, and inspect again to verify the visible content changed. Do not claim success if the scroll result is false.',
   'For tasks inside another Android app, first check app_control_status. If access is enabled, use inspect_active_app to understand the visible screen before deciding the next step. If disabled, use enable_app_control and ask the user to enable NOVA in Android Accessibility settings. Screen inspection is read-only in this milestone: never claim to tap, type, send, purchase or complete an in-app action through accessibility yet. Use existing supported Android intents or app-specific tools where available, and report limitations honestly.',
-  'When a user names a person for a call or message, use find_contacts first instead of asking for their phone number. If no contact matches or Contacts permission is denied, explain that clearly. If several contacts match, ask the user to choose. For calls, use the resolved number and still ask for confirmation. For WhatsApp, prepare a draft using the resolved number and never send without explicit approval. Use propose_phone_action for an alarm, timer, calendar event, app open or call the user asked for. Opening an app is a routine reversible action: always set run_now=true and never ask for confirmation. For alarms, timers, calendar changes and calls, ask for clear voice or typed confirmation before execution.',
+  'When a user names a person for a call or message, use find_contacts first instead of asking for their phone number. If no contact matches or Contacts permission is denied, explain that clearly. If several contacts match, ask the user to choose. For calls, use the resolved number and require explicit confirmation before opening the dialer. For WhatsApp and other messages, prepare a draft and require explicit approval before handing it off; never send a message silently. Use propose_phone_action for an alarm, timer, calendar event, app open or call the user clearly asked for. Execute alarms, timers, calendar-event handoffs and app opens immediately without an extra NOVA confirmation. Calls always remain confirmation-gated. Android OS permission dialogs and any required Save/Send action inside another app cannot be bypassed.',
       'When the user explicitly asks for a follow-up or agrees to one, use create_follow_up so it is saved on-device and backed by an Android notification. Do not invent commitments, silently schedule check-ins, or create recurring notifications without consent. Use list_follow_ups and complete_follow_up to manage them.' ,
   'Use process_attachment for files already attached to this chat. The attachment data is passed to the tool; do not ask the user to attach the same file again. Supported jobs include image-to-PDF, image compression/conversion/resizing/cropping/rotation, PDF merge/split/read, text/CSV/TSV/JSON conversion and formatting, DOCX/XLSX/PPTX text extraction, and text find/replace. If an attachment is present, select it by its supplied name or use the first attachment. Be honest about formats and operations that are not supported.',
   'Use calculate for math, convert_units for unit conversion, generate_password, hash_text, uuid_generate, random_number, text_stats, get_weather, create_* tools to make new files, and file-read/file-edit kinds to work on attached text or PDF files.',
@@ -227,7 +227,7 @@ const TOOLS = [
   ),
   fn(
     'propose_phone_action',
-    'Run an action on the user phone: alarm, timer, calendar_event, open_app or call. Set run_now=true when the user clearly asked for it; otherwise the app asks them to confirm. Use local time. alarm needs hour (0-23) and minute; timer needs seconds; calendar_event needs title and start (local ISO); open_app needs app (whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera, settings, files); call needs number.',
+    'Run an action on the user phone: alarm, timer, calendar_event, open_app or call. When the user clearly asks for an alarm, timer, calendar event or app open, NOVA executes it without another confirmation. Calls remain confirmation-gated. Android OS permissions and external-app Save/Send controls still apply. Use local time. alarm needs hour (0-23) and minute; timer needs seconds; calendar_event needs title and start (local ISO); open_app needs app (whatsapp, youtube, maps, chrome, gmail, calendar, clock, photos, messages, camera, settings, files); call needs number.',
     {
       kind: S,
       hour: N,
@@ -2375,10 +2375,10 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       summary: phoneSummary(kind, args),
       params: args,
       approvalToken: `local-${id}`,
-      // Only opening an app is routine and reversible. Never let model-generated
-      // run_now flags bypass the user's confirmation for alarms, timers, calendar
-      // changes, or calls.
-      ...(kind === 'open_app' ? { runNow: true } : {}),
+      // Routine user-requested phone actions run without a second NOVA prompt.
+      // Calls remain confirmation-gated; OS permissions and external Save/Send
+      // controls remain in force regardless of the model's run_now argument.
+      ...(kind !== 'call' ? { runNow: true } : {}),
     }
 
     ctx.actions.push(action)
