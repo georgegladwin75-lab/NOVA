@@ -2487,7 +2487,8 @@ async function callGroq({
   signal: AbortSignal
   onDelta: (text: string) => void
 }): Promise<{ reply: string; model: string; toolCalls: ToolCall[] }> {
-  const useNvidia = Boolean(nvidiaApiKey)
+  if (vision && !apiKey) throw new Error('Image understanding needs a configured Groq vision key. Nemotron Lightning is a text-only model.')
+  const useNvidia = Boolean(nvidiaApiKey) && !vision
   const providerKey = useNvidia ? nvidiaApiKey : apiKey
   let model = useNvidia ? NVIDIA_MODEL : (vision ? VISION_MODEL : DEFAULT_MODEL)
   const send = (chosen: string) =>
@@ -2496,7 +2497,7 @@ async function callGroq({
       headers: { Authorization: `Bearer ${providerKey}`, 'Content-Type': 'application/json' },
       // NVIDIA's hosted Nemotron endpoint is OpenAI-compatible and supports function calling.
       // Vision requests omit the large general-agent tool schema to save tokens.
-      body: JSON.stringify({ model: chosen, messages, ...(!vision ? { tools: TOOLS, tool_choice: 'auto' } : {}), stream: true, temperature: useNvidia ? 1 : 0.6, ...(useNvidia ? { top_p: 0.95, max_tokens: 8192, reasoning_budget: 4096 } : {}) }),
+      body: JSON.stringify({ model: chosen, messages, ...(!vision ? { tools: TOOLS, tool_choice: 'auto' } : {}), stream: true, temperature: useNvidia ? 1 : 0.6, ...(useNvidia ? { top_p: 0.95, max_tokens: 8192, reasoning_budget: 4096, chat_template_kwargs: { enable_thinking: true } } : {}) }),
       signal,
     })
 
