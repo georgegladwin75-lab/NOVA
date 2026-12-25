@@ -22,6 +22,7 @@ import { verifyFileSignature, createSignedFileUrl } from './server/file-links.js
 import { accessMiddleware, securityHeaders, clientIp, pairDevice, listDevices, revokeDevice } from './server/jarvis/access.js'
 import { auditLog, readAudit, verifyAudit } from './server/jarvis/audit-log.js'
 import { createRequestMetrics } from './server/jarvis/request-metrics.js'
+import { createBrotliCompression } from './server/brotli-compression.js'
 import {
   runAgent,
   generateSentinelRepair,
@@ -211,6 +212,8 @@ app.use(cors({
   }
 }))
 app.use(securityHeaders)
+// Brotli is an optional hosted-server optimisation; embedded phone requests bypass this server.
+app.use(createBrotliCompression())
 app.use(express.json({ limit: '10mb' }))
 
 // Hosted-server observability; phone-only app requests never pass through this server.
