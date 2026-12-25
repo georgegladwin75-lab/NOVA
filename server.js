@@ -225,7 +225,15 @@ const tokenBuffer = Buffer.from(NOVA_TOKEN)
 const rateBuckets = new Map()
 function rateLimited(key, limit) {
   const now = Date.now()
-  const recent = (rateBuckets.get(key) || []).filter(t => now - t < 60000)
+  const existing = rateBuckets.get(key)
+  // Bound memory use if a public server receives requests from many distinct IPs.
+  // Evict the oldest bucket before creating a new one; the per-key window remains
+  // unchanged for active clients.
+  if (!existing && rateBuckets.size >= 10000) {
+    const oldestKey = rateBuckets.keys().next().value
+    if (oldestKey !== undefined) rateBuckets.delete(oldestKey)
+  }
+  const recent = (existing || []).filter(t => now - t < 60000)
   if (recent.length >= limit) { rateBuckets.set(key, recent); return true }
   recent.push(now)
   rateBuckets.set(key, recent)
