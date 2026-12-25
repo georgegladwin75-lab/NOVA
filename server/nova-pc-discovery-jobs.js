@@ -39,11 +39,14 @@ function publicJob(job) {
 export function createNOVAPCDiscoveryJobStore({
   now = () => Date.now(),
   ttlMs = 10 * 60 * 1000,
-  maxJobs = 100
+  maxJobs = 100,
+  initialJobs = []
 } = {}) {
   if (!Number.isSafeInteger(ttlMs) || ttlMs < 1000) throw new TypeError('ttlMs must be at least 1000ms');
   if (!Number.isSafeInteger(maxJobs) || maxJobs < 1 || maxJobs > 1000) throw new TypeError('maxJobs must be between 1 and 1000');
-  const jobs = new Map();
+  if (!Array.isArray(initialJobs) || initialJobs.length > maxJobs) throw new TypeError('initialJobs must be a bounded array');
+  const jobs = new Map(initialJobs.map(job => [job.id, structuredClone(job)]));
+  if (jobs.size !== initialJobs.length) throw new TypeError('initialJobs must not contain duplicate IDs');
 
   function expire() {
     const time = now();
@@ -159,6 +162,7 @@ export function createNOVAPCDiscoveryJobStore({
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 20) throw Object.assign(new Error('Invalid discovery job batch limit.'), { status: 400 });
       return [...jobs.values()].filter(job => job.status === 'approved' && job.assignedPcDeviceId === deviceId).slice(0, limit).map(publicJob);
     },
+    snapshot() { expire(); return [...jobs.values()].map(job => structuredClone(job)); },
     get(jobId, actor) { return publicJob(getOwned(jobId, actor)); },
     list(actor) {
       expire();
