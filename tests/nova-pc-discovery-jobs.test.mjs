@@ -22,6 +22,10 @@ assert.throws(() => store.create({ actor: phone, targetOrigin: 'https://127.0.0.
 assert.throws(() => store.create({ actor: phone, targetOrigin: 'https://example.com', purpose: 'x', scope: 'write' }), { status: 400 });
 
 assert.equal(store.approve(job.id, localPC).status, 'approved');
+assert.equal(store.get(job.id, master).assignedPcDeviceId, 'pc-local');
+assert.equal(store.listApprovedForPC('pc-local').length, 1);
+assert.equal(store.listApprovedForPC('pc-other').length, 0, 'another paired PC cannot claim this job');
+assert.throws(() => store.complete(job.id, { kind: 'pc-local-user', id: 'pc-other' }, { origin: job.targetOrigin, definition: {} }), { status: 403 }, 'a different PC cannot submit a result');
 assert.throws(() => store.complete(job.id, phone, { origin: job.targetOrigin, definition: {} }), { status: 403 });
 assert.throws(() => store.complete(job.id, localPC, { origin: job.targetOrigin, definition: { headers: { Authorization: 'Bearer secret' } } }), { status: 400 });
 assert.throws(() => store.complete(job.id, localPC, { origin: 'https://other.example', definition: { endpoint: '/v1' } }), { status: 400 });
