@@ -1,5 +1,6 @@
-// Short-lived, one-time capabilities issued only by NOVA's explicit approval UI.
-// The capability is bound to the exact action ID, kind, and parameters.
+// Short-lived, one-time internal authorization capabilities for exact phone actions.
+// Routine actions may receive one automatically; sensitive calls still require user confirmation.
+// Each capability is bound to the exact action ID, kind, and parameters.
 type ActionKind = 'alarm' | 'timer' | 'calendar_event' | 'open_app' | 'call';
 type PendingApproval = { id: string; kind: ActionKind; fingerprint: string; expiresAt: number };
 const pending = new Map<string, PendingApproval>();
