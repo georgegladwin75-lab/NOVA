@@ -1615,7 +1615,7 @@ window.speechSynthesis?.cancel?.()
             </button>
           </div>
           <div className="settings-token">
-            <label>Provider keys (NVIDIA, Groq, Fish Audio and Tavily)</label>
+            <label>Provider keys (NVIDIA, Groq (image fallback), Fish Audio and Tavily)</label>
             <p>Keys are encrypted at rest with an Android Keystore-backed key. NOVA briefly uses them in memory when calling the provider you select.</p>
             <input
               type="password"
@@ -1630,7 +1630,7 @@ window.speechSynthesis?.cancel?.()
             <input
               type="password"
               autoComplete="off"
-              placeholder="Groq API key (optional fallback)"
+              placeholder="Groq API key (optional; image understanding)"
               value={inAppKeys.groq}
               onChange={event => {
                 setInAppKeys(current => ({ ...current, groq: event.target.value }))
