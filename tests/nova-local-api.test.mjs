@@ -267,6 +267,11 @@ const audioReply = async () =>
 
   const historyAfter = await localRoute('/api/phone-actions/history', {}, deps, 'GET');
   assert.equal(historyAfter.json.events[0].status, 'completed');
+  const boundedHistory = await localRoute('/api/phone-actions/history?limit=1', {}, deps, 'GET');
+  assert.equal(boundedHistory.status, 200);
+  assert.equal(boundedHistory.json.events.length, 1, 'phone-action history honours its bounded page size');
+  const invalidHistoryLimit = await localRoute('/api/phone-actions/history?limit=101', {}, deps, 'GET');
+  assert.equal(invalidHistoryLimit.status, 400, 'phone-action history rejects oversized pages');
   const replayApproval = await localRoute('/api/phone-action/authorize', {
     id: 'test-action-1', kind: 'timer', params, approvalToken
   }, deps);
