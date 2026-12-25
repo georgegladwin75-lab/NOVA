@@ -51,7 +51,16 @@ ok('failed-authentication state has a finite cap', /const MAX_FAIL_ENTRIES = 100
 ok('new failed-auth entries evict the oldest bucket at capacity',
   /if \(!fails\.has\(ip\) && fails\.size >= MAX_FAIL_ENTRIES\)[\s\S]*?fails\.keys\(\)\.next\(\)\.value[\s\S]*?fails\.delete\(oldestIp\)/.test(accessSource));
 
-// 8. Sentinel rollback must preserve changes made after a repair was applied.
+// 8. Device registry corruption must fail closed rather than resetting registered devices.
+ok('device registry uses bounded validated journal reads',
+  /readNOVAJsonFile\(DEVICE_FILE\(\), \{[\s\S]*?maxBytes: MAX_DEVICE_STORE_BYTES,[\s\S]*?validate: validDeviceStore/.test(accessSource));
+ok('device registry treats only a missing file as an empty registry',
+  /emptyValue: \(\) => \(\{ devices: \[\] \}\)/.test(accessSource) &&
+  !/catch\s*\{\s*devices\s*=\s*\[\]/.test(accessSource));
+ok('device registry writes atomically through the shared journal',
+  /serializeNOVAFileWrite\(DEVICE_FILE\(\), \(\) =>[\s\S]*?writeNOVAJsonFile/.test(accessSource));
+
+// 9. Sentinel rollback must preserve changes made after a repair was applied.
 const repairSource = fs.readFileSync(here('../server/sentinel-repair.js'), 'utf8');
 const rollbackBody = repairSource.slice(
   repairSource.indexOf('export async function rollbackRepair'),
