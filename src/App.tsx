@@ -66,6 +66,49 @@ import {
   type ActivityEvent,
 } from './core/activityLogger'
 
+async function imageFileToDataUrl(file: File): Promise<{ dataUrl: string; mime: string; size: number }> {
+  const readOriginal = () => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}. Try selecting it again.`))
+    reader.onload = () => typeof reader.result === 'string'
+      ? resolve(reader.result)
+      : reject(new Error(`NOVA could not decode ${file.name}.`))
+    reader.readAsDataURL(file)
+  })
+
+  // Prefer a bounded WebP rendition on supported devices; always keep the
+  // original bytes when conversion is unavailable or would increase size.
+  if (typeof createImageBitmap === 'function') {
+    let bitmap: ImageBitmap | null = null
+    try {
+      bitmap = await createImageBitmap(file)
+      const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      const context = canvas.getContext('2d')
+      if (context) {
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+        const webp = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', 0.82))
+        if (webp && webp.type === 'image/webp' && webp.size > 0 && webp.size < file.size) {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onerror = () => reject(new Error(`Could not encode ${file.name}.`))
+            reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Image encoding failed.'))
+            reader.readAsDataURL(webp)
+          })
+          return { dataUrl, mime: 'image/webp', size: webp.size }
+        }
+      }
+    } catch {
+      // Unsupported or malformed images fall back to the original file below.
+    } finally {
+      bitmap?.close()
+    }
+  }
+  return { dataUrl: await readOriginal(), mime: file.type || 'application/octet-stream', size: file.size }
+}
+
 type Message = {
   id: string
   role: 'user' | 'assistant'
@@ -557,7 +600,7 @@ export default function App() {
         const [firstImage, ...extraImages] = imageFiles
         const otherFiles = [...extraImages, ...files.filter(file => !file.type.startsWith('image/'))]
         const [imageData, attachments] = await Promise.all([
-          firstImage ? readFile(firstImage, false) : Promise.resolve(null),
+          firstImage ? imageFileToDataUrl(firstImage) : Promise.resolve(null),
           Promise.all(otherFiles.map(async file => {
             const textLike = file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|json|jsonl|log|xml|ya?ml|html?|css|js|jsx|ts|tsx|py|java|kt|c|h|cpp|sh|sql|ini|conf|srt|vtt)$/i.test(file.name)
             if (textLike) {
@@ -571,15 +614,18 @@ export default function App() {
                 ...(fullText.length > maxChars ? { truncated: true } : {}),
               }
             }
+            const image = file.type.startsWith('image/')
+              ? await imageFileToDataUrl(file)
+              : null
             return {
               name: file.name,
-              mime: file.type || 'application/octet-stream',
-              size: file.size,
-              dataUrl: await readFile(file, false),
+              mime: image?.mime || file.type || 'application/octet-stream',
+              size: image?.size ?? file.size,
+              dataUrl: image?.dataUrl ?? await readFile(file, false),
             }
           })),
         ])
-        if (imageData) setSelectedImage(imageData)
+        if (imageData) setSelectedImage(imageData.dataUrl)
         if (attachments.length) setSelectedFiles(current => [...current, ...attachments])
         setShowAttachments(false)
       } catch (error) {
