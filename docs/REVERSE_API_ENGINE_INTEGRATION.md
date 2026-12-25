@@ -8,7 +8,7 @@ Upstream project: https://github.com/kalil0321/reverse-api-engineer
 
 ## Current NOVA state
 
-The phone-side capability catalogue currently marks `pc-companion` and `computer-use` as planned. The hosted capability catalogue likewise marks `pc-bridge` and `browser-agent` as planned. Device authentication/pairing primitives, a signed-request verification contract, and a durable hashed PC credential registry now have unit-test coverage. There is still no complete authenticated PC companion transport or browser automation service. Therefore this integration is **not implemented yet**.
+The phone-side capability catalogue currently marks `pc-companion` and `computer-use` as planned. The hosted capability catalogue likewise marks `pc-bridge` and `browser-agent` as planned. Device authentication/pairing primitives, signed-request verification, a durable hashed PC credential registry, an authenticated transport boundary, and PC-specific discovery-job assignment have unit-test coverage. The transport and job handlers are still standalone contracts: there is no live HTTP polling endpoint, durable discovery-job queue, trusted local PC identity/session, or browser automation service. Therefore this integration is **not implemented yet**.
 
 ## Target architecture
 
@@ -40,6 +40,7 @@ The PC Companion is the trust boundary. Reverse API Engineer runs locally on the
 - Reuse NOVA's existing device-token and revocation model where practical; do not invent a second uncoordinated identity system.
 - Pairing must be initiated and approved by the user on the PC and authenticated from the phone.
 - Use TLS for connections beyond loopback. Bind local-only mode to loopback by default; never expose an unauthenticated listener on `0.0.0.0`.
+- The signed-request verifier and transport boundary exist as tested modules, but must be mounted only after a trusted PC identity and durable job store are connected.
 - Add replay protection, request IDs, bounded payload sizes, rate limits, and device revocation checks.
 - Expose only an explicit capability allowlist. Pairing must not imply unrestricted PC control.
 
@@ -72,7 +73,7 @@ Before import:
 - parse and normalize the API description rather than evaluating generated source;
 - require an explicit user approval for each new connector;
 - default to read-only methods; write methods require separate approval at invocation time;
-- restrict outbound requests to the approved origin and prevent redirects to private, loopback, link-local, or metadata addresses;
+- resolve and validate every outbound destination address, re-check after redirects, and prevent private, loopback, link-local, multicast, or metadata destinations (origin syntax checks alone do not prevent DNS rebinding);
 - apply timeouts, response-size limits, rate limits, and audit events;
 - allow the user to disable or revoke an imported connector.
 
@@ -105,4 +106,4 @@ The first release should support **manual, user-visible discovery of read-only A
 
 ## Status
 
-**Design and security contracts partially implemented; runtime integration not started.** Signed-request verification and durable credential issuance/revocation are contracts only; they are not wired into an HTTP transport or a local PC process. The existing capability registries must remain `planned` until the pairing transport, PC service, secure import path, and end-to-end tests actually exist.
+**Design and security contracts partially implemented; runtime integration not started.** Signed-request verification is composed with the durable credential registry, and a transport boundary plus PC-specific job assignment/handler contracts are unit-tested. They are not wired into HTTP routes, the discovery job store is currently in-memory, and no trusted PC-local identity/session or Windows Companion process exists. The existing capability registries must remain `planned` until durable job persistence, authenticated HTTP polling, local PC approval UI, PC service, secure import path, outbound DNS/redirect protections, and end-to-end tests actually exist.
