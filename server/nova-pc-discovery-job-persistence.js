@@ -1,5 +1,4 @@
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { readNOVAJsonFile, writeNOVAJsonFile, serializeNOVAFileWrite } from './nova-journal-store.js';
 import { DATA_DIR } from './paths.js';
 import { createNOVAPCDiscoveryJobStore } from './nova-pc-discovery-jobs.js';
@@ -10,7 +9,7 @@ const MAX_JOBS = 100;
 
 function validJob(job) {
   return job && typeof job === 'object' && !Array.isArray(job) &&
-    Object.keys(job).length === 13 &&
+    Object.keys(job).length === 12 &&
     typeof job.id === 'string' && /^[0-9a-f-]{36}$/i.test(job.id) &&
     job.requestedBy && ['master', 'device'].includes(job.requestedBy.kind) &&
     typeof job.requestedBy.id === 'string' && job.requestedBy.id.length >= 1 && job.requestedBy.id.length <= 128 &&
