@@ -24,7 +24,7 @@ import javax.crypto.spec.GCMParameterSpec;
 public class NovaSecureStoragePlugin extends Plugin {
     private static final String PREFS = "nova_secure_credentials_v1";
     private static final String KEY_ALIAS = "com.nova.assistant.credentials.v1";
-    private static final String[] ALLOWED = { "groq", "fish", "tavily", "voice" };
+    private static final String[] ALLOWED = { "groq", "nvidia", "fish", "tavily", "voice" };
     private static final int GCM_TAG_BITS = 128;
 
     private boolean allowed(String name) {
