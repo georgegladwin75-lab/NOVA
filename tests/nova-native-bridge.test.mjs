@@ -71,6 +71,7 @@ const sentinelPanel = await read('../src/components/SentinelPanel.tsx')
 assert.ok(main.includes('registerPlugin(NovaWebViewDiagnosticsPlugin.class)'), 'native WebView diagnostics plugin is registered')
 assert.ok(main.includes('Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q'), 'renderer monitoring is guarded to Android 10+')
 assert.ok(main.includes('setWebViewRenderProcessClient'), 'renderer responsiveness is monitored without replacing WebViewClient')
+assert.ok(main.includes('setMediaPlaybackRequiresUserGesture(false)'), 'NOVA audio playback is enabled for asynchronous WebView TTS playback');
 assert.ok(main.includes('onRenderProcessUnresponsive') && main.includes('onRenderProcessResponsive'), 'both renderer health transitions are captured')
 assert.ok(webViewDiagnostics.includes('MAX_EVENTS = 50'), 'native diagnostic history is bounded')
 assert.ok(webViewDiagnostics.includes('SharedPreferences'), 'native diagnostics survive WebView reloads')
