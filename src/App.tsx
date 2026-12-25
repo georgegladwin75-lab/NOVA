@@ -1247,7 +1247,8 @@ window.speechSynthesis?.cancel?.()
       setActionStatus(current => ({ ...current, [action.id]: 'Cancelled.' }))
       return 'Okay. I will not do it.'
     }
-    // This capability is created only after the user explicitly confirms this exact action.
+    // Create a short-lived exact-action capability for the local API. Routine actions reach
+    // this path automatically; the call path reaches it only after explicit confirmation.
     const approvedAction = { ...action, approvalToken: issueLocalPhoneActionApproval({ id: action.id, kind: action.kind, params: action.params }) }
     const result = await runPhoneAction(approvedAction)
     setActionStatus(current => ({ ...current, [action.id]: result.text }))
