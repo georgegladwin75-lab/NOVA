@@ -25,6 +25,19 @@ assert.equal(collisionStore.reserve({ key: 'b:c1234567', scope: 'a', fingerprint
 assert.equal(collisionStore.entries.size, 2, 'distinct scope/key pairs cannot collide');
 
 assert.equal(store.entries.size, 2, 'store remains bounded');
+
+assert.throws(
+  () => new NOVAIdempotencyStore({ now: 123 }),
+  /invalid idempotency clock/,
+  'the clock must be callable'
+);
+const invalidClock = new NOVAIdempotencyStore({ now: () => NaN });
+assert.throws(
+  () => invalidClock.reserve({ key: 'request-0001', scope: 'master:master', fingerprint, taskId: 'task-clock' }),
+  /invalid idempotency clock value/,
+  'an invalid clock must fail closed instead of retaining keys forever'
+);
+assert.equal(invalidClock.entries.size, 0);
 assert.equal(store.reserve({ key: 'request-0004', scope: 'master:master', fingerprint, taskId: 'task-seven' }).status, 'capacity',
   'live idempotency keys are never evicted when capacity is reached');
 now += 101;
