@@ -14,7 +14,7 @@ assert.equal(job.scope, 'read-only');
 assert.equal(job.targetOrigin, 'https://example.com');
 assert.throws(() => store.get(job.id, otherPhone), { status: 403 });
 assert.throws(() => store.approve(job.id, phone), { status: 403 }, 'remote phone must not approve PC capture');
-assert.throws(() => store.complete(job.id, localPC, { origin: job.targetOrigin, definition: { endpoint: '/v1/items' } }), { status: 409 });
+assert.throws(() => store.complete(job.id, localPC, { origin: job.targetOrigin, definition: { endpoint: '/v1/items' } }), { status: 403 });
 assert.throws(() => store.create({ actor: phone, targetOrigin: 'http://example.com', purpose: 'x' }), { status: 400 });
 assert.throws(() => store.create({ actor: phone, targetOrigin: 'https://user:pass@example.com', purpose: 'x' }), { status: 400 });
 assert.throws(() => store.create({ actor: phone, targetOrigin: 'https://example.com/private', purpose: 'x' }), { status: 400 });
