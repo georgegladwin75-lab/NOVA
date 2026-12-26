@@ -330,6 +330,7 @@ export async function localRoute(
       tavilyKey: deps.keys.tavily,
       fishKey: deps.keys.fish,
       voice: deps.keys.voice,
+      imageGenerationEnabled: typeof localStorage !== 'undefined' && localStorage.getItem('nova-image-generation-enabled') === 'true',
       fetchImpl: deps.fetchImpl,
       ...(attachment ? { attachment } : {}),
       ...(attachments && attachments.length ? { attachments } : {}),
