@@ -58,6 +58,17 @@ let lastRequest = null
   assert.match(source, /malformed or non-object arguments/, 'malformed tool arguments fail closed instead of becoming empty objects')
 }
 
+// Interrupted checkpoints are exposed through a visible, manual review panel.
+{
+  const { readFile } = await import('node:fs/promises')
+  const panel = await readFile(new URL('../src/components/InterruptedTasksPanel.tsx', import.meta.url), 'utf8')
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  assert.match(panel, /listTaskCheckpoints\(\)/, 'the panel discovers pending checkpoints on launch')
+  assert.match(panel, /getChatTask\(id\)/, 'review loads the interrupted task and its receipts')
+  assert.match(panel, /not restarted/i, 'the panel warns that interrupted work is not replayed')
+  assert.match(app, /<InterruptedTasksPanel \/>/, 'the interrupted-task panel is mounted in the app')
+}
+
 // Explicit send commands skip NOVA's second confirmation; draft-only requests remain review-gated.
 {
   const { readFile } = await import('node:fs/promises')
