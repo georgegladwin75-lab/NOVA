@@ -216,7 +216,7 @@ export async function playFishAudio(
     if (controller.signal.aborted) throw new DOMException('Speech stopped', 'AbortError')
 
     // Android WebView can synthesize audio successfully but fail to decode/play
-    // its Blob URL. Use Android MediaPlayer for the returned MP3 bytes instead.
+    // its Blob URL. Use Android MediaPlayer for the returned validated WAV bytes instead.
     if (Capacitor.getPlatform() === 'android') {
       const data = await blobToBase64(blob)
       if (controller.signal.aborted) throw new DOMException('Speech stopped', 'AbortError')
