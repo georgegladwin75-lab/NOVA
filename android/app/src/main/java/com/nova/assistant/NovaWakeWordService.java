@@ -38,10 +38,11 @@ public class NovaWakeWordService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (running) return START_STICKY;
+        if (running) return START_NOT_STICKY;
         startForeground(NOTIF_ID, buildNotification("Listening for \"Hey NOVA\"..."));
         startEngine();
-        return START_STICKY;
+        // Explicit opt-in only: Android must not resurrect continuous microphone/CPU work after process death.
+        return START_NOT_STICKY;
     }
 
     @Override
