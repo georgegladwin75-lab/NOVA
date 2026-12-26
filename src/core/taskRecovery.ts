@@ -72,6 +72,16 @@ export function saveTaskCheckpoint(
   }
 }
 
+/** Lists unexpired opaque checkpoints so the UI can discover interrupted tasks after restart. */
+export function listTaskCheckpoints(
+  storage?: CheckpointStorage,
+  now = Date.now(),
+): PersistedTaskCheckpoint[] {
+  const target = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined)
+  if (!target) return []
+  return readCheckpoints(target, now)
+}
+
 /** Returns a minimal interrupted record. Active work is never resumed automatically. */
 export function restoreTaskCheckpoint(
   id: string,
