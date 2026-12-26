@@ -153,7 +153,6 @@ const TOOLS = [
   ),
   fn('fetch_url', 'Read the text of a web page.', { url: S }, ['url']),
   fn('get_datetime', 'Current local date and time for the user.', {}),
-  fn('generate_image', 'Generate one original 1024x1024 image from a text prompt using NVIDIA FLUX. This uses the configured NVIDIA API key and may incur provider charges; only call when the user explicitly requests image generation.', { prompt: S }, ['prompt']),
   fn('device_status', 'Inspect NOVA runtime and permitted device capabilities without collecting personal data.', {}),
   fn('nova_capability_catalog', 'List NOVA capabilities and their truthful implementation status. Filter by category, status (implemented, partial, planned), or query.', { category: S, status: S, query: S }),
   fn('get_task_status', 'Check the status and recent progress of a NOVA task by task id.', { task_id: S }, ['task_id']),
@@ -570,8 +569,6 @@ type ToolContext = {
   pendingDrafts: LocalDraft[]
   fishKey: string
   voice: string
-  nvidiaApiKey: string
-  imageGenerationEnabled: boolean
   attachment?: Attachment
   attachments?: Attachment[]
   userRequest: string
@@ -1773,22 +1770,6 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     // audit logging is best-effort
   }
   if (ctx.signal.aborted) throw new DOMException('Aborted', 'AbortError')
-  if (name === 'generate_image') {
-    if (!ctx.imageGenerationEnabled) return 'Image generation is disabled. Ask the user to enable NVIDIA image generation in NOVA Settings first. It may incur provider charges.'
-    const prompt = String(args.prompt ?? '').trim()
-    if (!prompt) return 'Describe the image you want me to generate.'
-    ctx.task.progress.push({ message: 'Generating an image with NVIDIA FLUX. This may take a minute...' })
-    try {
-      const { generateNvidiaImage } = await import('../services/imageGeneration')
-      const generated = await generateNvidiaImage({ prompt, apiKey: ctx.nvidiaApiKey, fetchImpl: ctx.fetchImpl, signal: ctx.signal })
-      const file = await binaryFile('nova-generated-image.jpg', new Blob([generated.bytes.buffer.slice(generated.bytes.byteOffset, generated.bytes.byteOffset + generated.bytes.byteLength) as ArrayBuffer], { type: generated.mimeType }))
-      ctx.files.push(file)
-      return `Generated ${file.name} (1024 × 1024 JPEG). The image is attached as a file in this chat.`
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') throw error
-      return `Image generation failed: ${error instanceof Error ? error.message : 'Unknown provider error.'}`
-    }
-  }
   if (name === 'get_datetime') return localNow()
   if (name === 'device_status') {
     const platform = typeof navigator !== 'undefined' ? navigator.platform || 'unknown' : 'unknown'
@@ -2536,7 +2517,6 @@ async function callGroq({
   messages: unknown[]
   vision?: boolean
   apiKey: string
-  nvidiaApiKey?: string
   fetchImpl: typeof fetch
   signal: AbortSignal
   onDelta: (text: string) => void
@@ -2672,14 +2652,13 @@ export type StartChatTaskOptions = {
   tavilyKey?: string
   fishKey?: string
   voice?: string
-  imageGenerationEnabled?: boolean
   fetchImpl: typeof fetch
   attachment?: Attachment
   attachments?: Attachment[]
 }
 
 /** Starts the same kind of task the server used to run and returns its id at once. */
-export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = '', tavilyKey = '', fishKey = '', voice = '', imageGenerationEnabled = false, fetchImpl, attachment, attachments }: StartChatTaskOptions): string {
+export function startChatTask({ messages, memories = [], apiKey, tavilyKey = '', fishKey = '', voice = '', fetchImpl, attachment, attachments }: StartChatTaskOptions): string {
   cleanTasks()
 
   const id = `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -2728,8 +2707,6 @@ export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = 
     pendingDrafts: [],
     fishKey,
     voice,
-    nvidiaApiKey,
-    imageGenerationEnabled,
     userRequest: textOf((([...messages].reverse().find((message) => (message as { role?: unknown })?.role === 'user') as { content?: unknown } | undefined)?.content)),
     ...(attachment ? { attachment } : {}),
     ...(attachments && attachments.length ? { attachments } : {}),
