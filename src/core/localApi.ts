@@ -326,6 +326,7 @@ export async function localRoute(
       messages,
       memories,
       apiKey: deps.keys.groq,
+      nvidiaKey: deps.keys.nvidia,
       tavilyKey: deps.keys.tavily,
       fishKey: deps.keys.fish,
       voice: deps.keys.voice,
