@@ -2152,7 +2152,12 @@ console.log('NOVA in-app agent tests passed.')
     { sequence: 1, tool: 'web_search', outcome: 'completed' },
     { sequence: 2, tool: 'create_text_file', outcome: 'completed' },
   ])
-  const receiptData = [...values.values()].join('')
+  recordTaskStepReceipt({
+    taskId, sequence: 1, tool: 'delete_file', outcome: 'failed', recordedAt: now + 150,
+  }, storage)
+  assert.equal(readTaskStepReceipts(taskId, storage, now + 200)[0].tool, 'web_search',
+    'a duplicate sequence must not overwrite its original receipt')
+    const receiptData = [...values.values()].join('')
   assert.equal(receiptData.includes('arguments'), false)
   assert.equal(receiptData.includes('secret content'), false)
   assert.equal(readTaskStepReceipts(taskId, storage, now + 30 * 60 * 1000 + 101).length, 0)
