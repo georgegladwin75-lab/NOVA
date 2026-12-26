@@ -82,3 +82,15 @@ export function restoreTaskCheckpoint(
   if (!target) return null
   return readCheckpoints(target, now).find(item => item.id === id) ?? null
 }
+
+export function clearTaskCheckpoint(id: string, storage?: CheckpointStorage): void {
+  const target = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined)
+  if (!target) return
+  try {
+    const items = readCheckpoints(target, Date.now()).filter(item => item.id !== id)
+    if (items.length) target.setItem(TASK_CHECKPOINT_KEY, JSON.stringify(items))
+    else target.removeItem(TASK_CHECKPOINT_KEY)
+  } catch {
+    // Best-effort cleanup only.
+  }
+}
