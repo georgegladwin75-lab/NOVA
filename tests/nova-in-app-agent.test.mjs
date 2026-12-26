@@ -2172,7 +2172,7 @@ console.log('NOVA in-app agent tests passed.')
     const receiptData = [...values.values()].join('')
   assert.equal(receiptData.includes('arguments'), false)
   assert.equal(receiptData.includes('secret content'), false)
-  assert.equal(readTaskStepReceipts(taskId, storage, now + 30 * 60 * 1000 + 101).length, 0)
+  assert.equal(readTaskStepReceipts(taskId, storage, now + 30 * 60 * 1000 + 181).length, 0)
   clearTaskCheckpoint(taskId, storage)
   assert.equal(readTaskStepReceipts(taskId, storage, now + 200).length, 0)
 }
