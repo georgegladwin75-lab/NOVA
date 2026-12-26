@@ -90,6 +90,7 @@ export function clearTaskCheckpoint(id: string, storage?: CheckpointStorage): vo
     const items = readCheckpoints(target, Date.now()).filter(item => item.id !== id)
     if (items.length) target.setItem(TASK_CHECKPOINT_KEY, JSON.stringify(items))
     else target.removeItem(TASK_CHECKPOINT_KEY)
+    target.removeItem(TASK_RECEIPT_PREFIX + id)
   } catch {
     // Best-effort cleanup only.
   }
