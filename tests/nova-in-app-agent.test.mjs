@@ -3,7 +3,7 @@ import { localRoute } from '../src/core/localApi.ts'
 import { getChatTask, isExplicitPhoneActionRequest } from '../src/core/inAppAgent.ts'
 import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
 import { assessLocalTaskCompletion, isLocalToolFailure } from '../src/core/taskOutcome.ts'
-import { shouldRetryLocalTool, retryProgressMessage } from '../src/core/taskRecovery.ts'
+import { clearTaskCheckpoint, restoreTaskCheckpoint, saveTaskCheckpoint, shouldRetryLocalTool, retryProgressMessage } from '../src/core/taskRecovery.ts'
 
 let lastRequest = null
 
@@ -2101,3 +2101,30 @@ console.log('NOVA in-app agent tests passed.')
   assert.equal(task.result.actions[0].kind, 'open_app')
   assert.equal(task.result.actions[0].runNow, true)
 }
+
+
+// Task recovery persists only minimal checkpoints and never resumes work automatically.
+{
+  const values = new Map()
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  }
+  const checkpoint = {
+    id: 'app-test-123456',
+    createdAt: 1000,
+    updatedAt: 2000,
+    progressCount: 3,
+  }
+  saveTaskCheckpoint(checkpoint, storage)
+  assert.deepEqual(restoreTaskCheckpoint(checkpoint.id, storage, 2500), checkpoint)
+  const serialized = [...values.values()].join('')
+  assert.equal(serialized.includes('private message'), false)
+  assert.equal(restoreTaskCheckpoint(checkpoint.id, storage, 2_000 + 30 * 60 * 1000 + 1), null)
+  clearTaskCheckpoint(checkpoint.id, storage)
+  assert.equal(restoreTaskCheckpoint(checkpoint.id, storage, 2500), null)
+  values.set('nova.task-checkpoints.v1', '{broken')
+  assert.equal(restoreTaskCheckpoint(checkpoint.id, storage, 2500), null)
+}
+
