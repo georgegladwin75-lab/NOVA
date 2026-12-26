@@ -20,6 +20,7 @@ import { scheduleReminder as scheduleNativeReminder, cancelReminder as cancelNat
 import { isBiometricAvailable, isBiometricEnabled, biometricAuthenticate, setBiometricEnabled } from './services/biometricService'
 import MessageExtras from './components/MessageExtras'
 import AgentWorkflowMonitor from './components/AgentWorkflowMonitor'
+import InterruptedTasksPanel from './components/InterruptedTasksPanel'
 import PhoneActionHistoryPanel from './components/PhoneActionHistoryPanel'
 import SentinelPanel from './components/SentinelPanel'
 import CameraPanel from './components/CameraPanel'
@@ -1519,6 +1520,8 @@ window.speechSynthesis?.cancel?.()
         </div>
         <p className="rx-mode-note">In-app assistant · online AI and tools · internet required</p>
       </header>
+
+      <InterruptedTasksPanel />
 
       {showMenu && (
         <>
