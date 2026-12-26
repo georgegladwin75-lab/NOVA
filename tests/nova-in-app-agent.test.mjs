@@ -2146,9 +2146,9 @@ console.log('NOVA in-app agent tests passed.')
   recordTaskStepReceipt({
     taskId, sequence: 2, tool: 'create_text_file', outcome: 'completed', recordedAt: now + 100,
   }, storage)
-  assert.deepEqual(readTaskStepReceipts(taskId, storage, 5200).map(item => ({
+  assert.deepEqual(readTaskStepReceipts(taskId, storage, now + 200).map(item => ({
     sequence: item.sequence, tool: item.tool, outcome: item.outcome,
-  }), now + 200), [
+  })), [
     { sequence: 1, tool: 'web_search', outcome: 'completed' },
     { sequence: 2, tool: 'create_text_file', outcome: 'completed' },
   ])
