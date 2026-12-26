@@ -94,3 +94,60 @@ export function clearTaskCheckpoint(id: string, storage?: CheckpointStorage): vo
     // Best-effort cleanup only.
   }
 }
+
+export type TaskStepReceipt = {
+  taskId: string
+  sequence: number
+  tool: string
+  outcome: 'completed' | 'failed'
+  recordedAt: number
+}
+
+const TASK_RECEIPT_PREFIX = 'nova.task-receipts.v1.'
+const TASK_RECEIPT_LIMIT = 40
+const SAFE_TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/
+
+function validReceipt(value: unknown, taskId: string): value is TaskStepReceipt {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Record<string, unknown>
+  return item.taskId === taskId && Number.isSafeInteger(item.sequence) && (item.sequence as number) > 0
+    && typeof item.tool === 'string' && SAFE_TOOL_NAME.test(item.tool)
+    && (item.outcome === 'completed' || item.outcome === 'failed')
+    && Number.isSafeInteger(item.recordedAt)
+}
+
+export function recordTaskStepReceipt(
+  receipt: TaskStepReceipt,
+  storage?: CheckpointStorage,
+): void {
+  const target = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined)
+  if (!target || !validReceipt(receipt, receipt.taskId)) return
+  try {
+    const key = TASK_RECEIPT_PREFIX + receipt.taskId
+    const current = readTaskStepReceipts(receipt.taskId, target, Date.now())
+    current.push(receipt)
+    target.setItem(key, JSON.stringify(current.slice(-TASK_RECEIPT_LIMIT)))
+  } catch {
+    // Receipt persistence is best-effort; it must not interrupt task execution.
+  }
+}
+
+export function readTaskStepReceipts(
+  taskId: string,
+  storage?: CheckpointStorage,
+  now = Date.now(),
+): TaskStepReceipt[] {
+  const target = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined)
+  if (!target || !/^app-[a-z0-9-]{8,100}$/i.test(taskId)) return []
+  try {
+    const raw = target.getItem(TASK_RECEIPT_PREFIX + taskId)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(item => validReceipt(item, taskId))
+      .filter(item => item.recordedAt <= now && now - item.recordedAt <= TASK_CHECKPOINT_TTL_MS)
+      .slice(-TASK_RECEIPT_LIMIT)
+  } catch {
+    return []
+  }
+}
