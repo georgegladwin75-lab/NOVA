@@ -1781,7 +1781,7 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
     try {
       const { generateNvidiaImage } = await import('../services/imageGeneration')
       const generated = await generateNvidiaImage({ prompt, apiKey: ctx.nvidiaApiKey, fetchImpl: ctx.fetchImpl, signal: ctx.signal })
-      const file = await binaryFile('nova-generated-image.jpg', new Blob([generated.bytes], { type: generated.mimeType }))
+      const file = await binaryFile('nova-generated-image.jpg', new Blob([generated.bytes.buffer.slice(generated.bytes.byteOffset, generated.bytes.byteOffset + generated.bytes.byteLength) as ArrayBuffer], { type: generated.mimeType }))
       ctx.files.push(file)
       return `Generated ${file.name} (1024 × 1024 JPEG). The image is attached as a file in this chat.`
     } catch (error) {
