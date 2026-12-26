@@ -35,8 +35,11 @@ public class NovaAudioPlugin extends Plugin {
             call.reject("Fish Audio audio data could not be decoded.");
             return;
         }
-        if (bytes.length < 128 || bytes.length > 6 * 1024 * 1024) {
-            call.reject("Fish Audio returned an invalid audio file.");
+        boolean isWave = bytes.length >= 44 &&
+            bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F' &&
+            bytes[8] == 'W' && bytes[9] == 'A' && bytes[10] == 'V' && bytes[11] == 'E';
+        if (!isWave || bytes.length > 6 * 1024 * 1024) {
+            call.reject("Fish Audio returned an invalid WAV audio file.");
             return;
         }
 
