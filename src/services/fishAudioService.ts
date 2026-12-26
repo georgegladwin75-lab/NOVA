@@ -1,9 +1,27 @@
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { apiFetch } from './api'
 import { logTtsTiming } from './ttsTiming'
 
 let currentAudio: HTMLAudioElement | null = null
 let currentUrl: string | null = null
 const inFlight = new Set<AbortController>()
+
+type NovaAudioPlugin = {
+  playMp3(options: { data: string }): Promise<void>
+  stop(): Promise<void>
+}
+
+const NativeAudio = registerPlugin<NovaAudioPlugin>('NovaAudio')
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize))
+  }
+  return btoa(binary)
+}
 
 // Latency instrumentation for phone tests: the clock starts when a reply asks
 // for its first audio and stops once sound is actually audible.
@@ -38,6 +56,9 @@ function beginRequest(signal?: AbortSignal) {
 }
 
 export function stopFishAudio() {
+  if (Capacitor.getPlatform() === 'android') {
+    void NativeAudio.stop().catch(() => undefined)
+  }
   for (const controller of inFlight) controller.abort()
   inFlight.clear()
   endSpeechTiming()
@@ -190,30 +211,47 @@ export async function playFishAudio(
   onStarted?: () => void
 ): Promise<void> {
   const { controller, release } = beginRequest(signal)
-  const url = URL.createObjectURL(blob)
-  const audio = new Audio(url)
-
-  currentUrl = url
-  currentAudio = audio
-
-  const onFirstPlayback = () => {
-    if (firstAudioLogged || speechStartedAt === null) return
-    firstAudioLogged = true
-    logTtsTiming({ stage: 'first-audio', ms: Date.now() - speechStartedAt })
-  }
 
   try {
-    await waitForAudio(audio, controller.signal, () => {
-      onFirstPlayback()
-      onStarted?.()
-    })
-  } finally {
-    audio.pause()
-    audio.src = ''
+    if (controller.signal.aborted) throw new DOMException('Speech stopped', 'AbortError')
 
-    if (currentAudio === audio) currentAudio = null
-    if (currentUrl === url) currentUrl = null
-    URL.revokeObjectURL(url)
+    // Android WebView can synthesize audio successfully but fail to decode/play
+    // its Blob URL. Use Android MediaPlayer for the returned MP3 bytes instead.
+    if (Capacitor.getPlatform() === 'android') {
+      const data = await blobToBase64(blob)
+      if (controller.signal.aborted) throw new DOMException('Speech stopped', 'AbortError')
+      onStarted?.()
+      await NativeAudio.playMp3({ data })
+      return
+    }
+
+    const url = URL.createObjectURL(blob)
+    const audio = new Audio()
+    currentUrl = url
+    currentAudio = audio
+    audio.preload = 'auto'
+    audio.src = url
+
+    const onFirstPlayback = () => {
+      if (firstAudioLogged || speechStartedAt === null) return
+      firstAudioLogged = true
+      logTtsTiming({ stage: 'first-audio', ms: Date.now() - speechStartedAt })
+    }
+
+    try {
+      await waitForAudio(audio, controller.signal, () => {
+        onFirstPlayback()
+        onStarted?.()
+      })
+    } finally {
+      audio.pause()
+      audio.removeAttribute('src')
+      audio.load()
+      if (currentAudio === audio) currentAudio = null
+      if (currentUrl === url) currentUrl = null
+      URL.revokeObjectURL(url)
+    }
+  } finally {
     release()
   }
 }
