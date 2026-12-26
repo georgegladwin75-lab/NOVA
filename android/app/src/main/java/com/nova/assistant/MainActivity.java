@@ -48,6 +48,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NovaAppControlPlugin.class);
         registerPlugin(NovaOcrPlugin.class);
         registerPlugin(NovaWebViewDiagnosticsPlugin.class);
+        registerPlugin(NovaAudioPlugin.class);
         super.onCreate(savedInstanceState);
 
         applySystemBars();
