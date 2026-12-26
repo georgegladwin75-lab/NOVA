@@ -2157,6 +2157,18 @@ console.log('NOVA in-app agent tests passed.')
   }, storage)
   assert.equal(readTaskStepReceipts(taskId, storage, now + 200)[0].tool, 'web_search',
     'a duplicate sequence must not overwrite its original receipt')
+    recordTaskStepReceipt({
+    taskId, sequence: 3, tool: 'calendar_event', outcome: 'started', recordedAt: now + 160,
+  }, storage)
+  recordTaskStepReceipt({
+    taskId, sequence: 3, tool: 'calendar_event', outcome: 'completed', recordedAt: now + 170,
+  }, storage)
+  assert.equal(readTaskStepReceipts(taskId, storage, now + 200).find(item => item.sequence === 3)?.outcome, 'completed')
+  recordTaskStepReceipt({
+    taskId, sequence: 4, tool: 'send_email', outcome: 'started', recordedAt: now + 180,
+  }, storage)
+  assert.equal(readTaskStepReceipts(taskId, storage, now + 200).find(item => item.sequence === 4)?.outcome, 'started',
+    'an interrupted in-flight step must remain visibly uncertain')
     const receiptData = [...values.values()].join('')
   assert.equal(receiptData.includes('arguments'), false)
   assert.equal(receiptData.includes('secret content'), false)
