@@ -126,7 +126,11 @@ export function recordTaskStepReceipt(
   try {
     const key = TASK_RECEIPT_PREFIX + receipt.taskId
     const current = readTaskStepReceipts(receipt.taskId, target, Date.now())
+    // A sequence is a one-time receipt slot. Never replace an existing outcome
+    // with a later retry or conflicting report.
+    if (current.some(item => item.sequence === receipt.sequence)) return
     current.push(receipt)
+    current.sort((a, b) => a.sequence - b.sequence)
     target.setItem(key, JSON.stringify(current.slice(-TASK_RECEIPT_LIMIT)))
   } catch {
     // Receipt persistence is best-effort; it must not interrupt task execution.
