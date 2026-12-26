@@ -2139,23 +2139,24 @@ console.log('NOVA in-app agent tests passed.')
     removeItem: key => values.delete(key),
   }
   const taskId = 'app-receipt-123456'
+  const now = Date.now()
   recordTaskStepReceipt({
-    taskId, sequence: 1, tool: 'web_search', outcome: 'completed', recordedAt: 5000,
+    taskId, sequence: 1, tool: 'web_search', outcome: 'completed', recordedAt: now,
   }, storage)
   recordTaskStepReceipt({
-    taskId, sequence: 2, tool: 'create_text_file', outcome: 'completed', recordedAt: 5100,
+    taskId, sequence: 2, tool: 'create_text_file', outcome: 'completed', recordedAt: now + 100,
   }, storage)
   assert.deepEqual(readTaskStepReceipts(taskId, storage, 5200).map(item => ({
     sequence: item.sequence, tool: item.tool, outcome: item.outcome,
-  })), [
+  }), now + 200), [
     { sequence: 1, tool: 'web_search', outcome: 'completed' },
     { sequence: 2, tool: 'create_text_file', outcome: 'completed' },
   ])
   const receiptData = [...values.values()].join('')
   assert.equal(receiptData.includes('arguments'), false)
   assert.equal(receiptData.includes('secret content'), false)
-  assert.equal(readTaskStepReceipts(taskId, storage, 5000 + 30 * 60 * 1000 + 1).length, 0)
+  assert.equal(readTaskStepReceipts(taskId, storage, now + 30 * 60 * 1000 + 101).length, 0)
   clearTaskCheckpoint(taskId, storage)
-  assert.equal(readTaskStepReceipts(taskId, storage, 5200).length, 0)
+  assert.equal(readTaskStepReceipts(taskId, storage, now + 200).length, 0)
 }
 
