@@ -22,7 +22,7 @@ import { recordLocalDraftHistory } from './localDraftHistory.ts'
 import { recognizeImageDataUrl } from '../services/ocrService.ts'
 import { listNOVACapabilities, getNOVACapabilitySummary } from './capabilityRegistry.ts'
 import { assessLocalTaskCompletion, isLocalToolFailure } from './taskOutcome.ts'
-import { retryProgressMessage, shouldRetryLocalTool } from './taskRecovery.ts'
+import { clearTaskCheckpoint, restoreTaskCheckpoint, retryProgressMessage, saveTaskCheckpoint, shouldRetryLocalTool } from './taskRecovery.ts'
 
 declare global {
   interface Uint8Array {
@@ -434,7 +434,19 @@ function cleanTasks(now = Date.now()) {
 
 export function getChatTask(id: string): ChatTask | null {
   cleanTasks()
-  return tasks.get(id) ?? null
+  const active = tasks.get(id)
+  if (active) return active
+  const checkpoint = restoreTaskCheckpoint(id)
+  if (!checkpoint) return null
+  clearTaskCheckpoint(id)
+  return {
+    id: checkpoint.id,
+    status: 'failed',
+    partial: '',
+    progress: [{ message: 'This task was interrupted when NOVA closed. It was not automatically restarted; please review and start it again.' }],
+    error: 'Task interrupted by app restart. No actions were automatically repeated.',
+    createdAt: checkpoint.createdAt,
+  }
 }
 
 export function cancelChatTask(id: string): boolean {
@@ -2653,6 +2665,7 @@ export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = 
   }
 
   tasks.set(id, task)
+  saveTaskCheckpoint({ id, createdAt: task.createdAt, updatedAt: Date.now(), progressCount: task.progress.length })
 
   const controller = new AbortController()
   controllers.set(id, controller)
@@ -2971,6 +2984,7 @@ export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = 
       task.error = error instanceof Error ? error.message : 'Chat request failed'
       task.progress.push({ message: 'Failed.' })
     } finally {
+      clearTaskCheckpoint(id)
       controllers.delete(id)
     }
   })()
