@@ -113,7 +113,7 @@ function validReceipt(value: unknown, taskId: string): value is TaskStepReceipt 
   const item = value as Record<string, unknown>
   return item.taskId === taskId && Number.isSafeInteger(item.sequence) && (item.sequence as number) > 0
     && typeof item.tool === 'string' && SAFE_TOOL_NAME.test(item.tool)
-    && (item.outcome === 'completed' || item.outcome === 'failed')
+    && (item.outcome === 'started' || item.outcome === 'completed' || item.outcome === 'failed')
     && Number.isSafeInteger(item.recordedAt)
 }
 
