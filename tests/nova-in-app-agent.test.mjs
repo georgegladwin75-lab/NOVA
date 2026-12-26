@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { localRoute } from '../src/core/localApi.ts'
-import { getChatTask } from '../src/core/inAppAgent.ts'
+import { getChatTask, isExplicitPhoneActionRequest } from '../src/core/inAppAgent.ts'
 import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
 import { assessLocalTaskCompletion, isLocalToolFailure } from '../src/core/taskOutcome.ts'
 import { shouldRetryLocalTool, retryProgressMessage } from '../src/core/taskRecovery.ts'
@@ -2031,6 +2031,20 @@ for (const testCase of [
 
 console.log('NOVA in-app agent tests passed.')
 
+
+// Phone-action auto-run is bound to explicit user wording, not the model's run_now claim.
+{
+  assert.equal(isExplicitPhoneActionRequest('Set an alarm for 7 AM', 'alarm'), true)
+  assert.equal(isExplicitPhoneActionRequest('Start a timer for 10 minutes', 'timer'), true)
+  assert.equal(isExplicitPhoneActionRequest('Open Settings', 'open_app'), true)
+  assert.equal(isExplicitPhoneActionRequest('Add a meeting to my calendar tomorrow', 'calendar_event'), true)
+  assert.equal(isExplicitPhoneActionRequest('Call Alex', 'call'), true)
+  assert.equal(isExplicitPhoneActionRequest('How do I set an alarm for 7 AM?', 'alarm'), false)
+  assert.equal(isExplicitPhoneActionRequest('Suggest an alarm time for tomorrow', 'alarm'), false)
+  assert.equal(isExplicitPhoneActionRequest('Draft a calendar event for Friday', 'calendar_event'), false)
+  assert.equal(isExplicitPhoneActionRequest('Maybe open Settings later', 'open_app'), false)
+  assert.equal(isExplicitPhoneActionRequest('Set an alarm for 7 AM', 'timer'), false)
+}
 
 // Explicitly requested phone actions, including dialer handoffs, run without a second NOVA confirmation.
 {
