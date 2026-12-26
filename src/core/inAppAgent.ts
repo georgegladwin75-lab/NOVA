@@ -558,13 +558,13 @@ type ToolContext = {
 export function isExplicitPhoneActionRequest(request: string, kind: string): boolean {
   const text = request.trim().toLowerCase()
   if (!text || text.length > 2000 || text.includes('?')) return false
-  if (/\\b(?:how do i|how can i|can you explain|should i|would you|could you|what if|tell me how|show me how|draft|suggest|recommend|help me decide|maybe|perhaps|might|don't|do not|not yet)\\b/.test(text)) return false
+  if (/\b(?:how do i|how can i|can you explain|should i|would you|could you|what if|tell me how|show me how|draft|suggest|recommend|help me decide|maybe|perhaps|might|don't|do not|not yet)\b/.test(text)) return false
   const patterns: Record<string, RegExp> = {
-    alarm: /\\b(?:set|create|schedule)\\b.{0,60}\\balarm\\b|\\balarm\\b.{0,40}\\b(?:for|at)\\b/,
-    timer: /\\b(?:set|start|create)\\b.{0,60}\\btimer\\b|\\btimer\\s+for\\b/,
-    calendar_event: /\\b(?:add|create|schedule|put)\\b.{0,80}\\b(?:event|appointment|meeting)\\b/,
-    open_app: /\\b(?:open|launch|start)\\b.{0,60}\\b(?:app|settings|camera|files|whatsapp|instagram|youtube|maps|chrome|gmail|calendar|clock|photos|messages)\\b/,
-    call: /\\b(?:call|phone|dial)\\b.{0,80}/,
+    alarm: /\b(?:set|create|schedule|start)\b.{0,60}\balarm\b|\balarm\b.{0,40}\b(?:for|at)\b/,
+    timer: /\b(?:set|start|create)\b.{0,60}\btimer\b|\btimer\s+for\b/,
+    calendar_event: /\b(?:add|create|schedule|put)\b.{0,80}\b(?:event|appointment|meeting)\b/,
+    open_app: /\b(?:open|launch|start)\b.{0,60}\b(?:app|settings|camera|files|whatsapp|instagram|youtube|maps|chrome|gmail|calendar|clock|photos|messages)\b/,
+    call: /\b(?:call|phone|dial)\b.{0,80}/,
   }
   if (kind === 'call') return false
   return patterns[kind]?.test(text) ?? false
