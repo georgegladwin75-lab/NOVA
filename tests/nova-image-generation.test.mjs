@@ -40,7 +40,7 @@ await assert.rejects(
   /rate-limited/
 )
 await assert.rejects(
-  () => generateNvidiaImage({ prompt: 'x', apiKey: 'k', fetchImpl: async () => new Response(JSON.stringify({ artifacts: [{ base64: 'bm90LWEtanBlZw==' }] }), { status: 200 }) }),
+  () => generateNvidiaImage({ prompt: 'x', apiKey: 'k', fetchImpl: async () => new Response(JSON.stringify({ artifacts: [{ base64: Buffer.from(new Uint8Array(160).fill(0x41)).toString('base64') }] }), { status: 200 }) }),
   /valid JPEG/
 )
 await assert.rejects(
