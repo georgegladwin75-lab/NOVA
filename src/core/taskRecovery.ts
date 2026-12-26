@@ -100,7 +100,7 @@ export type TaskStepReceipt = {
   taskId: string
   sequence: number
   tool: string
-  outcome: 'completed' | 'failed'
+  outcome: 'started' | 'completed' | 'failed'
   recordedAt: number
 }
 
@@ -128,8 +128,14 @@ export function recordTaskStepReceipt(
     const current = readTaskStepReceipts(receipt.taskId, target, Date.now())
     // A sequence is a one-time receipt slot. Never replace an existing outcome
     // with a later retry or conflicting report.
-    if (current.some(item => item.sequence === receipt.sequence)) return
-    current.push(receipt)
+    const existingIndex = current.findIndex(item => item.sequence === receipt.sequence)
+    if (existingIndex >= 0) {
+      const existing = current[existingIndex]
+      if (existing.outcome !== 'started' || (receipt.outcome !== 'completed' && receipt.outcome !== 'failed')) return
+      current[existingIndex] = receipt
+    } else {
+      current.push(receipt)
+    }
     current.sort((a, b) => a.sequence - b.sequence)
     target.setItem(key, JSON.stringify(current.slice(-TASK_RECEIPT_LIMIT)))
   } catch {
