@@ -96,3 +96,11 @@ assert.ok(manifest.includes('<action android:name="android.intent.action.VIEW" /
 assert.ok(manifest.includes('<action android:name="android.intent.action.SEND" />'), 'Android package visibility includes share handlers');
 assert.ok(messageExtras.includes('Preparing file for Android'), 'file card shows opening progress');
 assert.ok(messageExtras.includes('Android received the file'), 'file card confirms handoff only after native bridge resolves');
+
+const wakeWordService = await read('../android/app/src/main/java/com/nova/assistant/NovaWakeWordService.java')
+const phoneServerService = await read('../android/app/src/main/java/com/nova/assistant/NovaPhoneServerService.java')
+assert.ok(wakeWordService.includes('return START_NOT_STICKY'), 'wake-word listening must never be resurrected automatically after process death')
+assert.ok(phoneServerService.includes('return START_NOT_STICKY'), 'phone-server mode must never be resurrected automatically after process death')
+assert.ok(manifest.includes('android:name=".NovaWakeWordService"') && manifest.includes('android:stopWithTask="true"'), 'wake-word service stops when the user dismisses NOVA')
+assert.ok(manifest.includes('android:name=".NovaPhoneServerService"'), 'phone-server service remains explicitly declared')
+console.log('NOVA opt-in background service lifecycle checks passed.')
