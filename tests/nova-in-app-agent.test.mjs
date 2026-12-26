@@ -3,7 +3,7 @@ import { localRoute } from '../src/core/localApi.ts'
 import { getChatTask, isExplicitPhoneActionRequest } from '../src/core/inAppAgent.ts'
 import { issueLocalPhoneActionApproval } from '../src/core/localPhoneActionApproval.ts'
 import { assessLocalTaskCompletion, isLocalToolFailure } from '../src/core/taskOutcome.ts'
-import { clearTaskCheckpoint, restoreTaskCheckpoint, saveTaskCheckpoint, shouldRetryLocalTool, retryProgressMessage } from '../src/core/taskRecovery.ts'
+import { clearTaskCheckpoint, readTaskStepReceipts, recordTaskStepReceipt, restoreTaskCheckpoint, saveTaskCheckpoint, shouldRetryLocalTool, retryProgressMessage } from '../src/core/taskRecovery.ts'
 
 let lastRequest = null
 
@@ -2126,5 +2126,36 @@ console.log('NOVA in-app agent tests passed.')
   assert.equal(restoreTaskCheckpoint(checkpoint.id, storage, 2500), null)
   values.set('nova.task-checkpoints.v1', '{broken')
   assert.equal(restoreTaskCheckpoint(checkpoint.id, storage, 2500), null)
+}
+
+
+
+// Step receipts record only tool identity and outcome, never arguments or returned content.
+{
+  const values = new Map()
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  }
+  const taskId = 'app-receipt-123456'
+  recordTaskStepReceipt({
+    taskId, sequence: 1, tool: 'web_search', outcome: 'completed', recordedAt: 5000,
+  }, storage)
+  recordTaskStepReceipt({
+    taskId, sequence: 2, tool: 'create_text_file', outcome: 'completed', recordedAt: 5100,
+  }, storage)
+  assert.deepEqual(readTaskStepReceipts(taskId, storage, 5200).map(item => ({
+    sequence: item.sequence, tool: item.tool, outcome: item.outcome,
+  })), [
+    { sequence: 1, tool: 'web_search', outcome: 'completed' },
+    { sequence: 2, tool: 'create_text_file', outcome: 'completed' },
+  ])
+  const receiptData = [...values.values()].join('')
+  assert.equal(receiptData.includes('arguments'), false)
+  assert.equal(receiptData.includes('secret content'), false)
+  assert.equal(readTaskStepReceipts(taskId, storage, 5000 + 30 * 60 * 1000 + 1).length, 0)
+  clearTaskCheckpoint(taskId, storage)
+  assert.equal(readTaskStepReceipts(taskId, storage, 5200).length, 0)
 }
 
