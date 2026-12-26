@@ -2916,6 +2916,11 @@ export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = 
           } else if (!argsValid) {
             output = `Tool rejected: ${call.name} supplied malformed or non-object arguments.`
           }
+          const stepSequence = toolOutcomes.length + 1
+          if (registeredTool && argsValid) {
+            recordTaskStepReceipt({ taskId: id, sequence: stepSequence, tool: call.name, outcome: 'started', recordedAt: Date.now() })
+            saveTaskCheckpoint({ id, createdAt: task.createdAt, updatedAt: Date.now(), progressCount: task.progress.length })
+          }
           for (; registeredTool && argsValid;) {
             try { output = await runLocalTool(call.name, args, childCtx) }
             catch (error) {
@@ -2929,7 +2934,9 @@ export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = 
             if (controller.signal.aborted) { task.status = 'cancelled'; task.partial = ''; return }
           }
           const ok = !isLocalToolFailure(output)
-          recordTaskStepReceipt({ taskId: id, sequence: toolOutcomes.length + 1, tool: call.name, outcome: ok ? 'completed' : 'failed', recordedAt: Date.now() })
+          if (registeredTool && argsValid) {
+            recordTaskStepReceipt({ taskId: id, sequence: stepSequence, tool: call.name, outcome: ok ? 'completed' : 'failed', recordedAt: Date.now() })
+          }
           saveTaskCheckpoint({ id, createdAt: task.createdAt, updatedAt: Date.now(), progressCount: task.progress.length })
           toolRuns.push({ output, files: childCtx.files, cards: childCtx.cards, actions: childCtx.actions, sources: childCtx.sources, pendingDrafts: childCtx.pendingDrafts, ok })
           toolOutcomes.push({ name: call.name, ok, ...(ok ? {} : { detail: output }) })
