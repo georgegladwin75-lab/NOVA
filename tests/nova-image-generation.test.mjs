@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { generateNvidiaImage } from '../src/services/imageGeneration.ts'
 
-const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])
+const jpeg = new Uint8Array(160).fill(0x11)
+jpeg.set([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46], 0)
 const encoded = Buffer.from(jpeg).toString('base64')
 let request
 const generated = await generateNvidiaImage({
