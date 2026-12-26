@@ -2000,7 +2000,7 @@ for (const testCase of [
   assert.equal(task.result.files?.length ?? 0, 0)
 }
 
-// A clearly requested call must not run automatically.
+// A clearly requested call remains confirmation-gated.
 {
   const started = await localRoute('/api/agent', {
     messages: [{ role: 'user', content: 'Call Alex' }],
@@ -2025,8 +2025,8 @@ for (const testCase of [
   const task = await waitFor(started.json.taskId, 'completed')
   assert.equal(task.result.actions.length, 1)
   assert.equal(task.result.actions[0].kind, 'call')
-  assert.equal(task.result.actions[0].runNow, true,
-    'an explicit call request opens the dialer without another NOVA confirmation')
+  assert.equal(task.result.actions[0].runNow, false,
+    'calls remain confirmation-gated even when explicitly requested')
 }
 
 console.log('NOVA in-app agent tests passed.')
@@ -2038,7 +2038,7 @@ console.log('NOVA in-app agent tests passed.')
   assert.equal(isExplicitPhoneActionRequest('Start a timer for 10 minutes', 'timer'), true)
   assert.equal(isExplicitPhoneActionRequest('Open Settings', 'open_app'), true)
   assert.equal(isExplicitPhoneActionRequest('Add a meeting to my calendar tomorrow', 'calendar_event'), true)
-  assert.equal(isExplicitPhoneActionRequest('Call Alex', 'call'), true)
+  assert.equal(isExplicitPhoneActionRequest('Call Alex', 'call'), false)
   assert.equal(isExplicitPhoneActionRequest('How do I set an alarm for 7 AM?', 'alarm'), false)
   assert.equal(isExplicitPhoneActionRequest('Suggest an alarm time for tomorrow', 'alarm'), false)
   assert.equal(isExplicitPhoneActionRequest('Draft a calendar event for Friday', 'calendar_event'), false)
