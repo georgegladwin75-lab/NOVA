@@ -49,7 +49,8 @@ public class NovaPhoneServerService extends Service {
             startForeground(NOTIFICATION_ID, notification);
         }
         running = true;
-        return START_STICKY;
+        // This service is explicitly user-started and must not restart itself after process death.
+        return START_NOT_STICKY;
     }
 
     private void createNotificationChannel() {
