@@ -566,6 +566,7 @@ export function isExplicitPhoneActionRequest(request: string, kind: string): boo
     open_app: /\\b(?:open|launch|start)\\b.{0,60}\\b(?:app|settings|camera|files|whatsapp|instagram|youtube|maps|chrome|gmail|calendar|clock|photos|messages)\\b/,
     call: /\\b(?:call|phone|dial)\\b.{0,80}/,
   }
+  if (kind === 'call') return false
   return patterns[kind]?.test(text) ?? false
 }
 
