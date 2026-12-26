@@ -57,7 +57,7 @@ async function synthesize({
   const startedAt = now()
   const body: Record<string, unknown> = {
     text: text.trim(),
-    format: 'mp3',
+    format: 'wav',
     pronunciation_dictionary: [{ items: PRONUNCIATIONS }],
   }
   if (voice) body.reference_id = voice
@@ -94,6 +94,27 @@ async function synthesize({
     }
 
     const bytes = new Uint8Array(await response.arrayBuffer())
+    // Fish Audio must return a real RIFF/WAVE container. Do not pass JSON,
+    // HTML, or an unexpected codec payload to Android's media decoder.
+    const isWave =
+      bytes.length >= 44 &&
+      bytes[0] === 0x52 && bytes[1] === 0x49 &&
+      bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x41 &&
+      bytes[10] === 0x56 && bytes[11] === 0x45
+    if (!isWave) {
+      logTtsTiming({
+        stage: 'failed',
+        ms: now() - startedAt,
+        chars: text.length,
+        bytes: bytes.length,
+        detail: 'Fish Audio returned an invalid WAV payload',
+      })
+      return json(502, {
+        error: 'Fish Audio returned audio in an unexpected format. No audio was played.',
+        code: 'FISH_INVALID_AUDIO_FORMAT',
+      })
+    }
     const synthesisMs = now() - startedAt
     logTtsTiming({
       stage: 'synthesized',
@@ -102,7 +123,7 @@ async function synthesize({
       bytes: bytes.length,
     })
 
-    return { status: 200, bytes, contentType: 'audio/mpeg' }
+    return { status: 200, bytes, contentType: 'audio/wav' }
   } catch (error) {
     logTtsTiming({
       stage: 'failed',
