@@ -148,7 +148,14 @@ export async function fetchFishAudio(
     })
 
     if (!response.ok) {
-      throw new Error(`Fish Audio HTTP ${response.status}`)
+      let message = `Fish Audio request failed (HTTP ${response.status}).`
+      try {
+        const payload = await response.json() as { error?: unknown }
+        if (typeof payload.error === 'string' && payload.error.trim()) message = payload.error
+      } catch {
+        // Keep the safe status-based message when the response is not JSON.
+      }
+      throw new Error(message)
     }
 
     const blob = await response.blob()
