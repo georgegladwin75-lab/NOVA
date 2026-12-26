@@ -2561,7 +2561,7 @@ async function callGroq({
         : `Groq is temporarily rate-limiting requests. Wait a little and try again. Your attachment is still selected; you do not need to attach it again.`)
     }
     if (response.status === 401 || response.status === 403) {
-      throw new Error(`Groq rejected the API key. Check the Groq key in NOVA settings.)
+      throw new Error('Groq rejected the API key. Check the Groq key in NOVA settings.')
     }
     throw new Error(`Groq HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`)
   }
