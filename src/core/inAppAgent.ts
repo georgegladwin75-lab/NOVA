@@ -2862,14 +2862,26 @@ export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = 
           if (controller.signal.aborted) { task.status = 'cancelled'; task.partial = ''; return }
           if (!selfReporting.has(call.name)) task.progress.push({ message: 'Running ' + call.name.replace(/_/g, ' ') + '...' })
           let args: Record<string, unknown> = {}
+          let argsValid = false
           try {
             const parsed = JSON.parse(call.arguments || '{}') as unknown
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed as Record<string, unknown>
-          } catch { args = {} }
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              args = parsed as Record<string, unknown>
+              argsValid = true
+            }
+          } catch {
+            argsValid = false
+          }
           const childCtx = { ...ctx, cards: [], actions: [], sources: [], files: [], pendingDrafts: [] }
           let output = ''
           let attempt = 0
-          for (;;) {
+          const registeredTool = TOOLS.some((tool) => tool.function.name === call.name)
+          if (!registeredTool) {
+            output = `Tool rejected: ${call.name || 'unnamed tool'} is not registered by NOVA.`
+          } else if (!argsValid) {
+            output = `Tool rejected: ${call.name} supplied malformed or non-object arguments.`
+          }
+          for (; registeredTool && argsValid;) {
             try { output = await runLocalTool(call.name, args, childCtx) }
             catch (error) {
               if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) { task.status = 'cancelled'; task.partial = ''; return }
