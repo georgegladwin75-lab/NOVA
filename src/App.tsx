@@ -287,6 +287,7 @@ export default function App() {
     voice: '',
   })
   const [inAppKeysMessage, setInAppKeysMessage] = useState('Loading encrypted phone storage…')
+  const [fishTestBusy, setFishTestBusy] = useState(false)
   useEffect(() => {
     let active = true
     void getDeviceKeys().then(keys => {
@@ -1660,6 +1661,29 @@ window.speechSynthesis?.cancel?.()
                 setInAppKeysMessage('')
               }}
             />
+
+            <button
+              type="button"
+              disabled={fishTestBusy || !inAppKeys.fish.trim()}
+              onClick={async () => {
+                setFishTestBusy(true)
+                setInAppKeysMessage('Testing Fish Audio: saving credentials and requesting a short sample…')
+                try {
+                  await setDeviceKeys(inAppKeys)
+                  await speakWithFishAudio('Hello, this is NOVA. Your Fish Audio voice test is working.')
+                  setInAppKeysMessage('Fish Audio test passed: audio was generated and playback completed.')
+                } catch (error) {
+                  const message = error instanceof Error ? error.message : 'Unknown voice error.'
+                  setInAppKeysMessage(message === 'Speech stopped'
+                    ? 'Voice test was stopped.'
+                    : `Fish Audio test failed: ${message}`)
+                } finally {
+                  setFishTestBusy(false)
+                }
+              }}
+            >
+              {fishTestBusy ? 'Testing Fish Audio…' : 'Test Fish Audio voice'}
+            </button>
             <input
               type="password"
               autoComplete="off"
