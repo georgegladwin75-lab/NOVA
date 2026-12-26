@@ -288,6 +288,7 @@ export default function App() {
   })
   const [inAppKeysMessage, setInAppKeysMessage] = useState('Loading encrypted phone storage…')
   const [fishTestBusy, setFishTestBusy] = useState(false)
+  const [imageGenerationEnabled, setImageGenerationEnabled] = useState(() => localStorage.getItem('nova-image-generation-enabled') === 'true')
   useEffect(() => {
     let active = true
     void getDeviceKeys().then(keys => {
@@ -1684,6 +1685,22 @@ window.speechSynthesis?.cancel?.()
             >
               {fishTestBusy ? 'Testing Fish Audio…' : 'Test Fish Audio voice'}
             </button>
+            <label className="settings-inline-toggle">
+              <input
+                type="checkbox"
+                checked={imageGenerationEnabled}
+                onChange={event => {
+                  const enabled = event.target.checked
+                  setImageGenerationEnabled(enabled)
+                  localStorage.setItem('nova-image-generation-enabled', enabled ? 'true' : 'false')
+                  setInAppKeysMessage(enabled
+                    ? 'NVIDIA image generation enabled. Image requests may incur provider charges.'
+                    : 'NVIDIA image generation disabled.')
+                }}
+              />
+              <span>Enable NVIDIA image generation (may incur charges)</span>
+            </label>
+            <p>Uses NVIDIA FLUX image generation with your saved NVIDIA key. The current NVIDIA model page lists no free endpoint; check your account pricing before enabling. Generation is off by default.</p>
             <input
               type="password"
               autoComplete="off"
