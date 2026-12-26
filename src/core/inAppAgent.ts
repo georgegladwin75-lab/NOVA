@@ -446,7 +446,9 @@ export function getChatTask(id: string): ChatTask | null {
     partial: '',
     progress: [
       ...(receipts.length ? [{ message: `Before interruption, ${receipts.filter(item => item.outcome === 'completed').length} tool step(s) returned successfully. These are historical receipts, not proof of the overall task result.` }] : []),
-      ...receipts.map(item => ({ message: `Recorded ${item.outcome} step: ${item.tool.replace(/_/g, ' ')}.` })),
+      ...receipts.map(item => ({ message: item.outcome === 'started'
+        ? `${item.tool.replace(/_/g, ' ')} was in progress when NOVA closed; its outcome is unknown. Check the real-world result before retrying.`
+        : `Recorded ${item.outcome} step: ${item.tool.replace(/_/g, ' ')}.` })),
       { message: 'This task was interrupted when NOVA closed. It was not automatically restarted; please review and start it again.' },
     ],
     error: 'Task interrupted by app restart. No actions were automatically repeated.',
