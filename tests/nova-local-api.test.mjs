@@ -58,14 +58,34 @@ const audioReply = async () =>
   assert.equal(calls.length, 0)
 }
 
-// A refused Fish Audio key becomes a configuration error, not a hard failure.
+// Fish Audio failures remain actionable without exposing credentials.
 {
   const reply = await localRoute(
     '/api/tts',
     { text: 'hi' },
     makeDeps({ fish: 'k', reply: async () => new Response('nope', { status: 401 }) })
   )
-  assert.equal(reply.status, 503)
+  assert.equal(reply.status, 401)
+  assert.equal(reply.json.code, 'FISH_AUTH_FAILED')
+  assert.match(reply.json.error, /API key/)
+}
+{
+  const reply = await localRoute(
+    '/api/tts',
+    { text: 'hi' },
+    makeDeps({ fish: 'k', reply: async () => new Response('slow down', { status: 429 }) })
+  )
+  assert.equal(reply.status, 429)
+  assert.equal(reply.json.code, 'FISH_RATE_LIMITED')
+}
+{
+  const reply = await localRoute(
+    '/api/tts',
+    { text: 'hi' },
+    makeDeps({ fish: 'k', reply: async () => new Response('unavailable', { status: 503 }) })
+  )
+  assert.equal(reply.status, 502)
+  assert.equal(reply.json.code, 'FISH_PROVIDER_UNAVAILABLE')
 }
 
 // Search maps Tavily results and drops anything malformed.
