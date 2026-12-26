@@ -22,7 +22,7 @@ import { recordLocalDraftHistory } from './localDraftHistory.ts'
 import { recognizeImageDataUrl } from '../services/ocrService.ts'
 import { listNOVACapabilities, getNOVACapabilitySummary } from './capabilityRegistry.ts'
 import { assessLocalTaskCompletion, isLocalToolFailure } from './taskOutcome.ts'
-import { clearTaskCheckpoint, restoreTaskCheckpoint, retryProgressMessage, saveTaskCheckpoint, shouldRetryLocalTool } from './taskRecovery.ts'
+import { clearTaskCheckpoint, readTaskStepReceipts, recordTaskStepReceipt, restoreTaskCheckpoint, retryProgressMessage, saveTaskCheckpoint, shouldRetryLocalTool } from './taskRecovery.ts'
 
 declare global {
   interface Uint8Array {
@@ -438,12 +438,17 @@ export function getChatTask(id: string): ChatTask | null {
   if (active) return active
   const checkpoint = restoreTaskCheckpoint(id)
   if (!checkpoint) return null
+  const receipts = readTaskStepReceipts(id)
   clearTaskCheckpoint(id)
   return {
     id: checkpoint.id,
     status: 'failed',
     partial: '',
-    progress: [{ message: 'This task was interrupted when NOVA closed. It was not automatically restarted; please review and start it again.' }],
+    progress: [
+      ...(receipts.length ? [{ message: `Before interruption, ${receipts.filter(item => item.outcome === 'completed').length} tool step(s) returned successfully. These are historical receipts, not proof of the overall task result.` }] : []),
+      ...receipts.map(item => ({ message: `Recorded ${item.outcome} step: ${item.tool.replace(/_/g, ' ')}.` })),
+      { message: 'This task was interrupted when NOVA closed. It was not automatically restarted; please review and start it again.' },
+    ],
     error: 'Task interrupted by app restart. No actions were automatically repeated.',
     createdAt: checkpoint.createdAt,
   }
@@ -2924,6 +2929,8 @@ export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = 
             if (controller.signal.aborted) { task.status = 'cancelled'; task.partial = ''; return }
           }
           const ok = !isLocalToolFailure(output)
+          recordTaskStepReceipt({ taskId: id, sequence: toolOutcomes.length + 1, tool: call.name, outcome: ok ? 'completed' : 'failed', recordedAt: Date.now() })
+          saveTaskCheckpoint({ id, createdAt: task.createdAt, updatedAt: Date.now(), progressCount: task.progress.length })
           toolRuns.push({ output, files: childCtx.files, cards: childCtx.cards, actions: childCtx.actions, sources: childCtx.sources, pendingDrafts: childCtx.pendingDrafts, ok })
           toolOutcomes.push({ name: call.name, ok, ...(ok ? {} : { detail: output }) })
         }
