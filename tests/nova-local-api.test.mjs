@@ -16,11 +16,17 @@ function makeDeps({ fish = '', tavily = '', voice = '', reply } = {}) {
   }
 }
 
-const audioReply = async () =>
-  new Response(new Uint8Array([73, 68, 51, 1, 2, 3]), {
+const audioReply = async () => {
+  const wav = new Uint8Array(44)
+  wav.set([0x52,0x49,0x46,0x46], 0) // RIFF
+  wav.set([0x57,0x41,0x56,0x45], 8) // WAVE
+  wav.set([0x66,0x6d,0x74,0x20], 12) // fmt
+  wav.set([0x64,0x61,0x74,0x61], 36) // data
+  return new Response(wav, {
     status: 200,
-    headers: { 'Content-Type': 'audio/mpeg' },
+    headers: { 'Content-Type': 'audio/wav' },
   })
+}
 
 // TTS runs on the phone with the device key.
 {
@@ -32,16 +38,29 @@ const audioReply = async () =>
   )
 
   assert.equal(reply.status, 200)
-  assert.equal(reply.contentType, 'audio/mpeg')
+  assert.equal(reply.contentType, 'audio/wav')
   assert.equal(reply.bytes.length, 6, 'the audio bytes are handed back to the player')
   assert.equal(calls[0].url, 'https://api.fish.audio/v1/tts')
   assert.equal(calls[0].init.headers.Authorization, 'Bearer fish-key')
   assert.equal(calls[0].init.headers.model, 's2.1-pro-free')
   const body = JSON.parse(calls[0].init.body)
   assert.equal(body.text, 'ഹലോ, ഇത് ഒരു പരീക്ഷണം.')
-  assert.equal(body.format, 'mp3')
+  assert.equal(body.format, 'wav')
   assert.equal(body.reference_id, 'voice-1')
   assert.ok(Array.isArray(body.pronunciation_dictionary), 'the pronunciation fixes stay')
+}
+
+// A successful HTTP response is not enough: reject non-WAV payloads before playback.
+{
+  const reply = await localRoute('/api/tts', { text: 'hello' }, makeDeps({
+    fish: 'fish-key',
+    reply: async () => new Response(JSON.stringify({ error: 'not audio' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  }))
+  assert.equal(reply.status, 502)
+  assert.equal(reply.json.code, 'FISH_INVALID_AUDIO_FORMAT')
 }
 
 // Without a key the app says so instead of calling anybody.
