@@ -13,7 +13,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.UUID;
 
-/** Native MP3 playback for Fish Audio output; avoids WebView blob/media decoder issues. */
+/** Native WAV playback for Fish Audio output; avoids WebView blob/media decoder issues. */
 @CapacitorPlugin(name = "NovaAudio")
 public class NovaAudioPlugin extends Plugin {
     private MediaPlayer player;
@@ -46,7 +46,7 @@ public class NovaAudioPlugin extends Plugin {
                 call.reject("Could not prepare native audio playback.");
                 return;
             }
-            activeFile = new File(directory, "fish-" + UUID.randomUUID() + ".mp3");
+            activeFile = new File(directory, "fish-" + UUID.randomUUID() + ".wav");
             try (FileOutputStream output = new FileOutputStream(activeFile)) {
                 output.write(bytes);
                 output.flush();
@@ -68,7 +68,7 @@ public class NovaAudioPlugin extends Plugin {
             });
             player.setOnCompletionListener(media -> finishSuccessfully());
             player.setOnErrorListener((media, what, extra) -> {
-                finishWithError("Android could not decode or play the Fish Audio MP3 ("
+                finishWithError("Android could not decode or play the Fish Audio WAV ("
                     + what + "/" + extra + ").");
                 return true;
             });
