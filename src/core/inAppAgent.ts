@@ -552,6 +552,21 @@ type ToolContext = {
   voice: string
   attachment?: Attachment
   attachments?: Attachment[]
+  userRequest: string
+}
+
+export function isExplicitPhoneActionRequest(request: string, kind: string): boolean {
+  const text = request.trim().toLowerCase()
+  if (!text || text.length > 2000 || text.includes('?')) return false
+  if (/\\b(?:how do i|how can i|can you explain|should i|would you|could you|what if|tell me how|show me how|draft|suggest|recommend|help me decide|don't|do not|not yet)\\b/.test(text)) return false
+  const patterns: Record<string, RegExp> = {
+    alarm: /\\b(?:set|create|schedule)\\b.{0,60}\\balarm\\b|\\balarm\\b.{0,40}\\b(?:for|at)\\b/,
+    timer: /\\b(?:set|start|create)\\b.{0,60}\\btimer\\b|\\btimer\\s+for\\b/,
+    calendar_event: /\\b(?:add|create|schedule|put)\\b.{0,80}\\b(?:event|appointment|meeting)\\b/,
+    open_app: /\\b(?:open|launch|start)\\b.{0,60}\\b(?:app|settings|camera|files|whatsapp|instagram|youtube|maps|chrome|gmail|calendar|clock|photos|messages)\\b/,
+    call: /\\b(?:call|phone|dial)\\b.{0,80}/,
+  }
+  return patterns[kind]?.test(text) ?? false
 }
 
 function phoneSummary(kind: string, args: Record<string, unknown>): string {
@@ -2380,9 +2395,9 @@ async function runLocalTool(name: string, args: Record<string, unknown>, ctx: To
       summary: phoneSummary(kind, args),
       params: args,
       approvalToken: `local-${id}`,
-      // Explicitly requested phone actions run without a second NOVA prompt.
-      // Android dialer and external Save/Send controls remain in force.
-      runNow: true,
+      // The model's run_now flag is advisory only. Direct execution requires
+      // a deterministic match against the latest user request.
+      runNow: isExplicitPhoneActionRequest(ctx.userRequest, kind),
     }
 
     ctx.actions.push(action)
@@ -2672,6 +2687,7 @@ export function startChatTask({ messages, memories = [], apiKey, nvidiaApiKey = 
     pendingDrafts: [],
     fishKey,
     voice,
+    userRequest: textOf((([...messages].reverse().find((message) => (message as { role?: unknown })?.role === 'user') as { content?: unknown } | undefined)?.content)),
     ...(attachment ? { attachment } : {}),
     ...(attachments && attachments.length ? { attachments } : {}),
   }
