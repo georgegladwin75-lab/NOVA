@@ -81,9 +81,16 @@ async function synthesize({
         chars: text.length,
         detail: `Fish Audio HTTP ${response.status}`,
       })
-      return json(response.status === 401 || response.status === 403 ? 503 : 502, {
-        error: 'Speech generation failed',
-      })
+      if (response.status === 401 || response.status === 403) {
+        return json(401, { error: 'Fish Audio rejected the API key. Check that the key is correct and active.', code: 'FISH_AUTH_FAILED' })
+      }
+      if (response.status === 429) {
+        return json(429, { error: 'Fish Audio rate limit reached. Wait a little and try again.', code: 'FISH_RATE_LIMITED' })
+      }
+      if (response.status >= 500) {
+        return json(502, { error: 'Fish Audio is temporarily unavailable. Try again later.', code: 'FISH_PROVIDER_UNAVAILABLE' })
+      }
+      return json(502, { error: 'Fish Audio rejected this speech request. Check the voice ID and request settings.', code: 'FISH_REQUEST_REJECTED' })
     }
 
     const bytes = new Uint8Array(await response.arrayBuffer())
@@ -103,7 +110,7 @@ async function synthesize({
       chars: text.length,
       detail: error instanceof Error ? error.message : 'unknown error',
     })
-    return json(502, { error: 'Speech request failed' })
+    return json(502, { error: 'Could not reach Fish Audio. Check your internet connection and try again.', code: 'FISH_NETWORK_ERROR' })
   }
 }
 
